@@ -13,6 +13,7 @@ import {
   LogIn,
   LogOut,
   FolderOpen,
+  BookOpen,
 } from 'lucide-react';
 import { TEMPLATES } from '../data/defaultTemplates';
 import { Scene } from '../types/flow';
@@ -33,6 +34,7 @@ interface HeaderProps {
   onNewBlankScene: () => void;
   onForkScene?: () => void;
   onNavigateLanding?: () => void;
+  onNavigateDocs?: () => void;
   onOpenAuthModal?: (mode?: 'signin' | 'signup') => void;
 }
 
@@ -50,6 +52,7 @@ export const Header: React.FC<HeaderProps> = ({
   onNewBlankScene,
   onForkScene,
   onNavigateLanding,
+  onNavigateDocs,
   onOpenAuthModal,
 }) => {
   const { currentUser, isAuthenticated, logout } = useAuthStore();
@@ -210,11 +213,22 @@ export const Header: React.FC<HeaderProps> = ({
 
         <button
           onClick={onOpenJsonModal}
-          className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors shadow-sm whitespace-nowrap"
+          className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors shadow-sm whitespace-nowrap cursor-pointer"
         >
           <FileJson className="w-3.5 h-3.5" />
           <span>JSON</span>
         </button>
+
+        {onNavigateDocs && (
+          <button
+            onClick={onNavigateDocs}
+            title="Open Documentation & User Guide"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-sky-400" />
+            <span className="hidden xl:inline">Docs</span>
+          </button>
+        )}
 
         {/* User Account / Auth Section */}
         {isAuthenticated && currentUser ? (

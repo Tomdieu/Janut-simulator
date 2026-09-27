@@ -28,6 +28,7 @@ import {
   FolderOpen,
   AlertTriangle,
   X,
+  BookOpen,
 } from 'lucide-react';
 import { TEMPLATES } from '../../data/defaultTemplates';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -38,12 +39,14 @@ interface LandingPageProps {
   onOpenSimulator: (sceneId?: string) => void;
   onOpenAuthModal: (mode?: 'signin' | 'signup') => void;
   onOpenSimulationsManager?: () => void;
+  onNavigateDocs?: () => void;
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenSimulator,
   onOpenAuthModal,
   onOpenSimulationsManager,
+  onNavigateDocs,
 }) => {
   const { currentUser, isAuthenticated, logout } = useAuthStore();
   const {
@@ -135,6 +138,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <a href="#examples" className="hover:text-white transition-colors">
             Simulation Examples
           </a>
+          {onNavigateDocs && (
+            <button
+              onClick={onNavigateDocs}
+              className="flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-sky-400" />
+              <span>Documentation</span>
+            </button>
+          )}
           {isAuthenticated && (
             <button
               onClick={() => {
@@ -744,8 +756,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* Footer */}
-      <footer className="py-8 px-6 border-t border-slate-800 text-center text-xs text-slate-500 font-mono">
+      <footer className="py-8 px-6 border-t border-slate-800 text-center text-xs text-slate-500 font-mono space-y-2">
         <p>Janut Simulator — Visual Flow & System Logic Modeler · All rights reserved</p>
+        {onNavigateDocs && (
+          <p>
+            <button
+              onClick={onNavigateDocs}
+              className="text-sky-400 hover:text-sky-300 underline underline-offset-4 cursor-pointer"
+            >
+              View Full Documentation & Interactive Examples Guide
+            </button>
+          </p>
+        )}
       </footer>
     </div>
   );

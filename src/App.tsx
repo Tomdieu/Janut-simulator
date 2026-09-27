@@ -13,6 +13,7 @@ import { SaveVideoModal } from './components/modals/SaveVideoModal';
 import { AuthModal } from './components/modals/AuthModal';
 import { SimulationsManagerModal } from './components/modals/SimulationsManagerModal';
 import { LandingPage } from './components/landing/LandingPage';
+import { DocumentationPage } from './components/docs/DocumentationPage';
 import { SimulationVideoRecorder } from './engine/videoRecorder';
 import { parseSharedSceneFromLocation } from './utils/shareUtils';
 import { useAuthStore } from './store/useAuthStore';
@@ -23,15 +24,18 @@ export default function App() {
   const { currentUser, isAuthenticated, canModifySimulation } = useAuthStore();
   const { getSimulationById, saveSimulation } = useSimulationsStore();
 
-  // Landing Page vs. Simulator Workspace view state
-  const [currentView, setCurrentView] = useState<'landing' | 'simulator'>(() => {
+  // Landing Page vs. Simulator Workspace vs. Documentation view state
+  const [currentView, setCurrentView] = useState<'landing' | 'simulator' | 'docs'>(() => {
     // 1. If opened via shareable URL (?flow=... or #flow=...), directly open simulator instance
     const shared = parseSharedSceneFromLocation();
     if (shared) return 'simulator';
 
-    // 2. Check query or hash for specific simulation instance
+    // 2. Check query or hash for documentation or specific simulation instance
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
+      if (params.get('docs') === 'true' || window.location.hash.includes('docs')) {
+        return 'docs';
+      }
       if (params.get('sim') || params.get('flow') || window.location.hash.includes('sim=')) {
         return 'simulator';
       }
@@ -696,6 +700,48 @@ export default function App() {
           onOpenSimulator={handleOpenSimulatorFromLanding}
           onOpenAuthModal={handleOpenAuthModal}
           onOpenSimulationsManager={() => setIsSimulationsManagerOpen(true)}
+          onNavigateDocs={() => setCurrentView('docs')}
+        />
+
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          initialMode={authModalMode}
+          onClose={() => setIsAuthModalOpen(false)}
+          onSuccess={handleAuthSuccess}
+        />
+
+        <SimulationsManagerModal
+          isOpen={isSimulationsManagerOpen}
+          activeSceneId={scene.id}
+          onClose={() => setIsSimulationsManagerOpen(false)}
+          onSelectSimulation={(selected) => {
+            handlePause();
+            setScene(JSON.parse(JSON.stringify(selected)));
+            setSelectedNodeId(null);
+            setSelectedEdgeId(null);
+            setCurrentView('simulator');
+          }}
+          onCreateNewSimulation={() => {
+            handleNewBlankScene();
+            setCurrentView('simulator');
+          }}
+          onSimulationDeleted={handleSimulationDeleted}
+        />
+      </>
+    );
+  }
+
+  // View: Documentation Page
+  if (currentView === 'docs') {
+    return (
+      <>
+        <DocumentationPage
+          onNavigateHome={() => setCurrentView('landing')}
+          onOpenSimulator={(templateId) => {
+            handleOpenSimulatorFromLanding(templateId);
+          }}
+          onOpenAuthModal={handleOpenAuthModal}
+          onOpenSimulationsManager={() => setIsSimulationsManagerOpen(true)}
         />
 
         <AuthModal
@@ -744,6 +790,7 @@ export default function App() {
         onNewBlankScene={handleNewBlankScene}
         onForkScene={handleForkCurrentScene}
         onNavigateLanding={() => setCurrentView('landing')}
+        onNavigateDocs={() => setCurrentView('docs')}
         onOpenAuthModal={handleOpenAuthModal}
       />
 
