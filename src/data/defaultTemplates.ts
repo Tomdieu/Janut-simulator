@@ -10,6 +10,9 @@ export const TEMPLATES: Scene[] = [
       'Exercises all Flowchart concepts: Start Boundary (pre-conditions), I/O input, Database persistence, Looping donor iterations with feedback path, Decision gateway, Parallel branches, and End Boundary (post-conditions).',
     category: 'Crowdfunding & Process Flowchart',
     flowchartType: 'process',
+    ownerId: 'user-ivan',
+    ownerName: 'Ivan Tomdieu',
+    isPublicTemplate: true,
     stateBoundaries: {
       preConditions: [
         'Creator Authenticated == true',
@@ -282,6 +285,9 @@ export const TEMPLATES: Scene[] = [
       'Organizes tasks into visual horizontal lanes delegating operational responsibilities across distinct departments.',
     category: 'Cross-Functional Swimlane',
     flowchartType: 'swimlane',
+    ownerId: 'user-sarah',
+    ownerName: 'Sarah Miller',
+    isPublicTemplate: true,
     swimlanes: [
       {
         id: 'lane-customer',
@@ -420,6 +426,9 @@ export const TEMPLATES: Scene[] = [
       'Focuses strictly on information transformations: External Entities, Processes (1.0, 2.0), Data Stores (D1, D2), and electronic data output.',
     category: 'Data Flow Diagram (DFD)',
     flowchartType: 'dfd',
+    ownerId: 'user-sarah',
+    ownerName: 'Sarah Miller',
+    isPublicTemplate: true,
     nodes: [
       {
         id: 'dfd-ext-client',
@@ -525,6 +534,9 @@ export const TEMPLATES: Scene[] = [
       'Maps physical media, edge network routers, parallel microservice concurrency, and persistent disk databases.',
     category: 'System Flowchart',
     flowchartType: 'system',
+    ownerId: 'user-alex',
+    ownerName: 'Alex Rivera',
+    isPublicTemplate: true,
     nodes: [
       {
         id: 'sys-client',

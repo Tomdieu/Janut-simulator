@@ -173,6 +173,9 @@ export interface Scene {
   description: string;
   category: string;
   flowchartType: FlowchartType;
+  ownerId?: string;
+  ownerName?: string;
+  isPublicTemplate?: boolean;
   swimlanes?: Swimlane[];
   stateBoundaries?: StateBoundaries;
   nodes: FlowNode[];

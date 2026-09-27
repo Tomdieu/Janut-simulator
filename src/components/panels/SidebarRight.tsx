@@ -13,6 +13,8 @@ interface SidebarRightProps {
   stepRecords: SimulationStepRecord[];
   currentStepIndex: number;
   activeNodeId: string | null;
+  canModify?: boolean;
+  onForkScene?: () => void;
   onSelectNode: (id: string | null) => void;
   onUpdateNode: (updated: FlowNode) => void;
   onDeleteNode: (id: string) => void;
@@ -26,6 +28,8 @@ export const SidebarRight: React.FC<SidebarRightProps> = ({
   stepRecords,
   currentStepIndex,
   activeNodeId,
+  canModify = true,
+  onForkScene,
   onSelectNode,
   onUpdateNode,
   onDeleteNode,
@@ -45,6 +49,8 @@ export const SidebarRight: React.FC<SidebarRightProps> = ({
           <NodeInspectorPanel
             node={selectedNode}
             swimlanes={scene.swimlanes}
+            canModify={canModify}
+            onForkScene={onForkScene}
             onUpdateNode={onUpdateNode}
             onDeleteNode={onDeleteNode}
             onClose={() => onSelectNode(null)}

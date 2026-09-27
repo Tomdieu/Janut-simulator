@@ -33,6 +33,7 @@ interface FlowCanvasProps {
   liveEntitiesState: Record<string, Record<string, any>>;
   selectedNodeId: string | null;
   selectedEdgeId: string | null;
+  canModify?: boolean;
   onSelectNode: (id: string | null) => void;
   onSelectEdge: (id: string | null) => void;
   onUpdateNodePosition: (id: string, x: number, y: number) => void;
@@ -41,6 +42,7 @@ interface FlowCanvasProps {
   onDeleteEdge: (id: string) => void;
   onBatchUpdatePositions?: (positions: Record<string, { x: number; y: number }>) => void;
   onOpenShareModal?: () => void;
+  onForkScene?: () => void;
 }
 
 export const FlowCanvas: React.FC<FlowCanvasProps> = ({
@@ -51,6 +53,7 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
   liveEntitiesState,
   selectedNodeId,
   selectedEdgeId,
+  canModify = true,
   onSelectNode,
   onSelectEdge,
   onUpdateNodePosition,
@@ -59,6 +62,7 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
   onDeleteEdge,
   onBatchUpdatePositions,
   onOpenShareModal,
+  onForkScene,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -164,6 +168,9 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
     onSelectNode(nodeId);
     onSelectEdge(null);
 
+    // If viewer / read-only mode, allow selecting to inspect, but protect dragging
+    if (!canModify) return;
+
     const node = scene.nodes.find((n) => n.id === nodeId);
     if (!node || !containerRef.current) return;
 
@@ -243,6 +250,10 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
   // Start Connection from Port
   const handleStartConnection = (nodeId: string, port: FlowPort, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!canModify) {
+      onForkScene?.();
+      return;
+    }
     const node = scene.nodes.find((n) => n.id === nodeId);
     if (!node) return;
 
@@ -579,6 +590,8 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
                 node={node}
                 isActive={isNodeActive}
                 isSelected={isNodeSelected}
+                canModify={canModify}
+                onForkScene={onForkScene}
                 liveState={liveState}
                 onSelect={onSelectNode}
                 onDelete={onDeleteNode}

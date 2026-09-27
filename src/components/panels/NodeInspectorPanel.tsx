@@ -17,19 +17,24 @@ import { FlowNode, Swimlane } from '../../types/flow';
 interface NodeInspectorPanelProps {
   node: FlowNode;
   swimlanes?: Swimlane[];
+  canModify?: boolean;
   onUpdateNode: (updated: FlowNode) => void;
   onDeleteNode: (id: string) => void;
   onClose: () => void;
+  onForkScene?: () => void;
 }
 
 export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
   node,
   swimlanes,
+  canModify = true,
   onUpdateNode,
   onDeleteNode,
   onClose,
+  onForkScene,
 }) => {
   const handleChange = (fields: Partial<FlowNode>) => {
+    if (!canModify) return;
     onUpdateNode({ ...node, ...fields } as FlowNode);
   };
 
@@ -48,6 +53,24 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
           <X className="w-4 h-4" />
         </button>
       </div>
+
+      {/* Read-Only Notice if not owner */}
+      {!canModify && (
+        <div className="p-3 rounded-xl bg-amber-950/60 border border-amber-800/80 text-amber-200 text-xs flex items-center justify-between">
+          <div>
+            <div className="font-semibold text-amber-300">Read-Only Mode</div>
+            <div className="text-[10px] text-amber-400/80">Fork this simulation to customize parameters.</div>
+          </div>
+          {onForkScene && (
+            <button
+              onClick={onForkScene}
+              className="px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px] rounded transition-colors"
+            >
+              Fork & Edit
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Basic Info */}
       <div className="space-y-3">

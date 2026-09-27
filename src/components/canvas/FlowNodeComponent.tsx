@@ -15,6 +15,7 @@ import {
   Shield,
   Layers,
   Move,
+  Lock,
 } from 'lucide-react';
 import { FlowNode, FlowPort } from '../../types/flow';
 
@@ -22,6 +23,8 @@ interface FlowNodeComponentProps {
   node: FlowNode;
   isActive: boolean;
   isSelected: boolean;
+  canModify?: boolean;
+  onForkScene?: () => void;
   liveState?: Record<string, any>;
   onSelect: (nodeId: string) => void;
   onDelete: (nodeId: string) => void;
@@ -34,6 +37,8 @@ export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
   node,
   isActive,
   isSelected,
+  canModify = true,
+  onForkScene,
   liveState,
   onSelect,
   onDelete,
@@ -141,9 +146,9 @@ export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
         transform: `translate3d(${node.position.x}px, ${node.position.y}px, 0)`,
         width: 230,
       }}
-      className={`absolute select-none group border backdrop-blur-md transition-shadow duration-200 cursor-grab active:cursor-grabbing ${
-        config.containerRadius
-      } ${config.accentBg} ${
+      className={`absolute select-none group border backdrop-blur-md transition-shadow duration-200 ${
+        canModify ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+      } ${config.containerRadius} ${config.accentBg} ${
         isActive
           ? 'ring-2 ring-sky-400 ring-offset-2 ring-offset-slate-950 shadow-xl shadow-sky-500/25'
           : isSelected
@@ -159,10 +164,16 @@ export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
       {/* Input Port (Left side) - Not for start node */}
       {!(node.type === 'start_end' && (node as any).subType === 'start') && (
         <div
-          title="Input connection port"
-          className="absolute -left-3 top-11 w-6 h-6 rounded-full bg-slate-900 border-2 border-slate-400 flex items-center justify-center hover:bg-sky-500 hover:border-white transition-colors cursor-crosshair z-20"
+          title={canModify ? 'Input connection port' : 'Read-only view (Fork to rewire)'}
+          className={`absolute -left-3 top-11 w-6 h-6 rounded-full bg-slate-900 border-2 ${
+            canModify ? 'border-slate-400 hover:bg-sky-500 hover:border-white cursor-crosshair' : 'border-slate-600 opacity-60 cursor-not-allowed'
+          } flex items-center justify-center transition-colors z-20`}
           onMouseUp={(e) => {
             e.stopPropagation();
+            if (!canModify) {
+              onForkScene?.();
+              return;
+            }
             onCompleteConnection(node.id, 'in');
           }}
         >
@@ -174,12 +185,20 @@ export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
       <div
         className={`px-3 py-2 ${
           node.type === 'start_end' ? 'rounded-t-2xl' : 'rounded-t-xl'
-        } border-b flex items-center justify-between cursor-grab active:cursor-grabbing ${config.headerBg}`}
+        } border-b flex items-center justify-between ${
+          canModify ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+        } ${config.headerBg}`}
       >
         <div className="flex items-center gap-2 overflow-hidden">
-          <span title="Freely movable on all axes (X & Y)" className="inline-flex items-center">
-            <Move className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-300 transition-colors shrink-0" />
-          </span>
+          {canModify ? (
+            <span title="Freely movable on all axes (X & Y)" className="inline-flex items-center">
+              <Move className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-300 transition-colors shrink-0" />
+            </span>
+          ) : (
+            <span title="Read-Only Mode: Fork this simulation to reposition or modify" className="inline-flex items-center">
+              <Lock className="w-3.5 h-3.5 text-amber-400/90 shrink-0" />
+            </span>
+          )}
           {config.icon}
           <span className="text-xs font-semibold tracking-wide truncate text-white">
             {node.title}
@@ -187,16 +206,29 @@ export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
         </div>
 
         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button
-            title="Delete node"
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete(node.id);
-            }}
-            className="p-1 hover:text-red-400 text-slate-400 transition-colors rounded"
-          >
-            <Trash2 className="w-3 h-3" />
-          </button>
+          {canModify ? (
+            <button
+              title="Delete node"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete(node.id);
+              }}
+              className="p-1 hover:text-red-400 text-slate-400 transition-colors rounded"
+            >
+              <Trash2 className="w-3 h-3" />
+            </button>
+          ) : onForkScene ? (
+            <button
+              title="Fork simulation to edit this node"
+              onClick={(e) => {
+                e.stopPropagation();
+                onForkScene();
+              }}
+              className="p-1 text-amber-400 hover:text-amber-300 transition-colors rounded"
+            >
+              <GitFork className="w-3 h-3" />
+            </button>
+          ) : null}
         </div>
       </div>
 
