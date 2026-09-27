@@ -1,0 +1,233 @@
+/**
+ * Metamodel & Type Definitions for Flow Simulator
+ * Comprehensive domain model supporting:
+ * 1. Structural Architectures (Standard Process, Swimlane, DFD, System Flowcharts)
+ * 2. Logic Control Patterns (Sequential, Conditional Branching, Looping & Iteration, Parallel Concurrency)
+ * 3. Data & State Handling (Inputs/Outputs, Data Persistence Stores, State Boundaries)
+ */
+
+export type FlowchartType = 'process' | 'swimlane' | 'dfd' | 'system';
+
+export type FlowNodeType =
+  | 'start_end'      // Terminator / Boundary: Start or End with pre/post-conditions
+  | 'process'        // Standard Process / Action task
+  | 'decision'       // Conditional Decision diamond (Binary True/False or Multi-way)
+  | 'input_output'   // I/O Parallelogram (External inputs, user data, output artifacts)
+  | 'data_store'     // Persistent storage (Database, internal memory, file archive)
+  | 'fork_join'      // Parallel processing (Concurrency fork or join synchronization)
+  | 'loop'           // Looping / Iteration controller with feedback path
+  | 'actor'          // Persona / Role initiating flow
+  | 'action'         // Backward-compatible alias for process
+  | 'condition'      // Backward-compatible alias for decision
+  | 'entity';        // Backward-compatible state entity
+
+export interface Position {
+  x: number;
+  y: number;
+}
+
+export interface Swimlane {
+  id: string;
+  name: string;
+  role: string;
+  color: string;
+  y: number;
+  height: number;
+}
+
+export interface BaseNode {
+  id: string;
+  type: FlowNodeType;
+  title: string;
+  description?: string;
+  position: Position;
+  swimlaneId?: string; // Lane assignment for cross-functional swimlanes
+  unit?: string;       // e.g. "$", "credits", "units", "pts", "records"
+}
+
+// 1. Start / End Terminator Node (State Boundaries)
+export interface StartEndNode extends BaseNode {
+  type: 'start_end';
+  subType: 'start' | 'end';
+  stateConstraint?: string; // Pre-condition (for Start) or Post-condition (for End)
+}
+
+// 2. Process / Action Node
+export interface ProcessNode extends BaseNode {
+  type: 'process' | 'action';
+  category?: string;
+  actorId?: string;
+  valueAmount?: number;
+  currency?: string;
+  targetEntityId?: string;
+  customParameters?: Record<string, any>;
+}
+
+// 3. Decision Node (Conditional Branching)
+export interface DecisionNode extends BaseNode {
+  type: 'decision' | 'condition';
+  ruleType: 'binary_branch' | 'percentage_split' | 'threshold' | 'multi_way';
+  // Binary branch
+  conditionExpression?: string; // e.g. "Goal Reached?" or "Score >= 80"
+  trueBranchLabel?: string;
+  falseBranchLabel?: string;
+  // Percentage split
+  splitPercentageA?: number;
+  splitPercentageB?: number;
+  branchALabel?: string;
+  branchBLabel?: string;
+  // Threshold
+  thresholdVariable?: string;
+  thresholdOperator?: '>=' | '<=' | '==' | '>' | '<';
+  thresholdValue?: number;
+}
+
+// 4. Input / Output Node (I/O)
+export interface InputOutputNode extends BaseNode {
+  type: 'input_output';
+  ioType: 'input' | 'output';
+  resourceType: 'user_entry' | 'api_payload' | 'document' | 'receipt' | 'sensor_data';
+  payloadSchema?: string;
+  valueAmount?: number;
+}
+
+// 5. Data Store Node (Persistence)
+export interface DataStoreNode extends BaseNode {
+  type: 'data_store' | 'entity';
+  storageType: 'relational_db' | 'document_store' | 'in_memory' | 'escrow' | 'campaign' | 'bank_account' | 'platform_treasury';
+  state: {
+    balance?: number;
+    goal?: number;
+    capacity?: number;
+    status?: string;
+    items?: number;
+    currency?: string;
+    unit?: string;
+    recordsCount?: number;
+    metadata?: Record<string, any>;
+  };
+}
+
+// 6. Fork / Join Node (Parallel Concurrency)
+export interface ForkJoinNode extends BaseNode {
+  type: 'fork_join';
+  subType: 'fork' | 'join';
+  threadsCount: number;
+}
+
+// 7. Looping & Iteration Node
+export interface LoopNode extends BaseNode {
+  type: 'loop';
+  loopVariable: string;       // e.g. "donor_count" or "attempts"
+  currentIteration?: number;
+  maxIterations: number;      // e.g. 3 iterations
+  loopCondition: string;      // e.g. "Iteration < 3"
+  continueBranchLabel?: string;
+  exitBranchLabel?: string;
+}
+
+// 8. Actor Node
+export interface ActorNode extends BaseNode {
+  type: 'actor';
+  role: string;
+  avatarColor: string;
+}
+
+export type FlowNode =
+  | StartEndNode
+  | ProcessNode
+  | DecisionNode
+  | InputOutputNode
+  | DataStoreNode
+  | ForkJoinNode
+  | LoopNode
+  | ActorNode;
+
+export type FlowPort = 'in' | 'out' | 'out_a' | 'out_b' | 'out_true' | 'out_false' | 'loop_continue' | 'loop_exit';
+
+export interface FlowEdge {
+  id: string;
+  sourceNodeId: string;
+  sourcePort: FlowPort;
+  targetNodeId: string;
+  targetPort: FlowPort;
+  label?: string;
+  isLoopBack?: boolean; // indicates an iterative backwards route
+  isParallelBranch?: boolean;
+  valuePayload?: {
+    amount?: number;
+    tokenType?: string;
+    label?: string;
+  };
+}
+
+export interface StateBoundaries {
+  preConditions: string[];
+  postConditions: string[];
+}
+
+export interface Scene {
+  id: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  category: string;
+  flowchartType: FlowchartType;
+  swimlanes?: Swimlane[];
+  stateBoundaries?: StateBoundaries;
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+  invariants?: Array<{
+    id: string;
+    description: string;
+    evaluate: string;
+  }>;
+}
+
+export interface StateMutation {
+  entityId: string;
+  entityTitle: string;
+  property: string;
+  previousValue: any;
+  newValue: any;
+  deltaText: string;
+}
+
+export interface TokenPacketData {
+  edgeId: string;
+  fromNodeId: string;
+  toNodeId: string;
+  amount?: number;
+  label?: string;
+  tokenType?: string;
+  color?: string;
+  isParallel?: boolean;
+}
+
+export interface SimulationStepRecord {
+  stepIndex: number;
+  nodeId: string;
+  nodeTitle: string;
+  nodeType: FlowNodeType;
+  edgeTraversedId?: string;
+  branchTaken?: 'A' | 'B' | 'true' | 'false' | 'loop_body' | 'loop_exit' | 'parallel' | 'default';
+  iterationNumber?: number;
+  token?: TokenPacketData;
+  parallelTokens?: TokenPacketData[];
+  summary: string;
+  detail: string;
+  mutations: StateMutation[];
+  entitySnapshot: Record<string, Record<string, any>>;
+  activeSwimlaneId?: string;
+}
+
+export interface SimulationEngineState {
+  status: 'idle' | 'running' | 'paused' | 'completed';
+  currentStepIndex: number;
+  activeNodeId: string | null;
+  activeEdgeId: string | null;
+  activeToken: TokenPacketData | null;
+  stepRecords: SimulationStepRecord[];
+  currentEntitiesState: Record<string, Record<string, any>>;
+  speedMultiplier: number;
+}
