@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, X, Check, RotateCcw } from 'lucide-react';
 import { Scene } from '../../types/flow';
+import posthog, { isPostHogConfigured } from '../../lib/posthog';
 
 interface SaveVideoModalProps {
   scene: Scene;
@@ -37,6 +38,13 @@ export const SaveVideoModal: React.FC<SaveVideoModalProps> = ({
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+    if (isPostHogConfigured) {
+      posthog.capture('video_downloaded', {
+        scene_id: scene.id,
+        duration_seconds: Math.round(durationSeconds),
+        file_size_mb: videoBlob ? Number((videoBlob.size / (1024 * 1024)).toFixed(1)) : undefined,
+      });
+    }
     setDownloaded(true);
     setTimeout(() => setDownloaded(false), 3000);
   };
