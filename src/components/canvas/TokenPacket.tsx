@@ -25,40 +25,37 @@ export const TokenPacket: React.FC<TokenPacketProps> = ({ token, pathD, progress
     }
   }, [pathD, progress]);
 
-  const color = token.color || '#38BDF8'; // cyan
+  const color = token.color || '#0b6cf0';
 
   return (
-    <g transform={`translate(${point.x}, ${point.y})`} className="pointer-events-none z-30 transition-transform duration-75">
-      {/* Outer Pulse Glow */}
-      <circle r="16" fill={color} opacity="0.25" className="animate-ping" />
-      {/* Glow Halo */}
-      <circle r="10" fill={color} opacity="0.6" filter="blur(2px)" />
-      {/* Core Pellet */}
-      <circle r="6" fill="#FFFFFF" stroke={color} strokeWidth="2.5" />
-      
-      {/* Floating Value Pill/Badge */}
+    <g
+      transform={`translate(${point.x}, ${point.y})`}
+      className="pointer-events-none z-30 transition-transform duration-75"
+    >
+      <circle r="11" fill={color} opacity="0.14" />
+      <circle r="6" fill="#ffffff" stroke={color} strokeWidth="2" />
+
       {token.label && (
-        <g transform="translate(0, -18)">
+        <g transform="translate(0, -20)">
           <rect
-            x="-36"
-            y="-12"
-            width="72"
-            height="20"
-            rx="10"
-            fill="#0F172A"
-            stroke={color}
-            strokeWidth="1.5"
-            className="shadow-lg"
+            x="-34"
+            y="-11"
+            width="68"
+            height="19"
+            rx="4"
+            fill="#ffffff"
+            stroke="#e7e7e8"
+            strokeWidth="1"
           />
           <text
             x="0"
-            y="2"
+            y="0"
             textAnchor="middle"
             dominantBaseline="central"
-            fill="#F8FAFC"
+            fill="#18181b"
             fontSize="10"
-            fontWeight="600"
-            fontFamily="monospace"
+            fontWeight="500"
+            fontFamily="var(--font-mono)"
           >
             {token.label}
           </text>
