@@ -9,7 +9,6 @@ import {
   GitFork,
   User,
   Plus,
-  Layers,
   Lightbulb,
   Lock,
 } from 'lucide-react';
@@ -33,95 +32,68 @@ export const PaletteToolbar: React.FC<PaletteToolbarProps> = ({
       title: string;
       desc: string;
       icon: React.ReactNode;
-      color: string;
-      border: string;
-      bg: string;
     }>;
   }> = [
     {
-      category: '1. State Boundaries & Tasks',
+      category: 'Boundaries & tasks',
       items: [
         {
           type: 'start_end',
           title: 'Start / End',
-          desc: 'State boundary (Pre/Post conditions)',
-          icon: <Play className="w-3.5 h-3.5 text-emerald-400 fill-current" />,
-          color: 'text-emerald-400',
-          border: 'border-emerald-800/60 hover:border-emerald-500',
-          bg: 'bg-emerald-950/40',
+          desc: 'Pre and post conditions',
+          icon: <Play className="w-3.5 h-3.5 text-ok" />,
         },
         {
           type: 'process',
-          title: 'Process Task',
-          desc: 'Standard action or operation',
-          icon: <Square className="w-3.5 h-3.5 text-sky-400" />,
-          color: 'text-sky-400',
-          border: 'border-sky-800/60 hover:border-sky-500',
-          bg: 'bg-sky-950/40',
+          title: 'Process',
+          desc: 'Action or operation',
+          icon: <Square className="w-3.5 h-3.5 text-accent" />,
         },
       ],
     },
     {
-      category: '2. Logic & Control Patterns',
+      category: 'Logic & control',
       items: [
         {
           type: 'decision',
-          title: 'Decision Gateway',
-          desc: 'Conditional diamond (Binary or Split)',
-          icon: <Diamond className="w-3.5 h-3.5 text-amber-400 fill-amber-500/20" />,
-          color: 'text-amber-400',
-          border: 'border-amber-800/60 hover:border-amber-500',
-          bg: 'bg-amber-950/40',
+          title: 'Decision',
+          desc: 'Binary, threshold or split',
+          icon: <Diamond className="w-3.5 h-3.5 text-warn" />,
         },
         {
           type: 'loop',
-          title: 'Loop & Iteration',
-          desc: 'Feedback path with loop limit',
-          icon: <Repeat className="w-3.5 h-3.5 text-fuchsia-400" />,
-          color: 'text-fuchsia-400',
-          border: 'border-fuchsia-800/60 hover:border-fuchsia-500',
-          bg: 'bg-fuchsia-950/40',
+          title: 'Loop',
+          desc: 'Feedback path with a limit',
+          icon: <Repeat className="w-3.5 h-3.5 text-[#7c3aed]" />,
         },
         {
           type: 'fork_join',
-          title: 'Parallel Fork / Join',
-          desc: 'Concurrency split & sync threads',
-          icon: <GitFork className="w-3.5 h-3.5 text-teal-400" />,
-          color: 'text-teal-400',
-          border: 'border-teal-800/60 hover:border-teal-500',
-          bg: 'bg-teal-950/40',
+          title: 'Fork / Join',
+          desc: 'Parallel split and sync',
+          icon: <GitFork className="w-3.5 h-3.5 text-[#0f766e]" />,
         },
       ],
     },
     {
-      category: '3. Data & State Handling',
+      category: 'Data & state',
       items: [
         {
           type: 'input_output',
-          title: 'Input / Output (I/O)',
-          desc: 'User entries or generated reports',
-          icon: <FileText className="w-3.5 h-3.5 text-indigo-400" />,
-          color: 'text-indigo-400',
-          border: 'border-indigo-800/60 hover:border-indigo-500',
-          bg: 'bg-indigo-950/40',
+          title: 'Input / Output',
+          desc: 'User entry or report',
+          icon: <FileText className="w-3.5 h-3.5 text-[#4338ca]" />,
         },
         {
           type: 'data_store',
-          title: 'Data Store (Persistence)',
-          desc: 'Databases, ledgers & secure archives',
-          icon: <Database className="w-3.5 h-3.5 text-cyan-400" />,
-          color: 'text-cyan-400',
-          border: 'border-cyan-800/60 hover:border-cyan-500',
-          bg: 'bg-cyan-950/40',
+          title: 'Data store',
+          desc: 'Database, ledger or archive',
+          icon: <Database className="w-3.5 h-3.5 text-[#0e7490]" />,
         },
         {
           type: 'actor',
-          title: 'Swimlane Actor',
-          desc: 'Department or stakeholder role',
-          icon: <User className="w-3.5 h-3.5 text-violet-400" />,
-          color: 'text-violet-400',
-          border: 'border-violet-800/60 hover:border-violet-500',
-          bg: 'bg-violet-950/40',
+          title: 'Actor',
+          desc: 'Person or department',
+          icon: <User className="w-3.5 h-3.5 text-muted" />,
         },
       ],
     },
@@ -136,64 +108,55 @@ export const PaletteToolbar: React.FC<PaletteToolbarProps> = ({
   };
 
   return (
-    <div className="w-64 border-r border-slate-800 bg-slate-900/60 backdrop-blur-md flex flex-col justify-between p-3.5 select-none shrink-0 overflow-y-auto">
-      <div className="space-y-4">
-        <div>
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block mb-0.5">
-            Flowchart Palette
-          </span>
-          <p className="text-[10px] text-slate-500">
-            {canModify
-              ? 'Click to add standard flowchart & logic control blocks.'
-              : 'Read-only view. Fork this simulation to add or edit blocks.'}
+    <aside className="w-56 border-r border-line bg-panel flex flex-col justify-between py-3 select-none shrink-0 overflow-y-auto">
+      <div>
+        <div className="px-4 pb-3 mb-1">
+          <div className="text-[13px] font-medium">Palette</div>
+          <p className="text-[11.5px] text-muted mt-0.5 leading-snug">
+            {canModify ? 'Click a block to add it to the canvas.' : 'Read-only. Fork to edit blocks.'}
           </p>
         </div>
 
-        {/* Read-Only Notice Banner */}
         {!canModify && (
-          <button
-            onClick={onForkScene}
-            className="w-full p-2.5 rounded-lg bg-amber-950/60 border border-amber-800/80 text-amber-200 text-left hover:bg-amber-900/50 transition-colors flex items-center justify-between group"
-          >
-            <div className="flex items-center gap-2">
-              <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <div className="text-[11px] font-medium leading-tight">
-                <div>Locked View</div>
-                <div className="text-[10px] text-amber-400/80">Click to Fork & Edit</div>
+          <div className="px-3 mb-3">
+            <button
+              onClick={onForkScene}
+              className="w-full p-2.5 rounded-md bg-warn-soft border border-[#ecd3a1] text-left hover:bg-[#fbedd2] transition-colors"
+            >
+              <div className="flex items-center gap-2 text-warn">
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                <span className="text-[12px] font-medium">Locked view</span>
               </div>
-            </div>
-            <GitFork className="w-3.5 h-3.5 text-amber-400 opacity-60 group-hover:opacity-100 transition-opacity" />
-          </button>
+              <div className="text-[11px] text-warn/80 mt-0.5 pl-[22px]">Click to fork and edit</div>
+            </button>
+          </div>
         )}
 
-        {/* Categories */}
-        <div className="space-y-3.5">
-          {paletteCategories.map((cat, cIdx) => (
-            <div key={cIdx} className="space-y-1.5">
-              <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider px-1">
-                {cat.category}
-              </span>
-              <div className="space-y-1.5">
+        <div className="space-y-4">
+          {paletteCategories.map((cat) => (
+            <div key={cat.category}>
+              <div className="px-4 mb-1.5 ds-eyebrow !text-[10px]">{cat.category}</div>
+              <div className="flex flex-col">
                 {cat.items.map((item) => (
                   <button
                     key={item.type}
                     onClick={() => handleItemClick(item.type)}
-                    className={`w-full p-2 rounded-lg border text-left transition-all flex items-start gap-2.5 group ${item.bg} ${item.border}`}
+                    className="group flex items-start gap-2.5 px-4 py-2 text-left hover:bg-inset transition-colors"
                   >
-                    <div className="p-1 rounded bg-slate-900/80 mt-0.5 shrink-0">
+                    <span className="w-6 h-6 rounded-[5px] border border-line bg-subtle flex items-center justify-center shrink-0 mt-px group-hover:bg-panel">
                       {item.icon}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between">
-                        <span className={`text-xs font-semibold ${item.color} truncate`}>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="text-[12.5px] font-medium text-ink truncate">
                           {item.title}
                         </span>
-                        <Plus className="w-3 h-3 text-slate-500 group-hover:text-white transition-colors shrink-0" />
-                      </div>
-                      <p className="text-[10px] text-slate-400 leading-tight truncate mt-0.5">
+                        <Plus className="w-3 h-3 text-faint opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                      </span>
+                      <span className="block text-[11px] text-muted truncate mt-0.5">
                         {item.desc}
-                      </p>
-                    </div>
+                      </span>
+                    </span>
                   </button>
                 ))}
               </div>
@@ -202,11 +165,10 @@ export const PaletteToolbar: React.FC<PaletteToolbarProps> = ({
         </div>
       </div>
 
-      {/* Footer Info Hint */}
-      <div className="mt-4 pt-3 border-t border-slate-800/80 text-[10px] text-slate-400 flex items-center gap-1.5">
-        <Lightbulb className="w-3 h-3 text-amber-400 shrink-0" />
-        <span>Drag wire from node output ports to link logic.</span>
+      <div className="mx-4 mt-4 pt-3 border-t border-line text-[11px] text-muted flex items-start gap-1.5 leading-snug">
+        <Lightbulb className="w-3 h-3 text-faint shrink-0 mt-0.5" />
+        <span>Drag from an output port to an input port to link blocks.</span>
       </div>
-    </div>
+    </aside>
   );
 };
