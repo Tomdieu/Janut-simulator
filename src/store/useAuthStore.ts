@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { Scene } from '../types/flow';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useSimulationsStore } from './useSimulationsStore';
+import posthog, { isPostHogConfigured } from '../lib/posthog';
+import { appLogger } from '../lib/logger';
 
 export interface User {
   id: string;
@@ -27,12 +29,15 @@ interface AuthResult {
   needsConfirmation?: boolean;
 }
 
+export type OAuthProvider = 'google' | 'github';
+
 interface AuthState {
   currentUser: User | null;
   isAuthenticated: boolean;
   /** True until the first session check finishes. */
   initializing: boolean;
   login: (email: string, password?: string) => Promise<AuthResult>;
+  loginWithOAuth: (provider: OAuthProvider) => Promise<AuthResult>;
   signup: (
     name: string,
     email: string,
@@ -60,6 +65,9 @@ function friendlyAuthError(message?: string): string {
   }
   if (lower.includes('rate limit') || lower.includes('too many')) {
     return 'Too many tries. Wait a minute and try again.';
+  }
+  if (lower.includes('provider is not enabled') || lower.includes('unsupported provider')) {
+    return 'This sign-in option is not set up yet. Use email and password for now.';
   }
   if (lower.includes('failed to fetch') || lower.includes('network')) {
     return 'Cannot reach the server. Check your internet connection.';
@@ -103,12 +111,32 @@ async function fetchProfile(userId: string): Promise<ProfileRow | null> {
 }
 
 let listenerAttached = false;
+let identifiedUserId: string | null = null;
+
+function identifyUser(user: User) {
+  if (!isPostHogConfigured) return;
+  // Switching directly between accounts: start clean before identifying the new one.
+  if (identifiedUserId && identifiedUserId !== user.id) posthog.reset();
+  posthog.identify(user.id, {
+    email: user.email,
+    name: user.name,
+    role: user.role,
+  });
+  identifiedUserId = user.id;
+}
+
+function resetIdentity() {
+  if (!isPostHogConfigured || !identifiedUserId) return;
+  posthog.reset();
+  identifiedUserId = null;
+}
 
 export const useAuthStore = create<AuthState>((set, get) => {
   const applySessionUser = async (
     authUser: { id: string; email?: string | null; created_at?: string; user_metadata?: Record<string, any> } | null
   ) => {
     if (!authUser) {
+      resetIdentity();
       set({ currentUser: null, isAuthenticated: false, initializing: false });
       useSimulationsStore.getState().syncForUser(null);
       return;
@@ -116,6 +144,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
     const profile = await fetchProfile(authUser.id);
     const user = mapAuthUser(authUser, profile);
+    identifyUser(user);
     set({ currentUser: user, isAuthenticated: true, initializing: false });
     void useSimulationsStore.getState().loadForUser(user.id);
   };
@@ -170,9 +199,35 @@ export const useAuthStore = create<AuthState>((set, get) => {
           password,
         });
         if (error) {
+          appLogger.warn('login failed', { auth_flow: 'password' });
           return { success: false, error: friendlyAuthError(error.message) };
         }
         await applySessionUser(data.user);
+        appLogger.info('login succeeded', { auth_flow: 'password' });
+        if (isPostHogConfigured) posthog.capture('user_logged_in');
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          error: friendlyAuthError(err instanceof Error ? err.message : undefined),
+        };
+      }
+    },
+
+    loginWithOAuth: async (provider: OAuthProvider) => {
+      if (!isSupabaseConfigured) {
+        return { success: false, error: 'Supabase is not configured for this build.' };
+      }
+      try {
+        // The browser leaves the page here. Supabase sends the user back to the
+        // site root, and the session listener picks up the new login.
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider,
+          options: { redirectTo: `${window.location.origin}/` },
+        });
+        if (error) {
+          return { success: false, error: friendlyAuthError(error.message) };
+        }
         return { success: true };
       } catch (err) {
         return {
@@ -221,10 +276,13 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
         if (!data.session) {
           // Email confirmation is enabled on the project.
+          // No identified user yet, so this event is anonymous until they sign in.
+          if (isPostHogConfigured) posthog.capture('user_signed_up', { needs_confirmation: true });
           return { success: true, needsConfirmation: true };
         }
 
         await applySessionUser(data.user);
+        if (isPostHogConfigured) posthog.capture('user_signed_up', { needs_confirmation: false });
         return { success: true };
       } catch (err) {
         return {
@@ -235,6 +293,8 @@ export const useAuthStore = create<AuthState>((set, get) => {
     },
 
     logout: async () => {
+      // Capture before signOut/reset: the auth listener can reset identity while signOut is awaited.
+      if (isPostHogConfigured) posthog.capture('user_logged_out');
       try {
         if (isSupabaseConfigured) {
           await supabase.auth.signOut();
@@ -242,6 +302,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       } catch (err) {
         console.warn('Sign out request failed:', err);
       }
+      resetIdentity();
       set({ currentUser: null, isAuthenticated: false });
       useSimulationsStore.getState().syncForUser(null);
     },
