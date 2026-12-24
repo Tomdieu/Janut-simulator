@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, BookOpen, Code, Layers, Mail, Play, Shield, Share2, UserPlus, Users, Video } from 'lucide-react';
+import { ArrowRight, BookOpen, Code, Globe, Github, Layers, Mail, Play, Shield, Share2, UserPlus, Users, Video } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { SiteHeader } from '../SiteHeader';
 
@@ -35,8 +35,13 @@ const FEATURES = [
 
 const TEAM = [
   {
-    name: 'Ivan Tomdieu',
-    role: 'Lead Architect & Creator',
+    name: 'Tomdieu Ivan',
+    image:"/ivantomdieu.jpeg",
+    socials:{
+      website:"https://ivantomdieu.vercel.app/",
+      github:"https://github.com/tomdieu",
+    },
+    role: 'Software Engineer & Creator',
     avatarColor: '#0284c7',
   },
 ];
@@ -203,17 +208,53 @@ export const AboutPage: React.FC<AboutPageProps> = ({
             </h2>
           </div>
 
-          <div className="flex gap-6 items-start">
+          <div className="flex gap-6 items-start flex-wrap">
             {TEAM.map((member) => (
-              <article key={member.name} className="ds-card p-5 flex flex-col">
-                <div
-                  className="w-10 h-10 rounded-full flex items-center justify-center text-[13px] font-semibold text-ink border border-line shrink-0 mb-4"
-                  style={{ backgroundColor: member.avatarColor }}
-                >
-                  {member.name[0]}
+              <article key={member.name} className="ds-card p-5 flex flex-col w-full max-w-[320px]">
+                <div className="flex items-center gap-4 mb-4">
+                  {member.image ? (
+                    <img
+                      src={member.image}
+                      alt={member.name}
+                      className="w-16 h-16 rounded-full object-cover border border-line shrink-0"
+                    />
+                  ) : (
+                    <div
+                      className="w-16 h-16 rounded-full flex items-center justify-center text-[18px] font-semibold text-white border border-line shrink-0"
+                      style={{ backgroundColor: member.avatarColor }}
+                    >
+                      {member.name[0]}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <h3 className="text-[16px] font-semibold tracking-tight">{member.name}</h3>
+                    <p className="text-[13px] text-muted mt-1">{member.role}</p>
+                  </div>
                 </div>
-                <h3 className="text-[16px] font-semibold tracking-tight">{member.name}</h3>
-                <p className="text-[13px] text-muted mt-1">{member.role}</p>
+                <div className="flex items-center gap-3 mt-1">
+                  {member.socials?.website && (
+                    <a
+                      href={member.socials.website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="ds-icon-btn w-8 h-8"
+                      aria-label="Website"
+                    >
+                      <Globe className="w-4 h-4" />
+                    </a>
+                  )}
+                  {member.socials?.github && (
+                    <a
+                      href={member.socials.github}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="ds-icon-btn w-8 h-8"
+                      aria-label="GitHub"
+                    >
+                      <Github className="w-4 h-4" />
+                    </a>
+                  )}
+                </div>
               </article>
             ))}
           </div>
