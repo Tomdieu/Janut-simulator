@@ -55,8 +55,7 @@ export function decodeSceneFromUrl(encoded: string): Scene | null {
 export function getShareableUrl(scene: Scene, stepIndex?: number): string {
   const encoded = encodeSceneToUrl(scene);
   const origin = window.location.origin;
-  const pathname = window.location.pathname;
-  let url = `${origin}${pathname}?flow=${encoded}`;
+  let url = `${origin}/simulator?flow=${encoded}`;
   if (typeof stepIndex === 'number' && stepIndex > 0) {
     url += `&step=${stepIndex}`;
   }
