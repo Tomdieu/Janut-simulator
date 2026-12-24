@@ -269,14 +269,14 @@ export class SimulationVideoRecorder {
     const ctx = this.ctx;
     const { scale, offsetX, offsetY } = transform;
 
-    // 1. Dark Slate Canvas Background
-    ctx.fillStyle = '#020617';
+    // 1. Light Canvas Background
+    ctx.fillStyle = '#f8f8f9';
     ctx.fillRect(0, 0, 1920, 1080);
 
     // 2. Subtle Dot Grid
     ctx.save();
-    ctx.fillStyle = '#1e293b';
-    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = '#c9c9cf';
+    ctx.globalAlpha = 0.9;
     const gridSize = 32 * scale;
     const startX = (offsetX % gridSize) - gridSize;
     const startY = (offsetY % gridSize) - gridSize;
@@ -296,10 +296,10 @@ export class SimulationVideoRecorder {
         const laneHeight = lane.height * scale;
 
         ctx.save();
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.4)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
         ctx.fillRect(0, laneY, 1920, laneHeight);
 
-        ctx.strokeStyle = 'rgba(51, 65, 85, 0.5)';
+        ctx.strokeStyle = '#e7e7e8';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(0, laneY);
@@ -308,17 +308,32 @@ export class SimulationVideoRecorder {
         ctx.lineTo(1920, laneY + laneHeight);
         ctx.stroke();
 
-        // Lane label pill
-        ctx.fillStyle = lane.color;
-        ctx.globalAlpha = 0.9;
-        ctx.font = 'bold 16px "Plus Jakarta Sans", sans-serif';
-        ctx.fillText(lane.name.toUpperCase(), 40, laneY + 28);
+        // Lane label
+        ctx.fillStyle = '#66666e';
+        ctx.globalAlpha = 0.95;
+        ctx.font = '500 15px "Geist", sans-serif';
+        ctx.fillText(`${lane.name} · ${lane.role}`, 40, laneY + 28);
         ctx.restore();
       });
     }
 
     // 4. Draw Edges
-    const activeEdgeId = currentStep?.edgeTraversedId;
+    const parallelVisits = currentStep?.parallelSteps || [];
+    const activeTokenItems: TokenPacketData[] = parallelVisits.length > 1
+      ? parallelVisits
+          .map((visit) => visit.token)
+          .filter((token): token is TokenPacketData => Boolean(token))
+      : currentStep?.token
+      ? [currentStep.token]
+      : [];
+    const activeEdgeIds = new Set<string>();
+    activeTokenItems.forEach((token) => {
+      if (token.edgeId) activeEdgeIds.add(token.edgeId);
+    });
+    if (activeEdgeIds.size === 0 && currentStep?.edgeTraversedId) {
+      activeEdgeIds.add(currentStep.edgeTraversedId);
+    }
+
     interface BezierCoords {
       source: { x: number; y: number };
       p1: { x: number; y: number };
@@ -326,7 +341,7 @@ export class SimulationVideoRecorder {
       target: { x: number; y: number };
       label?: string;
     }
-    let activeEdgeBezier: BezierCoords | null = null;
+    const activeEdgeBeziers: Record<string, BezierCoords> = {};
 
     for (const edge of scene.edges) {
       const sourceNode = scene.nodes.find((n) => n.id === edge.sourceNodeId);
@@ -340,7 +355,7 @@ export class SimulationVideoRecorder {
       const tPos = { x: tPosRaw.x * scale + offsetX, y: tPosRaw.y * scale + offsetY };
 
       const isLoop = edge.isLoopBack || tPos.x < sPos.x;
-      const isActive = edge.id === activeEdgeId;
+      const isActive = activeEdgeIds.has(edge.id);
 
       let p1 = { x: 0, y: 0 };
       let p2 = { x: 0, y: 0 };
@@ -357,7 +372,7 @@ export class SimulationVideoRecorder {
       }
 
       if (isActive) {
-        activeEdgeBezier = { source: sPos, p1, p2, target: tPos, label: edge.label };
+        activeEdgeBeziers[edge.id] = { source: sPos, p1, p2, target: tPos, label: edge.label };
       }
 
       ctx.save();
@@ -366,39 +381,38 @@ export class SimulationVideoRecorder {
       ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, tPos.x, tPos.y);
 
       if (isActive) {
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 4 * scale;
-        ctx.shadowColor = '#38bdf8';
-        ctx.shadowBlur = 14;
+        ctx.strokeStyle = '#0b6cf0';
+        ctx.lineWidth = 3.5 * scale;
+        ctx.shadowBlur = 0;
         ctx.setLineDash([12 * scale, 6 * scale]);
         ctx.lineDashOffset = -totalElapsedSec * 40;
       } else {
-        ctx.strokeStyle = isLoop ? '#f472b6' : '#475569';
-        ctx.lineWidth = 2 * scale;
+        ctx.strokeStyle = isLoop ? '#9a5b00' : '#a1a1aa';
+        ctx.lineWidth = 1.75 * scale;
         ctx.shadowBlur = 0;
         ctx.setLineDash([]);
       }
       ctx.stroke();
 
       // Edge Arrow Head
-      this.drawArrowHead(ctx, p2, tPos, isActive ? '#38bdf8' : isLoop ? '#f472b6' : '#64748b', scale);
+      this.drawArrowHead(ctx, p2, tPos, isActive ? '#0b6cf0' : isLoop ? '#9a5b00' : '#a1a1aa', scale);
 
       // Edge Label Badge
       if (edge.label) {
         const midX = (sPos.x + tPos.x) / 2;
         const midY = isLoop ? Math.max(sPos.y, tPos.y) + 70 * scale : (sPos.y + tPos.y) / 2 - 12 * scale;
 
-        ctx.font = `600 ${Math.max(10, 12 * scale)}px "JetBrains Mono", monospace`;
+        ctx.font = `500 ${Math.max(10, 12 * scale)}px "Geist Mono", monospace`;
         const textWidth = ctx.measureText(edge.label).width;
 
-        ctx.fillStyle = isActive ? '#0369a1' : '#0f172a';
-        ctx.strokeStyle = isActive ? '#38bdf8' : '#334155';
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = isActive ? '#0b6cf0' : '#e7e7e8';
         ctx.lineWidth = 1;
         this.roundRect(ctx, midX - textWidth / 2 - 6, midY - 9, textWidth + 12, 18, 5);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = isActive ? '#f0f9ff' : '#94a3b8';
+        ctx.fillStyle = isActive ? '#0b6cf0' : '#66666e';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(edge.label, midX, midY);
@@ -406,48 +420,51 @@ export class SimulationVideoRecorder {
       ctx.restore();
     }
 
-    // 5. Draw Flying Token along active bezier curve
-    if (activeEdgeBezier && currentStep?.token) {
-      const activeBezier = activeEdgeBezier as BezierCoords;
-      const t = tokenProgress;
+    // 5. Draw Flying Tokens along active bezier curves (several at once for a parallel step)
+    activeTokenItems.forEach((token) => {
+      const activeBezier =
+        (token.edgeId && activeEdgeBeziers[token.edgeId]) ||
+        (currentStep?.edgeTraversedId ? activeEdgeBeziers[currentStep.edgeTraversedId] : undefined);
+      if (!activeBezier) return;
+
       const pt = this.evalCubicBezier(
         activeBezier.source,
         activeBezier.p1,
         activeBezier.p2,
         activeBezier.target,
-        t
+        tokenProgress
       );
 
       ctx.save();
-      // Glowing outer halo
-      const glowGrad = ctx.createRadialGradient(pt.x, pt.y, 2, pt.x, pt.y, 22 * scale);
-      glowGrad.addColorStop(0, 'rgba(56, 189, 248, 0.9)');
-      glowGrad.addColorStop(0.5, 'rgba(14, 165, 233, 0.4)');
-      glowGrad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+      // Soft halo
+      const glowGrad = ctx.createRadialGradient(pt.x, pt.y, 2, pt.x, pt.y, 20 * scale);
+      glowGrad.addColorStop(0, 'rgba(11, 108, 240, 0.22)');
+      glowGrad.addColorStop(1, 'rgba(11, 108, 240, 0)');
       ctx.fillStyle = glowGrad;
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 22 * scale, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, 20 * scale, 0, Math.PI * 2);
       ctx.fill();
 
       // Core particle
       ctx.fillStyle = '#ffffff';
-      ctx.shadowColor = '#38bdf8';
-      ctx.shadowBlur = 12;
+      ctx.strokeStyle = '#0b6cf0';
+      ctx.lineWidth = 2.5 * scale;
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, 6 * scale, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
 
       // Token Value Pill Badge
-      const tokenText = currentStep.token.amount !== undefined
-        ? `$${currentStep.token.amount.toFixed(2)}`
-        : currentStep.token.label || 'TOKEN';
+      const tokenText = token.amount !== undefined
+        ? `$${token.amount.toFixed(2)}`
+        : token.label || 'TOKEN';
 
-      ctx.font = `bold ${Math.max(11, 13 * scale)}px "JetBrains Mono", monospace`;
+      ctx.font = `500 ${Math.max(11, 13 * scale)}px "Geist Mono", monospace`;
       const badgeW = ctx.measureText(tokenText).width + 16;
-      ctx.fillStyle = '#0284c7';
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.5;
-      this.roundRect(ctx, pt.x - badgeW / 2, pt.y - 30 * scale, badgeW, 20 * scale, 6);
+      ctx.fillStyle = '#18181b';
+      ctx.strokeStyle = '#18181b';
+      ctx.lineWidth = 1;
+      this.roundRect(ctx, pt.x - badgeW / 2, pt.y - 30 * scale, badgeW, 20 * scale, 5);
       ctx.fill();
       ctx.stroke();
 
@@ -456,10 +473,13 @@ export class SimulationVideoRecorder {
       ctx.textBaseline = 'middle';
       ctx.fillText(tokenText, pt.x, pt.y - 20 * scale);
       ctx.restore();
-    }
+    });
 
     // 6. Draw Nodes
-    const activeNodeId = currentStep?.nodeId;
+    const activeNodeIds =
+      parallelVisits.length > 1
+        ? new Set(parallelVisits.map((visit) => visit.nodeId))
+        : new Set(currentStep?.nodeId ? [currentStep.nodeId] : []);
     const liveEntities = currentStep?.entitySnapshot || {};
 
     scene.nodes.forEach((node) => {
@@ -467,7 +487,7 @@ export class SimulationVideoRecorder {
       const ny = node.position.y * scale + offsetY;
       const nw = 230 * scale;
       const nh = 140 * scale;
-      const isActive = node.id === activeNodeId;
+      const isActive = activeNodeIds.has(node.id);
 
       this.drawNodeCard(ctx, node, nx, ny, nw, nh, isActive, liveEntities[node.id], scale);
     });
@@ -494,81 +514,89 @@ export class SimulationVideoRecorder {
   ): void {
     ctx.save();
 
-    // Active Pulsing Ring
+    // Active ring
     if (isActive) {
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 3.5;
-      ctx.shadowColor = '#38bdf8';
-      ctx.shadowBlur = 20;
-      this.roundRect(ctx, x - 5, y - 5, w + 10, h + 10, 14);
+      ctx.strokeStyle = '#0b6cf0';
+      ctx.lineWidth = 3;
+      ctx.shadowColor = 'rgba(11, 108, 240, 0.25)';
+      ctx.shadowBlur = 16;
+      this.roundRect(ctx, x - 5, y - 5, w + 10, h + 10, 13);
       ctx.stroke();
     }
 
-    // Card Body Background
-    ctx.shadowBlur = 8;
-    ctx.shadowColor = 'rgba(0,0,0,0.6)';
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-    ctx.strokeStyle = isActive ? '#0284c7' : '#334155';
+    // Card body
+    ctx.shadowBlur = 10;
+    ctx.shadowColor = 'rgba(0,0,0,0.08)';
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = isActive ? '#0b6cf0' : '#e7e7e8';
     ctx.lineWidth = 1.5;
-    this.roundRect(ctx, x, y, w, h, 12);
+    this.roundRect(ctx, x, y, w, h, 10);
     ctx.fill();
     ctx.stroke();
     ctx.shadowBlur = 0;
 
-    // Header Stripe
+    // Header stripe
     const headerH = 34 * scale;
-    const headerColor = this.getNodeHeaderColor(node.type);
-    ctx.fillStyle = headerColor;
-    this.roundRectTop(ctx, x, y, w, headerH, 12);
+    ctx.fillStyle = '#f4f4f5';
+    this.roundRectTop(ctx, x, y, w, headerH, 10);
     ctx.fill();
 
-    // Node Title in Header
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `bold ${Math.max(11, 13 * scale)}px "Plus Jakarta Sans", sans-serif`;
+    // Header divider
+    ctx.strokeStyle = '#e7e7e8';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 1, y + headerH);
+    ctx.lineTo(x + w - 1, y + headerH);
+    ctx.stroke();
+
+    // Node title in header
+    ctx.fillStyle = '#18181b';
+    ctx.font = `500 ${Math.max(11, 13 * scale)}px "Geist", sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     const truncatedTitle = this.truncateText(ctx, node.title, w - 24 * scale);
     ctx.fillText(truncatedTitle, x + 12 * scale, y + headerH / 2);
 
-    // Body: Badge Type
+    // Body: badge type
     const badgeText = this.getNodeBadgeText(node);
-    ctx.font = `bold ${Math.max(9, 10 * scale)}px "JetBrains Mono", monospace`;
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillText(badgeText, x + 12 * scale, y + headerH + 16 * scale);
+    const tone = this.getNodeToneColor(node);
+    ctx.font = `500 ${Math.max(9, 10 * scale)}px "Geist Mono", monospace`;
+    ctx.fillStyle = tone;
+    ctx.fillText(badgeText.toUpperCase(), x + 12 * scale, y + headerH + 16 * scale);
 
-    // Body: Description or details
+    // Body: description
     if (node.description) {
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = `${Math.max(9, 11 * scale)}px "Plus Jakarta Sans", sans-serif`;
+      ctx.fillStyle = '#66666e';
+      ctx.font = `${Math.max(9, 11 * scale)}px "Geist", sans-serif`;
       const desc = this.truncateText(ctx, node.description, w - 24 * scale);
       ctx.fillText(desc, x + 12 * scale, y + headerH + 34 * scale);
     }
 
-    // Body: Live State or Payload
+    // Body: live state or payload
     const currentState = liveState || (node as any).state;
     if (currentState && currentState.balance !== undefined) {
       const cur = currentState.currency || '$';
-      const balStr = `Balance: ${cur}${Number(currentState.balance).toFixed(2)}`;
-      ctx.font = `bold ${Math.max(10, 12 * scale)}px "JetBrains Mono", monospace`;
-      ctx.fillStyle = '#4ade80'; // emerald-400
+      const balStr = `${cur}${Number(currentState.balance).toFixed(2)}`;
+      ctx.font = `600 ${Math.max(10, 12 * scale)}px "Geist Mono", monospace`;
+      ctx.fillStyle = '#18181b';
       ctx.fillText(balStr, x + 12 * scale, y + h - 16 * scale);
 
       if (currentState.status) {
-        ctx.font = `600 ${Math.max(9, 10 * scale)}px "JetBrains Mono", monospace`;
-        ctx.fillStyle = '#94a3b8';
+        ctx.font = `400 ${Math.max(9, 10 * scale)}px "Geist Mono", monospace`;
+        ctx.fillStyle = '#9a9aa2';
         ctx.textAlign = 'right';
         ctx.fillText(currentState.status, x + w - 12 * scale, y + h - 16 * scale);
       }
     } else if ((node as any).valueAmount !== undefined) {
       const cur = (node as any).currency || '$';
-      const valStr = `Payload: ${cur}${(node as any).valueAmount}`;
-      ctx.font = `bold ${Math.max(10, 12 * scale)}px "JetBrains Mono", monospace`;
-      ctx.fillStyle = '#38bdf8';
+      const valStr = `${cur}${(node as any).valueAmount}`;
+      ctx.font = `600 ${Math.max(10, 12 * scale)}px "Geist Mono", monospace`;
+      ctx.fillStyle = '#18181b';
       ctx.fillText(valStr, x + 12 * scale, y + h - 16 * scale);
     } else if ((node as any).splitPercentageA !== undefined) {
-      const splitStr = `Split: ${(node as any).splitPercentageA}% / ${(node as any).splitPercentageB}%`;
-      ctx.font = `bold ${Math.max(10, 12 * scale)}px "JetBrains Mono", monospace`;
-      ctx.fillStyle = '#f59e0b'; // amber-500
+      const splitStr = `${(node as any).splitPercentageA}% / ${(node as any).splitPercentageB}%`;
+      ctx.font = `600 ${Math.max(10, 12 * scale)}px "Geist Mono", monospace`;
+      ctx.fillStyle = '#9a5b00';
       ctx.fillText(splitStr, x + 12 * scale, y + h - 16 * scale);
     }
 
@@ -584,52 +612,56 @@ export class SimulationVideoRecorder {
   ): void {
     ctx.save();
 
-    // Top Dark Glass Bar
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+    // Top bar
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
     ctx.fillRect(0, 0, 1920, 64);
-    ctx.strokeStyle = '#1e293b';
+    ctx.strokeStyle = '#e7e7e8';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, 64);
     ctx.lineTo(1920, 64);
     ctx.stroke();
 
-    // Left Logo & Title
-    ctx.fillStyle = '#38bdf8';
+    // Left logo & title
+    ctx.fillStyle = '#18181b';
+    this.roundRect(ctx, 32, 20, 24, 24, 6);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(32, 32, 6, 0, Math.PI * 2);
+    ctx.arc(44, 32, 3.5, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 18px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = '#18181b';
+    ctx.font = '600 18px "Geist", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('FLOW SIMULATOR', 48, 32);
+    ctx.fillText('Janut', 68, 32);
 
-    ctx.fillStyle = '#64748b';
-    ctx.font = '500 16px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(`—  ${scene.title}`, 220, 32);
+    ctx.fillStyle = '#9a9aa2';
+    ctx.font = '400 16px "Geist", sans-serif';
+    ctx.fillText(`/ ${scene.title}`, 128, 32);
 
-    // Right: Recording Badge with blinking red dot
+    // Right: recording badge with blinking dot
     const isBlink = Math.floor(elapsedSec * 2) % 2 === 0;
-    ctx.fillStyle = isBlink ? '#ef4444' : '#7f1d1d';
+    ctx.fillStyle = isBlink ? '#c8251a' : '#f0b4af';
     ctx.beginPath();
-    ctx.arc(1730, 32, 6, 0, Math.PI * 2);
+    ctx.arc(1690, 32, 5, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#ef4444';
-    ctx.font = 'bold 15px "JetBrains Mono", monospace';
-    ctx.fillText('REC', 1746, 32);
+    ctx.fillStyle = '#c8251a';
+    ctx.font = '500 14px "Geist Mono", monospace';
+    ctx.fillText('REC', 1704, 32);
 
     const m = Math.floor(elapsedSec / 60).toString().padStart(2, '0');
     const s = Math.floor(elapsedSec % 60).toString().padStart(2, '0');
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillText(`${m}:${s}`, 1786, 32);
+    ctx.fillStyle = '#18181b';
+    ctx.fillText(`${m}:${s}`, 1738, 32);
 
     // Step counter
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = '600 14px "JetBrains Mono", monospace';
-    ctx.fillText(`Step ${stepIdx + 1}/${totalSteps}`, 1845, 32);
+    ctx.fillStyle = '#66666e';
+    ctx.font = '400 14px "Geist Mono", monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(`Step ${stepIdx + 1} / ${totalSteps}`, 1888, 32);
 
     ctx.restore();
   }
@@ -648,52 +680,52 @@ export class SimulationVideoRecorder {
     const hudX = (1920 - hudW) / 2;
     const hudY = 1080 - hudH - 24;
 
-    // Glass backdrop
-    ctx.shadowColor = 'rgba(0,0,0,0.7)';
+    // Card backdrop
+    ctx.shadowColor = 'rgba(0,0,0,0.10)';
     ctx.shadowBlur = 24;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
-    ctx.strokeStyle = '#0284c7';
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#e7e7e8';
     ctx.lineWidth = 1.5;
-    this.roundRect(ctx, hudX, hudY, hudW, hudH, 16);
+    this.roundRect(ctx, hudX, hudY, hudW, hudH, 10);
     ctx.fill();
     ctx.stroke();
     ctx.shadowBlur = 0;
 
-    // Step Number Pill
-    ctx.fillStyle = '#0369a1';
-    this.roundRect(ctx, hudX + 16, hudY + 16, 75, 42, 10);
+    // Step number pill
+    ctx.fillStyle = '#18181b';
+    this.roundRect(ctx, hudX + 16, hudY + 16, 75, 42, 6);
     ctx.fill();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 14px "JetBrains Mono", monospace';
+    ctx.font = '500 13px "Geist Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`STEP ${stepIdx + 1}`, hudX + 53, hudY + 37);
 
-    // Step Summary Title
+    // Step summary
     ctx.textAlign = 'left';
-    ctx.font = 'bold 17px "Plus Jakarta Sans", sans-serif';
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText(step.summary, hudX + 105, hudY + 28);
+    ctx.font = '500 17px "Geist", sans-serif';
+    ctx.fillStyle = '#18181b';
+    ctx.fillText(this.truncateText(ctx, step.summary, hudW - 260), hudX + 105, hudY + 28);
 
-    // Step Detail Subtitle
-    ctx.font = '500 13px "Plus Jakarta Sans", sans-serif';
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText(step.detail, hudX + 105, hudY + 52);
+    // Step detail
+    ctx.font = '400 13px "Geist", sans-serif';
+    ctx.fillStyle = '#66666e';
+    ctx.fillText(this.truncateText(ctx, step.detail, hudW - 260), hudX + 105, hudY + 52);
 
-    // Right: Delta Mutation Badge
+    // Right: delta badge
     const deltaText = step.mutations?.[0]?.deltaText;
     if (deltaText) {
-      ctx.font = 'bold 14px "JetBrains Mono", monospace';
+      ctx.font = '500 14px "Geist Mono", monospace';
       const deltaW = ctx.measureText(deltaText).width + 24;
-      ctx.fillStyle = 'rgba(34, 197, 94, 0.15)';
-      ctx.strokeStyle = '#22c55e';
+      ctx.fillStyle = '#e8f6ef';
+      ctx.strokeStyle = '#b7e2cc';
       ctx.lineWidth = 1;
-      this.roundRect(ctx, hudX + hudW - deltaW - 20, hudY + 22, deltaW, 30, 8);
+      this.roundRect(ctx, hudX + hudW - deltaW - 20, hudY + 22, deltaW, 30, 6);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#4ade80';
+      ctx.fillStyle = '#0f7b4c';
       ctx.textAlign = 'center';
       ctx.fillText(deltaText, hudX + hudW - deltaW / 2 - 20, hudY + 37);
     }
@@ -775,47 +807,49 @@ export class SimulationVideoRecorder {
     return t + '...';
   }
 
-  private getNodeHeaderColor(type: string): string {
-    switch (type) {
+  private getNodeToneColor(node: FlowNode): string {
+    switch (node.type) {
       case 'start_end':
-        return '#064e3b'; // emerald-900
+        return (node as any).subType === 'start' ? '#0f7b4c' : '#c8251a';
       case 'decision':
       case 'condition':
-        return '#78350f'; // amber-900
+        return '#9a5b00';
       case 'data_store':
       case 'entity':
-        return '#164e63'; // cyan-900
+        return '#0e7490';
       case 'loop':
-        return '#701a75'; // fuchsia-900
+        return '#7c3aed';
       case 'input_output':
-        return '#1e1b4b'; // indigo-950
+        return '#4338ca';
       case 'fork_join':
-        return '#134e4a'; // teal-900
+        return '#0f766e';
       case 'actor':
-        return '#2e1065'; // violet-950
+        return '#66666e';
       default:
-        return '#0f172a'; // slate-900
+        return '#0b6cf0';
     }
   }
 
   private getNodeBadgeText(node: FlowNode): string {
     switch (node.type) {
       case 'start_end':
-        return (node as any).subType === 'start' ? 'TERMINATOR: START' : 'TERMINATOR: END';
+        return (node as any).subType === 'start' ? 'Start' : 'End';
       case 'decision':
       case 'condition':
-        return 'DECISION GATEWAY';
+        return 'Decision';
       case 'data_store':
       case 'entity':
-        return 'DATA PERSISTENCE';
+        return 'Data store';
       case 'loop':
-        return 'LOOP ITERATION';
+        return 'Loop';
       case 'input_output':
-        return 'INPUT / OUTPUT';
+        return 'Input / Output';
       case 'fork_join':
-        return 'CONCURRENCY';
+        return 'Fork / Join';
+      case 'actor':
+        return 'Actor';
       default:
-        return 'PROCESS';
+        return 'Process';
     }
   }
 }
