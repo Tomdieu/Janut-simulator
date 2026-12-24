@@ -11,6 +11,7 @@ import {
   FolderOpen,
   BookOpen,
   Users,
+  Sparkles,
 } from 'lucide-react';
 import { UserMenu } from './UserMenu';
 import { Scene } from '../types/flow';
@@ -24,6 +25,7 @@ interface HeaderProps {
   canModify: boolean;
   onSelectScene: (sceneId: string) => void;
   onOpenJsonModal: () => void;
+  onOpenAiGenerateModal?: () => void;
   onOpenShareModal: () => void;
   onOpenSimulationsManager?: () => void;
   onStartRecording?: () => void;
@@ -43,6 +45,7 @@ export const Header: React.FC<HeaderProps> = ({
   canModify,
   onSelectScene,
   onOpenJsonModal,
+  onOpenAiGenerateModal,
   onOpenShareModal,
   onOpenSimulationsManager,
   onStartRecording,
@@ -202,6 +205,17 @@ export const Header: React.FC<HeaderProps> = ({
           <FileJson className="w-3.5 h-3.5" />
           <span>JSON</span>
         </button>
+
+        {onOpenAiGenerateModal && (
+          <button
+            onClick={onOpenAiGenerateModal}
+            className="ds-btn ds-btn-sm hidden sm:inline-flex"
+            title="Generate a simulation with AI"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>AI</span>
+          </button>
+        )}
 
         {onNavigateDocs && (
           <button
