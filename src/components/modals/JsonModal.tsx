@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Download, Upload, Copy, Check, X } from 'lucide-react';
 import { Scene } from '../../types/flow';
 import posthog, { isPostHogConfigured } from '../../lib/posthog';
+import { validateScene } from '../../lib/sceneValidation';
 
 interface JsonModalProps {
   scene: Scene;
@@ -41,20 +42,25 @@ export const JsonModal: React.FC<JsonModalProps> = ({
   };
 
   const handleImport = () => {
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(jsonText);
-      if (!parsed.nodes || !parsed.edges) {
-        setErrorMsg('Invalid scene: it needs "nodes" and "edges" arrays.');
-        return;
-      }
-      setErrorMsg(null);
-      if (isPostHogConfigured) posthog.capture('scene_json_imported', { scene_id: scene.id });
-      onLoadScene(parsed);
-      onClose();
+      parsed = JSON.parse(jsonText);
     } catch (err: any) {
       setErrorMsg(`JSON parse error: ${err.message}`);
       if (isPostHogConfigured) posthog.captureException(err, { context: 'json_import', scene_id: scene.id });
+      return;
     }
+
+    const result = validateScene(parsed);
+    if (!result.ok || !result.scene) {
+      setErrorMsg(result.errors.join(' '));
+      return;
+    }
+
+    setErrorMsg(null);
+    if (isPostHogConfigured) posthog.capture('scene_json_imported', { scene_id: result.scene.id });
+    onLoadScene(result.scene);
+    onClose();
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
