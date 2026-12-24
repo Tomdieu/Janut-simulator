@@ -20,6 +20,8 @@ import { parseSharedSceneFromLocation } from './utils/shareUtils';
 import { useAuthStore } from './store/useAuthStore';
 import { useSimulationsStore, fetchPublicSimulationBySlug } from './store/useSimulationsStore';
 import { CheckCircle2, Sparkles, X, Lock, GitFork, ArrowLeft } from 'lucide-react';
+import posthog, { isPostHogConfigured } from './lib/posthog';
+import { appLogger } from './lib/logger';
 
 function tokensForStep(step?: SimulationStepRecord): TokenPacketData[] {
   return (step?.parallelSteps || []) // one token per parallel branch in the same step
@@ -352,12 +354,31 @@ export default function App() {
   const handlePlay = useCallback(() => {
     if (stepRecords.length === 0) return;
     setStatus('running');
+    if (isPostHogConfigured) {
+      posthog.capture('simulation_played', {
+        scene_id: scene.id,
+        flowchart_type: scene.flowchartType,
+        total_steps: stepRecords.length,
+        speed_multiplier: speedMultiplier,
+      });
+    }
 
     // If already at end, restart from beginning
     if (currentStepIndex >= stepRecords.length - 1) {
       applyStepIndex(0);
     }
-  }, [stepRecords.length, currentStepIndex, applyStepIndex]);
+  }, [stepRecords.length, currentStepIndex, applyStepIndex, scene.id, scene.flowchartType, speedMultiplier]);
+
+  // A run reached its last step (autoplay or manual stepping)
+  useEffect(() => {
+    if (status !== 'completed' || !isPostHogConfigured) return;
+    posthog.capture('simulation_completed', {
+      scene_id: scene.id,
+      flowchart_type: scene.flowchartType,
+      total_steps: stepRecords.length,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
 
   // Pause Simulation
   const handlePause = useCallback(() => {
@@ -394,7 +415,19 @@ export default function App() {
         setSelectedNodeId(null);
         setSelectedEdgeId(null);
         setSharedLoadedNotice(shared.title);
+        appLogger.info('shared simulation loaded', {
+          scene_id: shared.id,
+          node_count: shared.nodes.length,
+        });
+        if (isPostHogConfigured) {
+          posthog.capture('shared_simulation_opened', {
+            scene_id: shared.id,
+            flowchart_type: shared.flowchartType,
+            node_count: shared.nodes.length,
+          });
+        }
       } else {
+        appLogger.warn('shared simulation not found or not public');
         setSharedLoadedNotice(null);
       }
       setPendingShareSlug(null);
@@ -449,6 +482,14 @@ export default function App() {
         setRecordedVideoUrl(url);
         setRecordedVideoDuration(durationSec);
         setIsSaveVideoModalOpen(true);
+        if (isPostHogConfigured) {
+          posthog.capture('video_recording_completed', {
+            scene_id: scene.id,
+            flowchart_type: scene.flowchartType,
+            duration_seconds: Math.round(durationSec),
+            total_steps: stepRecords.length,
+          });
+        }
       },
       onError: (err) => {
         setIsRecording(false);
@@ -587,6 +628,14 @@ export default function App() {
     };
 
     saveSimulation(forked);
+    if (isPostHogConfigured) {
+      posthog.capture('simulation_forked', {
+        scene_id: forked.id,
+        source_scene_id: scene.id,
+        flowchart_type: forked.flowchartType,
+        source: 'workspace',
+      });
+    }
     handlePause();
     setScene(forked);
     setSelectedNodeId(null);
@@ -613,6 +662,14 @@ export default function App() {
           category: 'Custom',
         };
         saveSimulation(forked);
+        if (isPostHogConfigured) {
+          posthog.capture('simulation_forked', {
+            scene_id: forked.id,
+            source_scene_id: scene.id,
+            flowchart_type: forked.flowchartType,
+            source: 'after_signup',
+          });
+        }
         handlePause();
         setScene(forked);
         setSelectedNodeId(null);
@@ -649,6 +706,13 @@ export default function App() {
     );
     if (currentUser) {
       saveSimulation(blank);
+    }
+    if (isPostHogConfigured) {
+      posthog.capture('simulation_created', {
+        scene_id: blank.id,
+        flowchart_type: blank.flowchartType,
+        source: 'workspace',
+      });
     }
     setScene(blank);
     setSelectedNodeId(null);
