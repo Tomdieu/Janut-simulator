@@ -10,8 +10,30 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
+  Github,
 } from 'lucide-react';
-import { useAuthStore } from '../../store/useAuthStore';
+import { useAuthStore, type OAuthProvider } from '../../store/useAuthStore';
+
+const GoogleIcon: React.FC = () => (
+  <svg viewBox="0 0 24 24" className="w-4 h-4" aria-hidden="true">
+    <path
+      fill="#4285F4"
+      d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3h3.86c2.26-2.09 3.56-5.17 3.56-8.87z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09A11.99 11.99 0 0 0 12 24z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.27 14.29A7.2 7.2 0 0 1 4.89 12c0-.79.14-1.56.38-2.29V6.62H1.29A11.99 11.99 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.98-3.09z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 4.75c1.76 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.35 0 3.34 2.67 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75z"
+    />
+  </svg>
+);
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -34,8 +56,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [oauthProvider, setOauthProvider] = useState<OAuthProvider | null>(null);
 
-  const { login, signup } = useAuthStore();
+  const { login, signup, loginWithOAuth } = useAuthStore();
+  const isBusy = submitting || oauthProvider !== null;
 
   useEffect(() => {
     if (isOpen) {
@@ -46,6 +70,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   }, [isOpen, initialMode]);
 
   if (!isOpen) return null;
+
+  const handleOAuth = async (provider: OAuthProvider) => {
+    setError(null);
+    setInfo(null);
+    setOauthProvider(provider);
+    const res = await loginWithOAuth(provider);
+    if (!res.success) {
+      setError(res.error || 'Could not start the sign-in. Try again.');
+      setOauthProvider(null);
+    }
+    // On success the browser goes to the provider page, so keep the loading state.
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -162,6 +198,45 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           )}
 
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => handleOAuth('google')}
+              disabled={isBusy}
+              className="ds-btn w-full justify-center"
+            >
+              {oauthProvider === 'google' ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <GoogleIcon />
+              )}
+              <span>
+                {oauthProvider === 'google' ? 'Opening Google…' : 'Continue with Google'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOAuth('github')}
+              disabled={isBusy}
+              className="ds-btn w-full justify-center"
+            >
+              {oauthProvider === 'github' ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Github className="w-4 h-4" />
+              )}
+              <span>
+                {oauthProvider === 'github' ? 'Opening GitHub…' : 'Continue with GitHub'}
+              </span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="h-px flex-1 bg-line" />
+            <span className="text-[11px] uppercase tracking-wide text-faint">or use email</span>
+            <div className="h-px flex-1 bg-line" />
+          </div>
+
           <form onSubmit={handleSubmit} className="space-y-3.5">
             {mode === 'signup' && (
               <>
@@ -232,7 +307,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={isBusy}
               className="ds-btn ds-btn-primary w-full mt-1 disabled:opacity-60"
             >
               {submitting ? (
