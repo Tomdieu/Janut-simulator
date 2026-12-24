@@ -297,6 +297,7 @@ export async function fetchPublicSimulationBySlug(slug: string): Promise<Scene |
       .maybeSingle();
     if (error) {
       console.warn('Could not load shared simulation:', error.message);
+      if (isPostHogConfigured) posthog.captureException(error, { context: 'load_shared_simulation', slug });
       return null;
     }
     if (!data) return null;
@@ -305,6 +306,7 @@ export async function fetchPublicSimulationBySlug(slug: string): Promise<Scene |
     return { ...scene, isPublicTemplate: false };
   } catch (err) {
     console.warn('Could not load shared simulation:', err);
+    if (isPostHogConfigured) posthog.captureException(err, { context: 'load_shared_simulation', slug });
     return null;
   }
 }
@@ -344,6 +346,7 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
           .upsert(sceneToRow(scene, ownerId), { onConflict: 'id' });
         if (error) {
           console.warn('Could not save simulation to Supabase:', error.message);
+          if (isPostHogConfigured) posthog.captureException(error, { context: 'save_simulation' });
           set({ error: error.message });
         }
       })();
@@ -388,12 +391,14 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
           .order('updated_at', { ascending: false });
         if (error) {
           console.warn('Could not load simulations from Supabase:', error.message);
+          if (isPostHogConfigured) posthog.captureException(error, { context: 'load_simulations', user_id: userId });
           set({ loading: false, error: error.message });
           return;
         }
         set({ simulations: (data || []).map((row) => rowToScene(row as SimulationRow)), loading: false });
       } catch (err) {
         console.warn('Could not load simulations from Supabase:', err);
+        if (isPostHogConfigured) posthog.captureException(err, { context: 'load_simulations', user_id: userId });
         set({ loading: false, error: 'Cannot reach the server. Check your internet connection.' });
       }
     },
@@ -464,6 +469,7 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
             .eq('owner_id', activeUserId as string);
           if (error) {
             console.warn('Could not delete simulation from Supabase:', error.message);
+            if (isPostHogConfigured) posthog.captureException(error, { context: 'delete_simulation', simulation_id: simulationId });
             set({ error: error.message });
           }
         })();
@@ -574,6 +580,7 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
           .from('simulations')
           .upsert(sceneToRow(scene, ownerId), { onConflict: 'id' });
         if (upsertError) {
+          if (isPostHogConfigured) posthog.captureException(upsertError, { context: 'publish_share_link', scene_id: scene.id });
           return { success: false, error: upsertError.message };
         }
 
@@ -606,12 +613,14 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
           }
           // Unique conflict on the slug: try a new one.
           if (!error.message.toLowerCase().includes('duplicate')) {
+            if (isPostHogConfigured) posthog.captureException(error, { context: 'publish_share_link', scene_id: scene.id });
             return { success: false, error: error.message };
           }
         }
         appLogger.warn('share link slug generation exhausted retries', { scene_id: scene.id });
         return { success: false, error: 'Could not generate a unique link. Try again.' };
       } catch (err) {
+        if (isPostHogConfigured) posthog.captureException(err, { context: 'publish_share_link', scene_id: scene.id });
         return {
           success: false,
           error: err instanceof Error ? err.message : 'Could not create the public link.',
@@ -629,7 +638,10 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
           .update({ is_public: false, share_slug: null })
           .eq('id', sceneId)
           .eq('owner_id', activeUserId);
-        if (error) return { success: false, error: error.message };
+        if (error) {
+          if (isPostHogConfigured) posthog.captureException(error, { context: 'unpublish_share_link', scene_id: sceneId });
+          return { success: false, error: error.message };
+        }
         const next = get().simulations.map((s) =>
           s.id === sceneId ? { ...s, isPublicShare: false, shareSlug: undefined } : s
         );
