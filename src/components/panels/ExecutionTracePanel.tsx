@@ -1,17 +1,38 @@
 import React from 'react';
-import {
-  CheckCircle,
-  ArrowRight,
-  Sparkles,
-  GitBranch,
-  CornerDownRight,
-} from 'lucide-react';
-import { SimulationStepRecord } from '../../types/flow';
+import { ArrowRight } from 'lucide-react';
+import { SimulationStepRecord, StateMutation } from '../../types/flow';
 
 interface ExecutionTracePanelProps {
   stepRecords: SimulationStepRecord[];
   currentStepIndex: number;
   onSelectStep: (stepIndex: number) => void;
+}
+
+function MutationList({ mutations }: { mutations: StateMutation[] }) {
+  if (mutations.length === 0) return null;
+  return (
+    <div className="mt-2 pl-2 border-l border-line space-y-1">
+      {mutations.map((mut, mIdx) => (
+        <div
+          key={mIdx}
+          className="flex items-center justify-between gap-2 text-[10.5px] font-mono text-muted"
+        >
+          <span className="truncate">{mut.entityTitle}</span>
+          <span
+            className={`font-medium shrink-0 ${
+              mut.deltaText.startsWith('+')
+                ? 'text-ok'
+                : mut.deltaText.startsWith('-')
+                ? 'text-danger'
+                : 'text-ink'
+            }`}
+          >
+            {mut.deltaText}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export const ExecutionTracePanel: React.FC<ExecutionTracePanelProps> = ({
@@ -21,102 +42,103 @@ export const ExecutionTracePanel: React.FC<ExecutionTracePanelProps> = ({
 }) => {
   if (stepRecords.length === 0) {
     return (
-      <div className="p-6 text-center text-slate-500 text-xs">
-        Simulation has not been compiled or has no steps.
+      <div className="p-5 text-[12.5px] text-muted leading-relaxed">
+        No compiled steps yet. Add nodes and edges to the canvas.
       </div>
     );
   }
 
   return (
-    <div className="p-4 space-y-3">
+    <div className="divide-y divide-line">
       {stepRecords.map((step, idx) => {
         const isCurrent = idx === currentStepIndex;
         const isPassed = idx < currentStepIndex;
+        const parallelVisits = step.parallelSteps || [];
 
         return (
-          <div
+          <button
             key={idx}
             onClick={() => onSelectStep(idx)}
-            className={`p-3 rounded-xl border text-xs cursor-pointer transition-all ${
+            className={`w-full text-left px-4 py-3 transition-colors ${
               isCurrent
-                ? 'bg-sky-950/40 border-sky-500 ring-1 ring-sky-500 shadow-md shadow-sky-500/10'
+                ? 'bg-accent-soft/60'
                 : isPassed
-                ? 'bg-slate-900/40 border-slate-800/80 hover:border-slate-700 opacity-80'
-                : 'bg-slate-950/40 border-slate-800/40 text-slate-500 hover:border-slate-800'
+                ? 'hover:bg-subtle'
+                : 'opacity-55 hover:opacity-100 hover:bg-subtle'
             }`}
           >
-            {/* Step header */}
-            <div className="flex items-center justify-between mb-1.5">
-              <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <div className="flex items-center gap-2 min-w-0">
                 <span
-                  className={`w-5 h-5 rounded-full flex items-center justify-center font-mono text-[10px] font-bold ${
+                  className={`w-5 h-5 rounded-full flex items-center justify-center font-mono text-[10px] font-medium shrink-0 border ${
                     isCurrent
-                      ? 'bg-sky-500 text-slate-950'
+                      ? 'bg-accent border-accent text-white'
                       : isPassed
-                      ? 'bg-slate-800 text-slate-300'
-                      : 'bg-slate-900 text-slate-600'
+                      ? 'bg-inset border-line text-muted'
+                      : 'bg-panel border-line text-faint'
                   }`}
                 >
                   {idx + 1}
                 </span>
                 <span
-                  className={`font-semibold truncate max-w-[140px] ${
-                    isCurrent ? 'text-white' : 'text-slate-300'
+                  className={`text-[12.5px] truncate ${
+                    isCurrent ? 'font-medium text-ink' : 'text-ink/85'
                   }`}
                 >
-                  {step.nodeTitle}
+                  {parallelVisits.length > 1 ? 'Parallel branches' : step.nodeTitle}
                 </span>
               </div>
 
               {step.branchTaken && (
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800/60">
-                  Branch {step.branchTaken}
+                <span className="ds-badge ds-badge-accent shrink-0">
+                  {step.branchTaken === 'parallel' ? 'Parallel' : step.branchTaken}
                 </span>
               )}
             </div>
 
-            {/* Step summary */}
-            <p
-              className={`leading-relaxed text-[11px] ${
-                isCurrent ? 'text-slate-200' : 'text-slate-400'
-              }`}
-            >
-              {step.summary}
-            </p>
-
-            {/* Token transferred info */}
-            {step.token?.amount !== undefined && (
-              <div className="mt-2 flex items-center gap-1.5 font-mono text-[11px] text-emerald-400">
-                <ArrowRight className="w-3 h-3 text-slate-500" />
-                <span>Transferred: ${step.token.amount}</span>
-              </div>
-            )}
-
-            {/* State Mutations */}
-            {step.mutations.length > 0 && (
-              <div className="mt-2 pt-2 border-t border-slate-800/70 space-y-1">
-                {step.mutations.map((mut, mIdx) => (
-                  <div
-                    key={mIdx}
-                    className="flex items-center justify-between text-[10px] font-mono text-slate-400"
-                  >
-                    <span className="truncate">{mut.entityTitle}:</span>
-                    <span
-                      className={`font-bold ${
-                        mut.deltaText.startsWith('+')
-                          ? 'text-emerald-400'
-                          : mut.deltaText.startsWith('-')
-                          ? 'text-amber-400'
-                          : 'text-sky-300'
-                      }`}
-                    >
-                      {mut.deltaText}
-                    </span>
+            {parallelVisits.length > 1 ? (
+              <div className="pl-7 space-y-2">
+                {parallelVisits.map((visit, vIdx) => (
+                  <div key={`${visit.nodeId}-${vIdx}`} className="min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11.5px] font-medium text-ink truncate">
+                        {visit.nodeTitle}
+                      </span>
+                      {visit.token?.amount !== undefined && (
+                        <span className="font-mono text-[10.5px] text-muted shrink-0">
+                          {visit.token.amount >= 0 ? '+' : ''}
+                          {visit.token.amount}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-muted leading-relaxed">{visit.summary}</p>
+                    <MutationList mutations={visit.mutations} />
                   </div>
                 ))}
               </div>
+            ) : (
+              <>
+                <p
+                  className={`text-[11.5px] leading-relaxed pl-7 ${
+                    isCurrent ? 'text-muted' : 'text-muted/90'
+                  }`}
+                >
+                  {step.summary}
+                </p>
+
+                {step.token?.amount !== undefined && (
+                  <div className="mt-1.5 pl-7 flex items-center gap-1.5 font-mono text-[11px] text-ink">
+                    <ArrowRight className="w-3 h-3 text-faint" />
+                    <span>${step.token.amount}</span>
+                  </div>
+                )}
+
+                <div className="ml-7">
+                  <MutationList mutations={step.mutations} />
+                </div>
+              </>
             )}
-          </div>
+          </button>
         );
       })}
     </div>
