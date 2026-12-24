@@ -35,7 +35,6 @@ export function getNodePortCoords(node: FlowNode, port: string): { x: number; y:
     };
   }
 
-  // Default 'out'
   return {
     x: node.position.x + width,
     y: node.position.y + 45,
@@ -47,7 +46,6 @@ export function calculateBezierPath(
   target: { x: number; y: number },
   isLoopBack: boolean = false
 ): { d: string; midX: number; midY: number } {
-  // If routing backward (Loop / Feedback structure)
   if (isLoopBack || target.x < source.x) {
     const loopDip = Math.max(source.y, target.y) + 90;
     const cx1 = source.x + 80;
@@ -61,7 +59,6 @@ export function calculateBezierPath(
     return { d, midX, midY };
   }
 
-  // Standard forward cubic bezier curve
   const dx = Math.abs(target.x - source.x);
   const curvature = Math.max(60, dx * 0.45);
 
@@ -95,80 +92,55 @@ export const FlowEdgeComponent: React.FC<FlowEdgeComponentProps> = ({
   const { d, midX, midY } = calculateBezierPath(sourcePos, targetPos, isLoop);
 
   const strokeColor = isActive
-    ? '#38BDF8' // bright cyan when active
+    ? '#0b6cf0'
     : isSelected
-    ? '#A855F7' // purple when selected
+    ? '#18181b'
     : isLoop
-    ? '#EC4899' // pink for loop feedback
+    ? '#9a5b00'
     : edge.isParallelBranch
-    ? '#14B8A6' // teal for parallel branch
-    : '#475569'; // slate-600
+    ? '#0f766e'
+    : '#a1a1aa';
 
-  const strokeWidth = isActive ? 3 : isSelected ? 2.5 : 2;
+  const strokeWidth = isActive ? 2.5 : isSelected ? 2 : 1.5;
 
   return (
     <g className="cursor-pointer group" onClick={() => onSelectEdge?.(edge.id)}>
-      {/* Invisible wider stroke for easier clicking */}
-      <path
-        d={d}
-        fill="none"
-        stroke="transparent"
-        strokeWidth="20"
-        className="pointer-events-auto"
-      />
+      {/* Hit area */}
+      <path d={d} fill="none" stroke="transparent" strokeWidth="20" className="pointer-events-auto" />
 
-      {/* Background glow if active */}
-      {isActive && (
-        <path
-          d={d}
-          fill="none"
-          stroke="#0EA5E9"
-          strokeWidth="8"
-          opacity="0.4"
-          strokeLinecap="round"
-          filter="blur(3px)"
-        />
-      )}
-
-      {/* Main Edge Path */}
+      {/* Main edge */}
       <path
         d={d}
         fill="none"
         stroke={strokeColor}
         strokeWidth={strokeWidth}
-        strokeDasharray={isLoop ? '6 4' : isActive ? '6 4' : undefined}
+        strokeDasharray={isLoop ? '5 4' : isActive ? '6 4' : undefined}
         strokeLinecap="round"
         className={isActive ? 'animate-[dash_1s_linear_infinite]' : 'transition-colors'}
       />
 
-      {/* Target Arrow Marker Head */}
-      <circle
-        cx={targetPos.x - 3}
-        cy={targetPos.y}
-        r="3.5"
-        fill={strokeColor}
-      />
+      {/* Target end cap */}
+      <circle cx={targetPos.x - 2.5} cy={targetPos.y} r="2.5" fill={strokeColor} />
 
-      {/* Edge Midpoint Label */}
+      {/* Label */}
       {edge.label && (
         <g transform={`translate(${midX}, ${midY})`}>
           <rect
-            x={-edge.label.length * 3.5 - 10}
+            x={-edge.label.length * 3.3 - 8}
             y="-10"
-            width={edge.label.length * 7 + 20}
+            width={edge.label.length * 6.6 + 16}
             height="20"
-            rx="5"
-            fill="#0F172A"
-            stroke={isActive ? '#38BDF8' : isLoop ? '#EC4899' : '#334155'}
+            rx="4"
+            fill="#ffffff"
+            stroke={isActive ? '#0b6cf0' : '#e7e7e8'}
             strokeWidth="1"
-            className="transition-colors shadow-sm"
           />
           <text
             x="0"
-            y="1"
+            y="0.5"
             textAnchor="middle"
             dominantBaseline="central"
-            fill={isActive ? '#38BDF8' : isLoop ? '#F472B6' : '#94A3B8'}
+            fill={isActive ? '#0b6cf0' : '#66666e'}
             fontSize="10"
             fontWeight="500"
             className="select-none font-mono"
@@ -178,7 +150,7 @@ export const FlowEdgeComponent: React.FC<FlowEdgeComponentProps> = ({
         </g>
       )}
 
-      {/* Delete button when selected */}
+      {/* Delete control when selected */}
       {isSelected && (
         <g
           transform={`translate(${midX + 25}, ${midY - 18})`}
@@ -186,15 +158,15 @@ export const FlowEdgeComponent: React.FC<FlowEdgeComponentProps> = ({
             e.stopPropagation();
             onDeleteEdge?.(edge.id);
           }}
-          className="cursor-pointer hover:scale-110 transition-transform"
+          className="cursor-pointer"
         >
-          <circle r="8" fill="#EF4444" />
+          <circle r="8" fill="#c8251a" />
           <text
             x="0"
-            y="1"
+            y="0.5"
             textAnchor="middle"
             dominantBaseline="central"
-            fill="#FFFFFF"
+            fill="#ffffff"
             fontSize="11"
             fontWeight="bold"
           >
