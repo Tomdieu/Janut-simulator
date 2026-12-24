@@ -1,0 +1,492 @@
+/**
+ * Comprehensive system prompt for external AI models (ChatGPT, Claude, Gemini, etc.)
+ * to generate valid, error-free Janut Simulator JSON scenes with zero guesswork.
+ */
+
+export const AI_EXAMPLE_CHECKOUT_FLOW = {
+  id: 'ai-order-discount-example',
+  title: 'Order Checkout & Discount',
+  subtitle: 'Variables, formula, threshold decision & store',
+  description:
+    'Declares order variables, computes tax and total with chained formulas, applies a discount above a threshold, saves the sale, and prints a formatted receipt.',
+  category: 'Custom',
+  flowchartType: 'process',
+  variables: [
+    {
+      id: 'var-tax-rate',
+      name: 'taxRate',
+      type: 'number',
+      initialValue: 0.1,
+      description: 'Sales tax rate as a decimal',
+    },
+    {
+      id: 'var-discount-min',
+      name: 'discountThreshold',
+      type: 'number',
+      initialValue: 200,
+      description: 'Subtotal required for a discount',
+    },
+    {
+      id: 'var-discount',
+      name: 'discount',
+      type: 'number',
+      initialValue: 0,
+      description: 'Discount applied to the order',
+    },
+  ],
+  stateBoundaries: {
+    preConditions: ['sales_ledger.balance >= 0', 'taxRate >= 0'],
+    postConditions: ['sales_ledger.balance >= 0'],
+  },
+  invariants: [
+    {
+      id: 'inv-ledger-non-negative',
+      description: 'Sales ledger balance never goes negative',
+      evaluate: 'sales_ledger.balance >= 0',
+    },
+    {
+      id: 'inv-discount-non-negative',
+      description: 'Discount is never negative',
+      evaluate: 'discount >= 0',
+    },
+  ],
+  nodes: [
+    {
+      id: 'start-1',
+      type: 'start_end',
+      subType: 'start',
+      title: 'Start',
+      position: { x: 40, y: 180 },
+    },
+    {
+      id: 'input-order',
+      type: 'input_output',
+      ioType: 'input',
+      resourceType: 'user_entry',
+      title: 'Order Entry',
+      description: 'Customer enters quantity and unit price',
+      unit: '$',
+      valueExpression: 'total',
+      declaredVariables: [
+        { id: 'dv-1', name: 'qty', type: 'number', initialValue: 5 },
+        { id: 'dv-2', name: 'unitPrice', type: 'number', initialValue: 50 },
+        { id: 'dv-3', name: 'subtotal', type: 'number', initialValue: 0, expression: 'qty * unitPrice' },
+        {
+          id: 'dv-4',
+          name: 'total',
+          type: 'number',
+          initialValue: 0,
+          expression: 'round(subtotal * (1 + taxRate) * 100) / 100',
+        },
+      ],
+      position: { x: 260, y: 180 },
+    },
+    {
+      id: 'dec-discount',
+      type: 'decision',
+      ruleType: 'threshold',
+      title: 'Eligible for Discount?',
+      thresholdVariable: 'subtotal',
+      thresholdOperator: '>=',
+      thresholdValue: 200,
+      thresholdValueExpression: 'discountThreshold',
+      trueBranchLabel: 'Discount',
+      falseBranchLabel: 'Standard',
+      position: { x: 500, y: 180 },
+    },
+    {
+      id: 'proc-discount',
+      type: 'process',
+      title: 'Apply $25 Discount',
+      unit: '$',
+      valueExpression: 'total',
+      assignments: [
+        { target: 'discount', expression: '25' },
+        { target: 'total', expression: 'max(0, total - 25)' },
+      ],
+      position: { x: 740, y: 80 },
+    },
+    {
+      id: 'proc-standard',
+      type: 'process',
+      title: 'No Discount',
+      unit: '$',
+      valueExpression: 'total',
+      assignments: [{ target: 'discount', expression: '0' }],
+      position: { x: 740, y: 280 },
+    },
+    {
+      id: 'sales_ledger',
+      type: 'data_store',
+      storageType: 'relational_db',
+      title: 'Sales Ledger',
+      unit: '$',
+      state: {
+        balance: 0,
+        recordsCount: 0,
+        currency: '$',
+      },
+      assignments: [
+        { target: 'sales_ledger.balance', expression: 'sales_ledger.balance + total' },
+        { target: 'sales_ledger.recordsCount', expression: 'sales_ledger.recordsCount + 1' },
+      ],
+      position: { x: 980, y: 180 },
+    },
+    {
+      id: 'output-receipt',
+      type: 'input_output',
+      ioType: 'output',
+      resourceType: 'receipt',
+      title: 'Receipt',
+      outputTemplate: 'Order charged ${{total}} (subtotal ${{subtotal}}, discount ${{discount}})',
+      position: { x: 1220, y: 180 },
+    },
+    {
+      id: 'end-1',
+      type: 'start_end',
+      subType: 'end',
+      title: 'Done',
+      position: { x: 1460, y: 180 },
+    },
+  ],
+  edges: [
+    { id: 'e-1', sourceNodeId: 'start-1', sourcePort: 'out', targetNodeId: 'input-order', targetPort: 'in' },
+    { id: 'e-2', sourceNodeId: 'input-order', sourcePort: 'out', targetNodeId: 'dec-discount', targetPort: 'in' },
+    {
+      id: 'e-3',
+      sourceNodeId: 'dec-discount',
+      sourcePort: 'out_true',
+      targetNodeId: 'proc-discount',
+      targetPort: 'in',
+      label: '>= threshold',
+    },
+    {
+      id: 'e-4',
+      sourceNodeId: 'dec-discount',
+      sourcePort: 'out_false',
+      targetNodeId: 'proc-standard',
+      targetPort: 'in',
+      label: '< threshold',
+    },
+    { id: 'e-5', sourceNodeId: 'proc-discount', sourcePort: 'out', targetNodeId: 'sales_ledger', targetPort: 'in' },
+    { id: 'e-6', sourceNodeId: 'proc-standard', sourcePort: 'out', targetNodeId: 'sales_ledger', targetPort: 'in' },
+    { id: 'e-7', sourceNodeId: 'sales_ledger', sourcePort: 'out', targetNodeId: 'output-receipt', targetPort: 'in' },
+    { id: 'e-8', sourceNodeId: 'output-receipt', sourcePort: 'out', targetNodeId: 'end-1', targetPort: 'in' },
+  ],
+};
+
+export const AI_EXAMPLE_LOOP_AND_PARALLEL = {
+  id: 'ai-batch-billing-example',
+  title: 'Recurring Billing & Parallel Notify',
+  subtitle: 'Loop counter + fork/join concurrency',
+  description: 'Charges a monthly fee in a loop, then logs revenue and sends a receipt in parallel.',
+  category: 'Custom',
+  flowchartType: 'process',
+  variables: [
+    { id: 'v-months', name: 'months', type: 'number', initialValue: 3 },
+    { id: 'v-fee', name: 'monthlyFee', type: 'number', initialValue: 20 },
+  ],
+  nodes: [
+    { id: 'start-b', type: 'start_end', subType: 'start', title: 'Start', position: { x: 40, y: 180 } },
+    {
+      id: 'loop-billing',
+      type: 'loop',
+      title: 'Monthly Cycle',
+      loopVariable: 'cycle',
+      maxIterations: 3,
+      maxIterationsExpression: 'months',
+      loopCondition: 'revenue_store.recordsCount >= months',
+      continueBranchLabel: 'Bill month',
+      exitBranchLabel: 'Finished',
+      position: { x: 260, y: 180 },
+    },
+    {
+      id: 'proc-charge',
+      type: 'process',
+      title: 'Charge Fee',
+      unit: '$',
+      valueExpression: 'monthlyFee',
+      position: { x: 500, y: 70 },
+    },
+    {
+      id: 'revenue_store',
+      type: 'data_store',
+      storageType: 'relational_db',
+      title: 'Revenue',
+      unit: '$',
+      state: { balance: 0, recordsCount: 0, currency: '$' },
+      assignments: [
+        { target: 'revenue_store.balance', expression: 'revenue_store.balance + monthlyFee' },
+        { target: 'revenue_store.recordsCount', expression: 'revenue_store.recordsCount + 1' },
+      ],
+      position: { x: 740, y: 70 },
+    },
+    {
+      id: 'fork-notify',
+      type: 'fork_join',
+      subType: 'fork',
+      threadsCount: 2,
+      title: 'Fork',
+      position: { x: 740, y: 240 },
+    },
+    {
+      id: 'proc-email',
+      type: 'process',
+      title: 'Send Invoice Email',
+      position: { x: 960, y: 140 },
+    },
+    {
+      id: 'proc-audit',
+      type: 'process',
+      title: 'Write Audit Log',
+      position: { x: 960, y: 340 },
+    },
+    {
+      id: 'join-done',
+      type: 'fork_join',
+      subType: 'join',
+      threadsCount: 2,
+      title: 'Join',
+      position: { x: 1180, y: 240 },
+    },
+    {
+      id: 'out-summary',
+      type: 'input_output',
+      ioType: 'output',
+      resourceType: 'receipt',
+      title: 'Summary',
+      outputTemplate: 'Collected ${{revenue_store.balance}} over {{revenue_store.recordsCount}} months',
+      position: { x: 1400, y: 240 },
+    },
+    { id: 'end-b', type: 'start_end', subType: 'end', title: 'End', position: { x: 1620, y: 240 } },
+  ],
+  edges: [
+    { id: 'eb-1', sourceNodeId: 'start-b', sourcePort: 'out', targetNodeId: 'loop-billing', targetPort: 'in' },
+    { id: 'eb-2', sourceNodeId: 'loop-billing', sourcePort: 'loop_continue', targetNodeId: 'proc-charge', targetPort: 'in' },
+    { id: 'eb-3', sourceNodeId: 'proc-charge', sourcePort: 'out', targetNodeId: 'revenue_store', targetPort: 'in' },
+    { id: 'eb-4', sourceNodeId: 'revenue_store', sourcePort: 'out', targetNodeId: 'loop-billing', targetPort: 'in', isLoopBack: true },
+    { id: 'eb-5', sourceNodeId: 'loop-billing', sourcePort: 'loop_exit', targetNodeId: 'fork-notify', targetPort: 'in' },
+    { id: 'eb-6', sourceNodeId: 'fork-notify', sourcePort: 'out_a', targetNodeId: 'proc-email', targetPort: 'in', isParallelBranch: true },
+    { id: 'eb-7', sourceNodeId: 'fork-notify', sourcePort: 'out_b', targetNodeId: 'proc-audit', targetPort: 'in', isParallelBranch: true },
+    { id: 'eb-8', sourceNodeId: 'proc-email', sourcePort: 'out', targetNodeId: 'join-done', targetPort: 'in' },
+    { id: 'eb-9', sourceNodeId: 'proc-audit', sourcePort: 'out', targetNodeId: 'join-done', targetPort: 'in' },
+    { id: 'eb-10', sourceNodeId: 'join-done', sourcePort: 'out', targetNodeId: 'out-summary', targetPort: 'in' },
+    { id: 'eb-11', sourceNodeId: 'out-summary', sourcePort: 'out', targetNodeId: 'end-b', targetPort: 'in' },
+  ],
+};
+
+export const AI_PROMPT_EXAMPLES: Array<{ label: string; idea: string }> = [
+  {
+    label: 'Order discount',
+    idea: 'Customer places an order with quantity and unit price. Calculate subtotal and 10% tax. If subtotal >= 200 apply a $25 discount. Update the sales ledger and output a receipt.',
+  },
+  {
+    label: 'Loan approval',
+    idea: 'Applicant submits income, credit score, and requested loan amount. Compute debt-to-income ratio. Approve if credit score >= 680 and ratio <= 0.4, otherwise reject with a message.',
+  },
+  {
+    label: 'Subscription loop',
+    idea: 'Bill a subscriber for 6 monthly cycles with a fixed monthly fee and accumulate revenue in a store, then send a summary receipt.',
+  },
+  {
+    label: 'Parallel fulfillment',
+    idea: 'After validating payment, run shipping label creation and warehouse picking in parallel, join when both finish, update order status, and send confirmation.',
+  },
+];
+
+export const AI_BASE_PROMPT = `You are a Janut Simulator scene generator. Convert the user's request into a single valid, runnable Janut Simulator JSON scene.
+
+========================================
+1. STRICT OUTPUT RULES
+========================================
+- Return ONLY a single raw JSON object. No markdown fences (\`\`\`json), no comments, no explanations before or after.
+- Use ONLY the exact field names, node types, port names, and enum values defined below.
+- Never use legacy node aliases ("action", "condition", "entity").
+- Every node MUST have a unique non-empty "id", a valid "type", a non-empty "title", and numeric "position": { "x": number, "y": number }.
+- Every edge MUST have a unique non-empty "id", valid "sourceNodeId" and "targetNodeId" pointing to existing node ids, and valid "sourcePort" and "targetPort".
+- Write variable names in camelCase or snake_case matching /^[A-Za-z_][A-Za-z0-9_]*$/. Do NOT use reserved names: true, false, iteration, amount, token, state, vars, min, max, abs, round, floor, ceil, pow.
+- Data store ids used inside expressions should use letters, numbers, and underscores/hyphens (e.g. "sales_ledger"). Always put SPACES around the subtraction operator: write "a - b", NEVER "a-b".
+
+========================================
+2. TOP-LEVEL SCENE SCHEMA
+========================================
+{
+  "id": string,                    // required, kebab-case slug
+  "title": string,                 // required, concise name
+  "subtitle": string,              // required, short summary
+  "description": string,           // required, 1-2 sentences
+  "category": "Custom",            // required, non-empty string
+  "flowchartType": "process" | "swimlane" | "dfd" | "system", // required
+  "variables": [                   // optional scene-level input variables
+    {
+      "id": string,
+      "name": string,              // valid identifier, e.g. "taxRate"
+      "type": "number" | "string" | "boolean",
+      "initialValue": number | string | boolean,
+      "expression"?: string,       // optional formula evaluated at initialization
+      "description"?: string
+    }
+  ],
+  "swimlanes": [                   // optional, only when flowchartType is "swimlane"
+    { "id": string, "name": string, "role": string, "color": "#2563eb", "y": number, "height": number }
+  ],
+  "stateBoundaries": {             // optional pre/post-conditions
+    "preConditions": string[],     // boolean expressions checked at start (e.g. "ledger.balance >= 0")
+    "postConditions": string[]     // boolean expressions checked at end
+  },
+  "invariants": [                  // optional live rules checked on EVERY step
+    { "id": string, "description": string, "evaluate": string } // boolean expression
+  ],
+  "nodes": FlowNode[],             // required
+  "edges": FlowEdge[]              // required
+}
+
+========================================
+3. NODE TYPES & REQUIRED FIELDS
+========================================
+Common optional fields on ALL nodes:
+- "description"?: string
+- "swimlaneId"?: string          // must match a swimlanes[].id when using swimlanes
+- "unit"?: string                // e.g. "$", "units", "pts"
+- "assignments"?: [{ "target": string, "expression": string }]
+  - target can be a variable name ("discount") OR a store field ("sales_ledger.balance").
+
+Exact node definitions:
+
+A) start_end
+   - Required: "subType": "start" | "end"
+   - Optional: "stateConstraint": string
+
+B) actor (role/initiator)
+   - Required: "role": string, "avatarColor": string (hex, e.g. "#2563eb")
+
+C) input_output
+   - Required: "ioType": "input" | "output"
+   - Required: "resourceType": "user_entry" | "api_payload" | "document" | "receipt" | "sensor_data"
+   - Optional on "input":
+     - "declaredVariables": VariableDeclaration[]  // declares ANY number of variables; earlier items can be used in later items' "expression" (chained formulas!)
+     - "valueAmount": number
+     - "valueExpression": string   // formula setting the outgoing token amount
+   - Optional on "output":
+     - "outputTemplate": string    // supports {{variableName}} or {{storeId.field}} or {{expression}}
+
+D) process (action/calculation step)
+   - Optional: "valueAmount": number, "valueExpression": string, "unit": string, "assignments": [...]
+
+E) decision (branching)
+   - Required: "ruleType": "binary_branch" | "threshold" | "percentage_split" | "multi_way"
+   - For "binary_branch":
+     - "conditionExpression": string  (e.g. "score >= 680 && ratio <= 0.4")
+     - "trueBranchLabel"?: string, "falseBranchLabel"?: string
+     - Outgoing edge ports: "out_true" and "out_false"
+   - For "threshold":
+     - "thresholdVariable": string    (variable name OR "<storeId>.<field>")
+     - "thresholdOperator": ">=" | "<=" | "==" | ">" | "<"
+     - "thresholdValue": number
+     - "thresholdValueExpression"?: string  (optional variable/formula to compare against instead of fixed number)
+     - "trueBranchLabel"?: string, "falseBranchLabel"?: string
+     - Outgoing edge ports: "out_true" and "out_false"
+   - For "percentage_split":
+     - "splitPercentageA": number (0-100), "splitPercentageB": number (100 - A)
+     - "splitPercentageAExpression"?: string (optional variable/formula for branch A %)
+     - "branchALabel"?: string, "branchBLabel"?: string
+     - Outgoing edge ports: "out_a" and "out_b"
+   - For "multi_way":
+     - Do NOT set "conditionExpression" on the node.
+     - Put "condition": string on each outgoing edge (and "isDefault": true on the fallback edge).
+     - Outgoing edge ports can be "out", "out_true", "out_false", "out_a", or "out_b".
+
+F) loop (iteration)
+   - Required: "loopVariable": string, "maxIterations": number, "loopCondition": string
+   - CRITICAL: "loopCondition" is an EXIT condition — when it evaluates to TRUE, the loop EXITS via "loop_exit". When FALSE (and below "maxIterations"), it runs the body via "loop_continue". Note that "iteration" starts at 1 on the first visit, so to run N times write "iteration > N" OR check a counter store like "ledger.recordsCount >= N".
+   - Optional: "maxIterationsExpression": string (variable/formula overriding maxIterations)
+   - Optional: "continueBranchLabel": string, "exitBranchLabel": string
+   - Outgoing edge ports: "loop_continue" (body) and "loop_exit" (after loop)
+   - IMPORTANT: The end of the loop body MUST connect back to the loop node's "in" port with "isLoopBack": true.
+
+G) fork_join (parallel concurrency)
+   - Required: "subType": "fork" | "join", "threadsCount": number (usually 2)
+   - Fork outgoing edge ports: "out_a" and "out_b" with "isParallelBranch": true.
+   - Both parallel branches MUST converge into the matching join node's "in" port.
+
+H) data_store (persistent state)
+   - Required: "storageType": "relational_db" | "document_store" | "in_memory" | "escrow" | "campaign" | "bank_account" | "platform_treasury"
+   - Required: "state": object (e.g. { "balance": 0, "recordsCount": 0, "currency": "$" } plus any custom primitive fields)
+   - IMPORTANT: Connect every data_store node inside the flow with incoming and outgoing edges (no floating/orphan stores).
+   - Optional: "assignments" to update this store when a token visits it (e.g. { "target": "sales_ledger.balance", "expression": "sales_ledger.balance + total" }).
+
+========================================
+4. VALID PORTS
+========================================
+Allowed port strings ONLY: "in", "out", "out_a", "out_b", "out_true", "out_false", "loop_continue", "loop_exit".
+- start_end (start): out
+- start_end (end): in
+- actor, input_output, process, data_store, fork_join (join): in, out
+- decision (binary_branch / threshold): in, out_true, out_false
+- decision (percentage_split): in, out_a, out_b
+- fork_join (fork): in, out_a, out_b
+- loop: in, loop_continue, loop_exit
+
+========================================
+5. EXPRESSION LANGUAGE
+========================================
+- Literals: numbers (10, 0.15), strings ("approved"), booleans (true, false)
+- Math: +  -  *  /  %  (always put spaces around "-", e.g. "total - 25")
+- Comparisons: ==  !=  <  <=  >  >=
+- Logic: &&  ||  !
+- Functions: min(...), max(...), abs(x), round(x), floor(x), ceil(x), pow(a, b)
+- Identifiers:
+  - Scene or Input variable: varName  (e.g. subtotal, taxRate, discount)
+  - Store field: <storeId>.<field>  (e.g. sales_ledger.balance, sales_ledger.recordsCount)
+  - Token amount: token.amount  (or amount)
+  - Current loop iteration: iteration
+- Output templates ("outputTemplate"): wrap any expression in double braces: "Total: \${{total}}, Status: {{status}}"
+
+========================================
+6. LAYOUT & TOPOLOGY RULES
+========================================
+- Include exactly ONE start_end node with subType "start" and at least ONE start_end node with subType "end".
+- Every non-start node must be reachable from the start node. No disconnected nodes.
+- Lay nodes out cleanly left to right: x = 40, 260, 500, 740, 980, 1220, 1460...
+- Center main row around y = 180. Offset upper/lower parallel or decision branches to y = 70..80 and y = 280..290.
+- For swimlane scenes, align node y positions inside their assigned lane (lane y .. lane y + height).
+- Make the simulation meaningful: use variables on input_output ("declaredVariables"), formulas in "expression"/"valueExpression", real state updates in "assignments", dynamic "outputTemplate" on outputs, and testable boolean "invariants".
+
+========================================
+7. SELF-CHECK BEFORE RETURNING
+========================================
+1. Output is pure valid JSON (no trailing commas, no comments, no markdown fences).
+2. Every id (nodes, edges, variables, invariants) is unique.
+3. Every edge's sourceNodeId and targetNodeId match an existing node id.
+4. Every port string is in the allowed list and matches the source node's type/ruleType.
+5. Every variable referenced in an expression is declared in "variables" or an earlier "declaredVariables" array.
+6. Every store field referenced as "<storeId>.<field>" exists in that data_store node's "state" object.
+7. Subtraction uses spaces ("a - b").
+
+========================================
+8. VERIFIED EXAMPLE 1 — VARIABLES, FORMULAS, THRESHOLD DECISION, STORE, TEMPLATE & INVARIANTS
+========================================
+${JSON.stringify(AI_EXAMPLE_CHECKOUT_FLOW, null, 2)}
+
+========================================
+9. VERIFIED EXAMPLE 2 — LOOP + FORK/JOIN PARALLEL BRANCHES
+========================================
+${JSON.stringify(AI_EXAMPLE_LOOP_AND_PARALLEL, null, 2)}
+
+========================================
+USER REQUEST
+========================================
+Build a complete, realistic, error-free Janut Simulator JSON scene for the following request:
+`;
+
+export function buildAiPrompt(idea: string): string {
+  return `${AI_BASE_PROMPT}${idea.trim() || 'Describe your flow here.'}`;
+}
+
+/** Strips optional outer ```json ... ``` markdown fences if an AI includes them despite instructions. */
+export function extractJsonFromAiResponse(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  if (fenced) return fenced[1].trim();
+  return trimmed;
+}
