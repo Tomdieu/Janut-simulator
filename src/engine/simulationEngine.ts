@@ -15,9 +15,26 @@ import {
   FlowNode,
   FlowEdge,
   SimulationStepRecord,
+  ParallelVisit,
   StateMutation,
   TokenPacketData,
+  ValidationIssue,
 } from '../types/flow';
+import { evaluateExpression, truthy, valueToText } from './expression';
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const formatAmount = (n: number) => valueToText(round2(n));
+
+interface PendingToken {
+  nodeId: string;
+  incomingEdgeId?: string;
+  fromNodeId?: string;
+  amount?: number;
+  label?: string;
+  branch?: SimulationStepRecord['branchTaken'];
+  iteration?: number;
+  vars?: Record<string, number>;
+}
 
 export class SimulationCompiler {
   static compileScene(scene: Scene): SimulationStepRecord[] {
@@ -552,7 +569,150 @@ export class SimulationCompiler {
   }
 
   /**
-   * Universal Flowchart Compiler
+   * Check the model for common problems before running it.
+   */
+  static validateScene(scene: Scene): ValidationIssue[] {
+    const issues: ValidationIssue[] = [];
+    const add = (issue: Omit<ValidationIssue, 'id'>) => {
+      issues.push({ id: `issue-${issues.length}`, ...issue });
+    };
+
+    if (scene.nodes.length === 0) {
+      add({ severity: 'warning', message: 'This model has no nodes yet. Add nodes from the left palette.' });
+      return issues;
+    }
+
+    const nodeMap = new Map(scene.nodes.map((n) => [n.id, n]));
+    const out = new Map<string, FlowEdge[]>();
+    const inc = new Map<string, FlowEdge[]>();
+    scene.edges.forEach((e) => {
+      if (!nodeMap.has(e.sourceNodeId) || !nodeMap.has(e.targetNodeId)) return;
+      out.set(e.sourceNodeId, [...(out.get(e.sourceNodeId) || []), e]);
+      inc.set(e.targetNodeId, [...(inc.get(e.targetNodeId) || []), e]);
+    });
+
+    const isStartNode = (n: FlowNode) =>
+      n.type === 'start_end' &&
+      ((n as any).subType === 'start' ||
+        (!(n as any).subType && n.title.toLowerCase().startsWith('start')));
+    const isEndNode = (n: FlowNode) =>
+      n.type === 'start_end' &&
+      ((n as any).subType === 'end' ||
+        (!(n as any).subType && n.title.toLowerCase().startsWith('end')));
+
+    const starts = scene.nodes.filter(isStartNode);
+    const ends = scene.nodes.filter(isEndNode);
+
+    if (starts.length === 0) {
+      add({ severity: 'warning', message: 'No start node. The run begins from nodes with no incoming edge.' });
+    }
+    if (ends.length === 0) {
+      add({ severity: 'warning', message: 'No end node. Add a start/end node and set its subtype to End.' });
+    }
+
+    scene.nodes.forEach((node) => {
+      const outgoing = out.get(node.id) || [];
+      const incoming = inc.get(node.id) || [];
+
+      if (!isEndNode(node) && outgoing.length === 0) {
+        add({
+          severity: 'warning',
+          nodeId: node.id,
+          message: `"${node.title}" has no outgoing edge, so the flow stops there.`,
+        });
+      }
+
+      if (isEndNode(node) && outgoing.length > 0) {
+        add({
+          severity: 'warning',
+          nodeId: node.id,
+          message: `End node "${node.title}" has outgoing edges. The run stops at an end node.`,
+        });
+      }
+
+      if (isStartNode(node) && incoming.length > 0) {
+        add({
+          severity: 'warning',
+          nodeId: node.id,
+          message: `Start node "${node.title}" has incoming edges.`,
+        });
+      }
+
+      if (node.type === 'decision' || node.type === 'condition') {
+        const rule = (node as any).ruleType || 'percentage_split';
+        if (outgoing.length < 2) {
+          add({
+            severity: 'warning',
+            nodeId: node.id,
+            message: `Decision "${node.title}" needs two outgoing branches.`,
+          });
+        }
+        if (
+          rule === 'binary_branch' &&
+          !(node as any).conditionExpression &&
+          outgoing.length > 0 &&
+          !outgoing.some((e) => e.condition || e.isDefault)
+        ) {
+          add({
+            severity: 'warning',
+            nodeId: node.id,
+            message: `Decision "${node.title}" has no condition. It always takes branch A.`,
+          });
+        }
+      }
+
+      if (node.type === 'loop' && outgoing.length < 2) {
+        add({
+          severity: 'warning',
+          nodeId: node.id,
+          message: `Loop "${node.title}" needs a continue edge and an exit edge.`,
+        });
+      }
+
+      if (node.type === 'fork_join') {
+        if ((node as any).subType === 'join') {
+          if (incoming.length < 2) {
+            add({
+              severity: 'warning',
+              nodeId: node.id,
+              message: `Join "${node.title}" needs at least two incoming branches.`,
+            });
+          }
+        } else if (outgoing.length < 2) {
+          add({
+            severity: 'warning',
+            nodeId: node.id,
+            message: `Fork "${node.title}" needs at least two outgoing branches.`,
+          });
+        }
+      }
+    });
+
+    // Unreachable nodes
+    const reachable = new Set<string>();
+    const seeds = starts.length > 0 ? starts : scene.nodes.filter((n) => (inc.get(n.id) || []).length === 0);
+    const walk = (id: string) => {
+      if (reachable.has(id) || !nodeMap.has(id)) return;
+      reachable.add(id);
+      (out.get(id) || []).forEach((e) => walk(e.targetNodeId));
+    };
+    seeds.forEach((n) => walk(n.id));
+    scene.nodes.forEach((n) => {
+      if (!reachable.has(n.id)) {
+        add({
+          severity: 'warning',
+          nodeId: n.id,
+          message: `"${n.title}" is not connected to the flow.`,
+        });
+      }
+    });
+
+    return issues;
+  }
+
+  /**
+   * Universal Flowchart Interpreter
+   * Runs any user-built model from its graph, rules, and state updates.
    */
   private static compileUniversalFlowchart(
     scene: Scene,
@@ -561,105 +721,670 @@ export class SimulationCompiler {
     outgoingEdges: Map<string, FlowEdge[]>
   ): SimulationStepRecord[] {
     const steps: SimulationStepRecord[] = [];
-    const state = JSON.parse(JSON.stringify(initialEntityState));
+    const state: Record<string, Record<string, any>> = JSON.parse(JSON.stringify(initialEntityState));
 
-    // Find start nodes or roots
+    const incomingEdges = new Map<string, FlowEdge[]>();
+    scene.edges.forEach((e) => {
+      if (!nodeMap.has(e.sourceNodeId) || !nodeMap.has(e.targetNodeId)) return;
+      const list = incomingEdges.get(e.targetNodeId) || [];
+      list.push(e);
+      incomingEdges.set(e.targetNodeId, list);
+    });
+    const outgoingOf = (nodeId: string) =>
+      (outgoingEdges.get(nodeId) || []).filter((e) => nodeMap.has(e.targetNodeId));
+
+    const isStartNode = (n: FlowNode) =>
+      n.type === 'start_end' &&
+      ((n as any).subType === 'start' ||
+        (!(n as any).subType && n.title.toLowerCase().startsWith('start')));
+    const isEndNode = (n: FlowNode) =>
+      n.type === 'start_end' &&
+      ((n as any).subType === 'end' ||
+        (!(n as any).subType && n.title.toLowerCase().startsWith('end')));
+
+    // Seeds: start nodes, or roots when there is no start node.
     const inDegree = new Map<string, number>();
     scene.nodes.forEach((n) => inDegree.set(n.id, 0));
     scene.edges.forEach((e) => {
-      // Exclude backward loop edges from initial in-degree to prevent deadlock
-      if (!e.isLoopBack) {
+      if (
+        !e.isLoopBack &&
+        nodeMap.has(e.sourceNodeId) &&
+        nodeMap.has(e.targetNodeId) &&
+        e.sourceNodeId !== e.targetNodeId
+      ) {
         inDegree.set(e.targetNodeId, (inDegree.get(e.targetNodeId) || 0) + 1);
       }
     });
 
-    const queue: string[] = [];
+    const seeds: string[] = [];
+    const pushSeed = (id: string) => {
+      if (nodeMap.has(id) && !seeds.includes(id)) seeds.push(id);
+    };
+    const starts = scene.nodes.filter(isStartNode);
+    const firstSeeds =
+      starts.length > 0 ? starts : scene.nodes.filter((n) => (inDegree.get(n.id) || 0) === 0);
+    firstSeeds.forEach((n) => pushSeed(n.id));
 
-    // Prioritize start_end nodes (Start) or actors
-    scene.nodes
-      .filter((n) => n.type === 'start_end' || n.type === 'actor')
-      .forEach((n) => queue.push(n.id));
-
+    // Include separate root components that the main flow cannot reach.
+    const reachable = new Set<string>();
+    const walk = (id: string) => {
+      if (reachable.has(id) || !nodeMap.has(id)) return;
+      reachable.add(id);
+      outgoingOf(id).forEach((e) => walk(e.targetNodeId));
+    };
+    seeds.forEach((id) => walk(id));
     scene.nodes.forEach((n) => {
-      if ((inDegree.get(n.id) || 0) === 0 && !queue.includes(n.id)) {
-        queue.push(n.id);
+      if (!reachable.has(n.id) && (inDegree.get(n.id) || 0) === 0) {
+        pushSeed(n.id);
+        walk(n.id);
       }
     });
 
-    const visited = new Set<string>();
-    let currentToken: TokenPacketData | undefined = undefined;
+    if (seeds.length === 0) return steps;
 
-    while (queue.length > 0) {
-      const currentId = queue.shift()!;
-      if (visited.has(currentId)) continue;
-      visited.add(currentId);
+    let queue: PendingToken[] = seeds.map((id) => ({ nodeId: id }));
+    // Tokens from fork branches run together as a group. Each pass moves every
+    // branch one node forward, so the canvas shows both paths moving at once.
+    const parallelGroup: PendingToken[] = [];
+    const loopCounters = new Map<string, number>();
+    const joinArrivals = new Map<string, Map<string, PendingToken>>();
+    const visitCounts = new Map<string, number>();
+    const MAX_STEPS = 500;
+    const MAX_VISITS_PER_NODE = 150;
+    let stoppedReason: string | null = null;
 
-      const node = nodeMap.get(currentId);
-      if (!node) continue;
-
-      const mutations: StateMutation[] = [];
-      let summary = `${node.title} executed`;
-      let detail = `Processing ${node.title} in the ${scene.flowchartType} flowchart.`;
-
-      if (node.type === 'start_end') {
-        const constraint = node.stateConstraint ? ` [Constraint: ${node.stateConstraint}]` : '';
-        summary = `${node.title}${constraint}`;
-        detail = `State Boundary reached: ${node.description || node.title}`;
-      } else if (node.type === 'input_output') {
-        summary = `I/O: ${node.title}`;
-        detail = `External data transferred: ${node.description || 'Data resource exchange'}`;
-      } else if (node.type === 'loop') {
-        summary = `Loop Iteration Controller: ${node.title}`;
-        detail = `Evaluating condition: ${node.loopCondition || 'Iterate until complete'}`;
-      } else if (node.type === 'data_store' || node.type === 'entity') {
-        if (currentToken?.amount !== undefined && state[node.id]) {
-          const prev = Number(state[node.id].balance || 0);
-          const next = prev + currentToken.amount;
-          state[node.id].balance = next;
-          mutations.push({
-            entityId: node.id,
-            entityTitle: node.title,
-            property: 'balance',
-            previousValue: prev,
-            newValue: next,
-            deltaText: `+${currentToken.amount}`,
-          });
-          summary = `Data Store: ${node.title} updated to ${next}`;
-        }
-      } else if (node.type === 'process' || node.type === 'action') {
-        const val = node.valueAmount || 100;
-        summary = `Process: ${node.title} (${val})`;
-        currentToken = {
-          edgeId: '',
-          fromNodeId: node.id,
-          toNodeId: '',
-          amount: val,
-          label: `${val}`,
-          color: '#10B981',
+    const makeToken = (t: PendingToken): TokenPacketData | undefined => {
+      if (t.incomingEdgeId) {
+        return {
+          edgeId: t.incomingEdgeId,
+          fromNodeId: t.fromNodeId || '',
+          toNodeId: t.nodeId,
+          amount: t.amount,
+          label: t.label,
+          color: '#0EA5E9',
         };
       }
+      if (t.amount !== undefined || t.label) {
+        return {
+          edgeId: '',
+          fromNodeId: t.fromNodeId || '',
+          toNodeId: t.nodeId,
+          amount: t.amount,
+          label: t.label,
+          color: '#0EA5E9',
+        };
+      }
+      return undefined;
+    };
 
-      steps.push({
-        stepIndex: steps.length,
+    const applyAssignments = (
+      node: FlowNode,
+      token: { amount?: number; label?: string; vars?: Record<string, number> },
+      iteration: number | undefined,
+      mutations: StateMutation[],
+      notes: string[]
+    ) => {
+      (node.assignments || []).forEach((assignment) => {
+        const target = (assignment.target || '').trim().replace(/^state\./, '');
+        const dot = target.indexOf('.');
+        if (dot <= 0 || dot === target.length - 1) {
+          notes.push(`Update skipped: target "${assignment.target}" must look like nodeId.field.`);
+          return;
+        }
+        const storeId = target.slice(0, dot);
+        const field = target.slice(dot + 1);
+        const store = state[storeId];
+        if (!store) {
+          notes.push(`Update skipped: no data store with id "${storeId}".`);
+          return;
+        }
+        const extra: Record<string, number | string | boolean> = {
+          ...(token.vars || {}),
+          balance: typeof store.balance === 'number' ? store.balance : Number(store.balance ?? 0),
+          value: token.amount ?? 0,
+        };
+        Object.keys(store).forEach((key) => {
+          const v = store[key];
+          if (
+            (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') &&
+            !Object.prototype.hasOwnProperty.call(extra, key)
+          ) {
+            extra[key] = v;
+          }
+        });
+        const result = evaluateExpression(assignment.expression || '', {
+          state,
+          token,
+          iteration,
+          extra,
+        });
+        if (!result.ok) {
+          notes.push(`Update ${assignment.target} failed: ${result.error}.`);
+          return;
+        }
+        const previous = store[field];
+        const next = result.value;
+        if (previous === next) return;
+        store[field] = next;
+        let deltaText: string;
+        if (field === 'balance' && typeof previous === 'number' && typeof next === 'number') {
+          const diff = round2(next - previous);
+          deltaText = `${diff >= 0 ? '+' : ''}${formatAmount(diff)}`;
+        } else {
+          deltaText = `${field}: ${valueToText(previous ?? 'empty')} → ${valueToText(next)}`;
+        }
+        mutations.push({
+          entityId: storeId,
+          entityTitle: nodeMap.get(storeId)?.title || storeId,
+          property: field,
+          previousValue: previous,
+          newValue: next,
+          deltaText,
+        });
+      });
+    };
+
+    const pickBranchEdge = (
+      edges: FlowEdge[],
+      ports: string[],
+      label: string | undefined,
+      fallbackIndex: number
+    ): FlowEdge | undefined => {
+      const byPort = edges.find((e) => ports.includes(e.sourcePort));
+      if (byPort) return byPort;
+      if (label) {
+        const byLabel = edges.find(
+          (e) => e.label && e.label.trim().toLowerCase() === label.trim().toLowerCase()
+        );
+        if (byLabel) return byLabel;
+      }
+      return edges[fallbackIndex];
+    };
+
+    const uniqueByTarget = (list: FlowEdge[]): FlowEdge[] => {
+      const seen = new Set<string>();
+      return list.filter((e) => {
+        if (seen.has(e.targetNodeId)) return false;
+        seen.add(e.targetNodeId);
+        return true;
+      });
+    };
+
+    const guardedEdges = (
+      edges: FlowEdge[],
+      token: { amount?: number; label?: string; vars?: Record<string, number> },
+      iteration: number | undefined,
+      notes: string[]
+    ): FlowEdge[] => {
+      if (!edges.some((e) => e.condition || e.isDefault)) return uniqueByTarget(edges);
+      const ctx = { state, token, iteration, extra: token.vars };
+      const matched: FlowEdge[] = [];
+      edges.forEach((e) => {
+        if (!e.condition) return;
+        const res = evaluateExpression(e.condition, ctx);
+        if (!res.ok) {
+          notes.push(`Edge "${e.label || e.id}" condition failed: ${res.error}.`);
+          return;
+        }
+        if (truthy(res.value)) matched.push(e);
+      });
+      if (matched.length > 0) return uniqueByTarget(matched);
+      const fallback = edges.find((e) => e.isDefault) || edges.find((e) => !e.condition);
+      return fallback ? [fallback] : [];
+    };
+
+    while (queue.length > 0 || parallelGroup.length > 0) {
+      if (steps.length >= MAX_STEPS) break;
+
+      let wave: PendingToken[];
+      const fromParallelGroup = parallelGroup.length > 0;
+      if (fromParallelGroup) {
+        wave = parallelGroup.splice(0, parallelGroup.length);
+      } else {
+        wave = [queue.shift()!];
+      }
+
+      // Join nodes wait until all incoming branches arrive.
+      const ready: PendingToken[] = [];
+      for (const incoming of wave) {
+        const target = nodeMap.get(incoming.nodeId);
+        if (!target) continue;
+        if (target.type === 'fork_join' && (target as any).subType === 'join') {
+          const required = (incomingEdges.get(target.id) || []).filter((e) => !e.isLoopBack);
+          if (required.length > 1 && incoming.incomingEdgeId) {
+            const arrived = joinArrivals.get(target.id) || new Map<string, PendingToken>();
+            arrived.set(incoming.incomingEdgeId, incoming);
+            joinArrivals.set(target.id, arrived);
+            if (!required.every((e) => arrived.has(e.id))) continue;
+            const amounts = [...arrived.values()]
+              .map((t) => t.amount)
+              .filter((a): a is number => typeof a === 'number' && Number.isFinite(a));
+            ready.push({
+              ...incoming,
+              amount:
+                amounts.length > 0 ? round2(amounts.reduce((a, b) => a + b, 0)) : incoming.amount,
+            });
+            joinArrivals.delete(target.id);
+            continue;
+          }
+        }
+        ready.push(incoming);
+      }
+      if (ready.length === 0) continue;
+
+      const waveVisits: ParallelVisit[] = [];
+      const waveParallelNext: PendingToken[] = [];
+      let stopNow = false;
+
+      for (const token of ready) {
+      const node = nodeMap.get(token.nodeId);
+      if (!node) continue;
+
+      const visits = (visitCounts.get(node.id) || 0) + 1;
+      visitCounts.set(node.id, visits);
+      if (visits > MAX_VISITS_PER_NODE) {
+        stoppedReason = `"${node.title}" ran more than ${MAX_VISITS_PER_NODE} times. Check for a loop that cannot exit.`;
+        stopNow = true;
+        break;
+      }
+
+      const incomingToken = { amount: token.amount, label: token.label, vars: token.vars };
+      const mutations: StateMutation[] = [];
+      const notes: string[] = [];
+      let summary = node.title;
+      let detail = node.description || '';
+      let branchTaken: SimulationStepRecord['branchTaken'];
+      let iterationNumber: number | undefined = token.iteration;
+      let outAmount: number | undefined = token.amount;
+      const dispatches: PendingToken[] = [];
+
+      const edgeToken = (
+        edge: FlowEdge,
+        amount: number | undefined,
+        branch: SimulationStepRecord['branchTaken'],
+        iteration: number | undefined
+      ): PendingToken => ({
+        nodeId: edge.targetNodeId,
+        incomingEdgeId: edge.id,
+        fromNodeId: node.id,
+        amount,
+        label: edge.label,
+        branch,
+        iteration,
+        vars: token.vars ? { ...token.vars } : undefined,
+      });
+
+      if (node.type === 'start_end') {
+        if (isEndNode(node)) {
+          summary = `End: ${node.title}`;
+          detail = `End boundary reached.${
+            (node as any).stateConstraint ? ` Post-condition: ${(node as any).stateConstraint}` : ''
+          }`;
+        } else {
+          summary = `Start: ${node.title}`;
+          detail = `Start boundary.${
+            (node as any).stateConstraint ? ` Pre-condition: ${(node as any).stateConstraint}` : ''
+          }`;
+          outgoingOf(node.id).forEach((e) =>
+            dispatches.push(edgeToken(e, outAmount, undefined, iterationNumber))
+          );
+        }
+      } else if (node.type === 'process' || node.type === 'action') {
+        if (
+          (node as any).valueAmount !== undefined &&
+          (node as any).valueAmount !== null &&
+          (node as any).valueAmount !== ''
+        ) {
+          outAmount = Number((node as any).valueAmount);
+        }
+        applyAssignments(
+          node,
+          { amount: outAmount ?? token.amount, label: token.label, vars: token.vars },
+          iterationNumber,
+          mutations,
+          notes
+        );
+        const unit = node.unit || (node as any).currency || '';
+        summary = `Process: ${node.title}${
+          outAmount !== undefined ? ` (${formatAmount(outAmount)}${unit})` : ''
+        }`;
+        detail = node.description || 'Runs the process and passes its data to the next node.';
+        guardedEdges(outgoingOf(node.id), incomingToken, iterationNumber, notes).forEach((e) =>
+          dispatches.push(edgeToken(e, outAmount, undefined, iterationNumber))
+        );
+      } else if (node.type === 'input_output') {
+        if (
+          (node as any).valueAmount !== undefined &&
+          (node as any).valueAmount !== null &&
+          (node as any).valueAmount !== ''
+        ) {
+          outAmount = Number((node as any).valueAmount);
+        }
+        applyAssignments(
+          node,
+          { amount: outAmount ?? token.amount, label: token.label, vars: token.vars },
+          iterationNumber,
+          mutations,
+          notes
+        );
+        const isOutput = (node as any).ioType === 'output';
+        const unit = node.unit || (node as any).currency || '';
+        summary = `${isOutput ? 'Output' : 'Input'}: ${node.title}${
+          outAmount !== undefined ? ` (${formatAmount(outAmount)}${unit})` : ''
+        }`;
+        detail = node.description || 'External data enters or leaves the flow here.';
+        guardedEdges(outgoingOf(node.id), incomingToken, iterationNumber, notes).forEach((e) =>
+          dispatches.push(edgeToken(e, outAmount, undefined, iterationNumber))
+        );
+      } else if (node.type === 'data_store' || node.type === 'entity') {
+        const store = state[node.id];
+        if (store) {
+          // A store with explicit state updates controls its own fields.
+          // Without state updates, the incoming token amount is added to balance.
+          const hasStateUpdates = (node.assignments || []).length > 0;
+          if (
+            !hasStateUpdates &&
+            typeof token.amount === 'number' &&
+            Number.isFinite(token.amount) &&
+            token.amount !== 0
+          ) {
+            const prev = Number(store.balance ?? 0);
+            const next = round2(prev + token.amount);
+            store.balance = next;
+            mutations.push({
+              entityId: node.id,
+              entityTitle: node.title,
+              property: 'balance',
+              previousValue: prev,
+              newValue: next,
+              deltaText: `${token.amount >= 0 ? '+' : ''}${formatAmount(token.amount)}`,
+            });
+          }
+          applyAssignments(node, incomingToken, iterationNumber, mutations, notes);
+          summary = `Data store: ${node.title}${
+            store.balance !== undefined ? ` → balance ${formatAmount(Number(store.balance))}` : ''
+          }`;
+          detail = node.description || 'Persists the incoming data in this store.';
+        } else {
+          summary = `Data store: ${node.title}`;
+        }
+        guardedEdges(outgoingOf(node.id), incomingToken, iterationNumber, notes).forEach((e) =>
+          dispatches.push(edgeToken(e, outAmount, undefined, iterationNumber))
+        );
+      } else if (node.type === 'decision' || node.type === 'condition') {
+        const edges = outgoingOf(node.id);
+        const rule = (node as any).ruleType || 'percentage_split';
+        applyAssignments(node, incomingToken, iterationNumber, mutations, notes);
+
+        if (rule === 'percentage_split') {
+          const pctA = Number((node as any).splitPercentageA ?? 50);
+          const pctB = Number((node as any).splitPercentageB ?? 100 - pctA);
+          const edgeA = pickBranchEdge(
+            edges,
+            ['out_a', 'out_true'],
+            (node as any).branchALabel,
+            0
+          );
+          const edgeB = pickBranchEdge(
+            edges,
+            ['out_b', 'out_false'],
+            (node as any).branchBLabel,
+            1
+          );
+          const base = typeof token.amount === 'number' ? token.amount : undefined;
+          const amountA = base !== undefined ? round2((base * pctA) / 100) : undefined;
+          const amountB = base !== undefined ? round2((base * pctB) / 100) : undefined;
+          if (edgeA) dispatches.push(edgeToken(edgeA, amountA, 'A', iterationNumber));
+          if (edgeB) dispatches.push(edgeToken(edgeB, amountB, 'B', iterationNumber));
+          branchTaken = 'A';
+          summary = `Split ${pctA}% / ${pctB}%: ${node.title}`;
+          detail =
+            base !== undefined
+              ? `Splits ${formatAmount(base)} into ${formatAmount((base * pctA) / 100)} (A) and ${formatAmount(
+                  (base * pctB) / 100
+                )} (B).`
+              : 'No amount to split. Both branches run with the same payload.';
+        } else if (
+          rule === 'multi_way' ||
+          (!(node as any).conditionExpression && edges.some((e) => e.condition || e.isDefault))
+        ) {
+          const chosen = guardedEdges(edges, incomingToken, iterationNumber, notes)[0];
+          if (chosen) {
+            const isCondition = Boolean(chosen.condition);
+            branchTaken = isCondition ? 'true' : 'default';
+            dispatches.push(
+              edgeToken(chosen, outAmount, branchTaken, iterationNumber)
+            );
+            summary = `Decision: ${node.title} → ${chosen.label || nodeMap.get(chosen.targetNodeId)?.title || 'next'}`;
+            detail = isCondition
+              ? `Edge condition "${chosen.condition}" matched.`
+              : 'No condition matched. Took the default edge.';
+          } else {
+            summary = `Decision: ${node.title}`;
+            detail = 'No branch condition matched and no default edge exists.';
+          }
+        } else {
+          let result = false;
+          let conditionText = '';
+          if ((node as any).conditionExpression) {
+            conditionText = String((node as any).conditionExpression);
+            const res = evaluateExpression(conditionText, {
+              state,
+              token: incomingToken,
+              iteration: iterationNumber,
+              extra: token.vars,
+            });
+            if (res.ok) {
+              result = truthy(res.value);
+            } else {
+              notes.push(`Condition "${conditionText}" failed: ${res.error}.`);
+            }
+          } else if (rule === 'threshold') {
+            const varName = String((node as any).thresholdVariable || 'token.amount');
+            const op = String((node as any).thresholdOperator || '>=');
+            const val = Number((node as any).thresholdValue ?? 0);
+            conditionText = `${varName} ${op} ${val}`;
+            const res = evaluateExpression(conditionText, {
+              state,
+              token: incomingToken,
+              iteration: iterationNumber,
+              extra: { ...(token.vars || {}), iteration: iterationNumber ?? 0 },
+            });
+            if (res.ok) {
+              result = truthy(res.value);
+            } else {
+              notes.push(`Threshold "${conditionText}" failed: ${res.error}.`);
+            }
+          } else {
+            notes.push('No condition set. Took the true branch.');
+            result = true;
+          }
+
+          const edge = pickBranchEdge(
+            edges,
+            result ? ['out_true', 'out_a'] : ['out_false', 'out_b'],
+            result ? (node as any).trueBranchLabel : (node as any).falseBranchLabel,
+            result ? 0 : 1
+          );
+          branchTaken = result ? 'true' : 'false';
+          if (edge) dispatches.push(edgeToken(edge, outAmount, branchTaken, iterationNumber));
+          summary = `${result ? 'True' : 'False'}: ${node.title}`;
+          detail = `${conditionText || 'No condition'} → ${result ? 'true' : 'false'}.`;
+        }
+      } else if (node.type === 'loop') {
+        const edges = outgoingOf(node.id);
+        let continueEdge = edges.find(
+          (e) =>
+            e.sourcePort === 'loop_continue' ||
+            e.sourcePort === 'out_a' ||
+            e.sourcePort === 'out_true'
+        );
+        let exitEdge = edges.find(
+          (e) =>
+            e.sourcePort === 'loop_exit' ||
+            e.sourcePort === 'out_b' ||
+            e.sourcePort === 'out_false'
+        );
+        if (!continueEdge) continueEdge = edges.find((e) => e !== exitEdge);
+        if (!exitEdge) exitEdge = edges.find((e) => e !== continueEdge);
+
+        const maxIterations = Math.max(1, Number((node as any).maxIterations ?? 1));
+        const nextIteration = (loopCounters.get(node.id) || 0) + 1;
+        iterationNumber = nextIteration;
+        let shouldExit = nextIteration > maxIterations;
+        let conditionNote = '';
+        const rawVar = String((node as any).loopVariable || '').trim();
+        const varName =
+          /^[A-Za-z_][A-Za-z0-9_]*$/.test(rawVar) &&
+          !['iteration', 'amount', 'balance', 'value', 'true', 'false', 'token', 'state', 'vars'].includes(
+            rawVar
+          )
+            ? rawVar
+            : '';
+        const loopVars: Record<string, number> = { ...(token.vars || {}) };
+        if (varName) loopVars[varName] = nextIteration;
+        const condition = String((node as any).loopCondition || '').trim();
+        if (!shouldExit && condition) {
+          const res = evaluateExpression(condition, {
+            state,
+            token: incomingToken,
+            iteration: nextIteration,
+            extra: { ...loopVars, iteration: nextIteration },
+          });
+          if (res.ok) {
+            const exitNow = truthy(res.value);
+            conditionNote = `Exit condition "${condition}" → ${exitNow ? 'true' : 'false'} (iteration ${nextIteration}).`;
+            shouldExit = exitNow;
+          } else {
+            conditionNote = `Exit condition "${condition}" is not an expression and was ignored. Iteration limit applies.`;
+          }
+        }
+
+        if (shouldExit) {
+          loopCounters.delete(node.id);
+          branchTaken = 'loop_exit';
+          if (exitEdge) {
+            const exitToken = edgeToken(exitEdge, outAmount, 'loop_exit', nextIteration);
+            exitToken.vars = loopVars;
+            dispatches.push(exitToken);
+          }
+          summary = `Loop exit: ${node.title} (iteration ${nextIteration} of ${maxIterations})`;
+          detail = conditionNote || `Max iterations (${maxIterations}) reached.`;
+        } else {
+          loopCounters.set(node.id, nextIteration);
+          if (continueEdge) {
+            branchTaken = 'loop_body';
+            const bodyToken = edgeToken(continueEdge, outAmount, 'loop_body', nextIteration);
+            bodyToken.vars = loopVars;
+            dispatches.push(bodyToken);
+          }
+          summary = `Loop iteration ${nextIteration} of ${maxIterations}: ${node.title}`;
+          detail =
+            conditionNote ||
+            `Runs the loop body. Iteration ${nextIteration} of ${maxIterations}.`;
+        }
+      } else if (node.type === 'fork_join') {
+        const edges = outgoingOf(node.id);
+        if ((node as any).subType === 'join') {
+          const branches = (incomingEdges.get(node.id) || []).filter((e) => !e.isLoopBack).length;
+          summary = `Join: ${node.title}`;
+          detail = `All ${branches} branches arrived. The flow continues as one path.`;
+          edges.forEach((e) => dispatches.push(edgeToken(e, outAmount, undefined, iterationNumber)));
+        } else {
+          summary = `Fork: ${node.title}`;
+          detail = `Splits into ${edges.length} parallel branches${
+            token.amount !== undefined ? ` carrying ${formatAmount(token.amount)}` : ''
+          }.`;
+          if (edges.length >= 2) branchTaken = 'parallel';
+          edges.forEach((e) => dispatches.push(edgeToken(e, outAmount, 'parallel', iterationNumber)));
+        }
+      } else {
+        // Actor or unknown node type: pass the token through.
+        applyAssignments(node, incomingToken, iterationNumber, mutations, notes);
+        summary = node.title;
+        detail = node.description || `Runs "${node.title}".`;
+        guardedEdges(outgoingOf(node.id), incomingToken, iterationNumber, notes).forEach((e) =>
+          dispatches.push(edgeToken(e, outAmount, undefined, iterationNumber))
+        );
+      }
+
+      waveVisits.push({
         nodeId: node.id,
         nodeTitle: node.title,
         nodeType: node.type,
-        token: currentToken,
+        edgeTraversedId: token.incomingEdgeId,
+        branchTaken,
+        iterationNumber,
+        token: makeToken(token),
         summary,
-        detail,
+        detail: [detail, ...notes].filter(Boolean).join(' '),
         mutations,
-        entitySnapshot: JSON.parse(JSON.stringify(state)),
         activeSwimlaneId: node.swimlaneId,
       });
 
-      const edges = outgoingEdges.get(currentId) || [];
-      edges.forEach((e) => {
-        if (!visited.has(e.targetNodeId) && !queue.includes(e.targetNodeId)) {
-          queue.push(e.targetNodeId);
+      const isForkNode =
+        node.type === 'fork_join' && (node as any).subType !== 'join' && dispatches.length >= 2;
+      if (isForkNode || fromParallelGroup || ready.length > 1) {
+        dispatches.forEach((t) => waveParallelNext.push(t));
+      } else {
+        dispatches.forEach((t) => queue.push(t));
+      }
+      }
+
+      if (stopNow) break;
+
+      if (waveVisits.length > 0) {
+        const primary = waveVisits[0];
+        const isParallelWave = waveVisits.length > 1;
+        steps.push({
+          stepIndex: steps.length,
+          nodeId: primary.nodeId,
+          nodeTitle: primary.nodeTitle,
+          nodeType: primary.nodeType,
+          edgeTraversedId: primary.edgeTraversedId,
+          branchTaken: primary.branchTaken,
+          iterationNumber: primary.iterationNumber,
+          token: primary.token,
+          parallelSteps: isParallelWave ? waveVisits : undefined,
+          summary: isParallelWave
+            ? `Parallel: ${waveVisits.map((v) => v.summary).join(' | ')}`
+            : primary.summary,
+          detail: isParallelWave
+            ? waveVisits.map((v) => v.detail).filter(Boolean).join(' ')
+            : primary.detail,
+          mutations: waveVisits.reduce<StateMutation[]>((all, v) => all.concat(v.mutations), []),
+          entitySnapshot: JSON.parse(JSON.stringify(state)),
+          activeSwimlaneId: primary.activeSwimlaneId,
+        });
+      }
+
+      if (waveParallelNext.length > 0) {
+        if (waveParallelNext.length > 1 || fromParallelGroup || ready.length > 1) {
+          parallelGroup.push(...waveParallelNext);
+        } else {
+          queue.push(...waveParallelNext);
         }
+      }
+    }
+
+    if (queue.length > 0 || parallelGroup.length > 0) {
+      const last = nodeMap.get(steps[steps.length - 1]?.nodeId || '') || nodeMap.get(seeds[0]);
+      steps.push({
+        stepIndex: steps.length,
+        nodeId: last?.id || '',
+        nodeTitle: last?.title || 'Simulation',
+        nodeType: last?.type || 'process',
+        summary: 'Simulation stopped',
+        detail:
+          stoppedReason ||
+          `Stopped after ${MAX_STEPS} steps. Check for a loop without a loop node or an exit condition.`,
+        mutations: [],
+        entitySnapshot: JSON.parse(JSON.stringify(state)),
+        activeSwimlaneId: last?.swimlaneId,
       });
     }
 
     return steps;
   }
 }
+
