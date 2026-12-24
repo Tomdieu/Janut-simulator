@@ -8,7 +8,10 @@ import { SEO_PAGES, SITE_URL } from '../src/data/seoPages';
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = resolve(rootDir, 'public');
 
-const baseUrl = (process.env.SITE_URL || SITE_URL).replace(/\/+$/, '');
+const envSiteUrl = process.env.SITE_URL?.trim();
+const isLocalhost =
+  !envSiteUrl || /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?(\/|$)/i.test(envSiteUrl);
+const baseUrl = (isLocalhost ? SITE_URL : envSiteUrl).replace(/\/+$/, '');
 const today = new Date().toISOString().slice(0, 10);
 
 function escapeXml(value: string): string {
@@ -20,7 +23,7 @@ function escapeXml(value: string): string {
     .replace(/'/g, '&apos;');
 }
 
-const urls = SEO_PAGES.map((page) => {
+const urls = SEO_PAGES.filter((page) => page.indexable !== false).map((page) => {
   const loc = `${baseUrl}${page.path === '/' ? '/' : page.path}`;
   return [
     '  <url>',
@@ -52,4 +55,5 @@ mkdirSync(publicDir, { recursive: true });
 writeFileSync(resolve(publicDir, 'sitemap.xml'), sitemap, 'utf8');
 writeFileSync(resolve(publicDir, 'robots.txt'), robots, 'utf8');
 
-console.log(`Sitemap written with ${SEO_PAGES.length} pages. Base URL: ${baseUrl}`);
+const indexableCount = SEO_PAGES.filter((page) => page.indexable !== false).length;
+console.log(`Sitemap written with ${indexableCount} indexable pages. Base URL: ${baseUrl}`);

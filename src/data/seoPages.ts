@@ -1,6 +1,6 @@
-// Single list of pages for SEO and the sitemap.
-// To add a page: add an entry here. The sitemap generator loops this list and
-// the app uses the same titles and descriptions for the meta tags.
+// Single list of pages for SEO, prerendered HTML meta tags, JSON-LD, and the sitemap.
+// To add a page: add an entry here. The sitemap generator, prerender script, and
+// client-side SEO hook all read from this list.
 
 export interface SeoPage {
   path: string;
@@ -8,73 +8,240 @@ export interface SeoPage {
   description: string;
   changeFrequency?: 'daily' | 'weekly' | 'monthly';
   priority?: number;
+  /** Robots directive for this page. Defaults to 'index, follow'. */
+  robots?: string;
+  /** Whether to include this page in sitemap.xml. Defaults to true. */
+  indexable?: boolean;
+  /** OpenGraph og:type. Defaults to 'website'. */
+  ogType?: 'website' | 'article';
+  /** Primary Schema.org entity type for this page. */
+  schemaType?: 'WebApplication' | 'TechArticle' | 'AboutPage' | 'ContactPage' | 'WebPage';
+  /** Human-readable breadcrumb label for subpages. */
+  breadcrumb?: string;
 }
 
+export const SITE_NAME = 'Janut Simulator';
 export const SITE_URL = 'https://janut-simulator.vercel.app';
+export const OG_IMAGE_PATH = '/og-image.jpg';
+export const OG_IMAGE_WIDTH = 1376;
+export const OG_IMAGE_HEIGHT = 768;
+export const OG_IMAGE_ALT =
+  'Janut Simulator visual flow diagram with connected nodes, a decision branch, and moving tokens';
 
 export const SEO_PAGES: SeoPage[] = [
   {
     path: '/',
     title: 'Janut Simulator — Visual Flow and System Logic Modeler',
     description:
-      'Build actors, branches, loops, and ledgers on a canvas, then step through every token, check live invariants, and record the run as video.',
+      'Build actors, branches, loops, and ledgers on a canvas, step through every token, check live invariants, and record your run as video.',
     changeFrequency: 'weekly',
     priority: 1.0,
+    robots: 'index, follow',
+    indexable: true,
+    ogType: 'website',
+    schemaType: 'WebApplication',
   },
   {
     path: '/docs',
     title: 'Documentation & User Guide — Janut Simulator',
     description:
-      'Learn how to build models, run simulations, write invariants, share links, fork examples, and record videos in Janut Simulator.',
+      'Learn how to build flow models, run discrete-event simulations, declare variables, write live invariants, share links, and export video.',
     changeFrequency: 'weekly',
     priority: 0.8,
+    robots: 'index, follow',
+    indexable: true,
+    ogType: 'article',
+    schemaType: 'TechArticle',
+    breadcrumb: 'Documentation',
   },
   {
     path: '/simulator',
     title: 'Simulator Workspace — Janut Simulator',
     description:
-      'Open the Janut Simulator workspace to edit flowcharts, step through execution, check state, and record simulation videos.',
+      'Open the interactive Janut Simulator workspace to edit flowcharts, inspect variables, verify live invariants, and record simulation runs.',
     changeFrequency: 'weekly',
     priority: 0.8,
+    robots: 'index, follow',
+    indexable: true,
+    ogType: 'website',
+    schemaType: 'WebApplication',
+    breadcrumb: 'Simulator',
   },
   {
     path: '/dashboard',
-    title: 'Dashboard — Janut Simulator',
+    title: 'Your Simulations Dashboard — Janut Simulator',
     description:
-      'Open, duplicate, or delete the simulations saved to your Janut Simulator account, or start a new model from a blank canvas.',
+      'Manage, duplicate, or delete the flow simulations saved to your Janut Simulator account, or start a new model from a blank canvas.',
     changeFrequency: 'weekly',
-    priority: 0.5,
+    priority: 0.2,
+    robots: 'noindex, follow',
+    indexable: false,
+    ogType: 'website',
+    schemaType: 'WebPage',
+    breadcrumb: 'Dashboard',
   },
   {
     path: '/about',
-    title: 'About — Janut Simulator',
+    title: 'About Janut Simulator — Visual Flow Modeling',
     description:
-      'Janut Simulator is a visual flow and system logic modeler that makes system behavior visible step by step.',
+      'Meet the maker behind Janut Simulator and learn why we built a visual discrete-event flow modeler that makes system logic transparent.',
     changeFrequency: 'monthly',
     priority: 0.6,
+    robots: 'index, follow',
+    indexable: true,
+    ogType: 'website',
+    schemaType: 'AboutPage',
+    breadcrumb: 'About',
   },
   {
     path: '/contact',
-    title: 'Contact — Janut Simulator',
+    title: 'Contact Us — Janut Simulator Support & Feedback',
     description:
-      'Send feedback, report bugs, or ask questions about Janut Simulator.',
+      'Send feedback, report a bug, or ask questions about Janut Simulator. Reach out by email or explore the source code on GitHub.',
     changeFrequency: 'monthly',
     priority: 0.5,
+    robots: 'index, follow',
+    indexable: true,
+    ogType: 'website',
+    schemaType: 'ContactPage',
+    breadcrumb: 'Contact',
   },
   {
     path: '/privacy',
     title: 'Privacy Policy — Janut Simulator',
     description:
-      'Learn what data Janut Simulator collects, how it is stored, and the choices you have.',
+      'Read how Janut Simulator collects, stores, and protects your data, including guest local storage, optional accounts, and analytics.',
     changeFrequency: 'monthly',
     priority: 0.3,
+    robots: 'index, follow',
+    indexable: true,
+    ogType: 'website',
+    schemaType: 'WebPage',
+    breadcrumb: 'Privacy Policy',
   },
   {
     path: '/terms',
     title: 'Terms of Service — Janut Simulator',
     description:
-      'Read the terms governing your use of Janut Simulator.',
+      'Review the terms governing your use of Janut Simulator, including user-created models, shared links, and free service availability.',
     changeFrequency: 'monthly',
     priority: 0.3,
+    robots: 'index, follow',
+    indexable: true,
+    ogType: 'website',
+    schemaType: 'WebPage',
+    breadcrumb: 'Terms of Service',
   },
 ];
+
+export function getAbsoluteUrl(path: string, baseUrl: string = SITE_URL): string {
+  const normalizedBase = baseUrl.replace(/\/+$/, '');
+  return `${normalizedBase}${path === '/' ? '/' : path}`;
+}
+
+export function getOgImageUrl(baseUrl: string = SITE_URL): string {
+  return `${baseUrl.replace(/\/+$/, '')}${OG_IMAGE_PATH}`;
+}
+
+export function buildJsonLd(page: SeoPage, baseUrl: string = SITE_URL): Record<string, unknown> {
+  const normalizedBase = baseUrl.replace(/\/+$/, '');
+  const pageUrl = getAbsoluteUrl(page.path, normalizedBase);
+  const imageUrl = getOgImageUrl(normalizedBase);
+
+  const websiteNode = {
+    '@type': 'WebSite',
+    '@id': `${normalizedBase}/#website`,
+    url: `${normalizedBase}/`,
+    name: SITE_NAME,
+    description:
+      'Visual discrete-event flow modeler and interactive simulation engine for tracing variables, tokens, invariants, and state transitions.',
+    publisher: {
+      '@type': 'Person',
+      name: 'Tomdieu Ivan',
+      email: 'ivan.tomdieu@gmail.com',
+      url: 'https://github.com/Tomdieu/Janut-simulator',
+    },
+  };
+
+  const appNode = {
+    '@type': 'WebApplication',
+    '@id': `${normalizedBase}/#app`,
+    name: SITE_NAME,
+    url: `${normalizedBase}/`,
+    image: imageUrl,
+    applicationCategory: 'DesignApplication',
+    operatingSystem: 'All',
+    browserRequirements: 'Requires a modern web browser with JavaScript enabled.',
+    description:
+      'Build actors, branches, loops, variables, and ledgers on a canvas, then step through every token, check live invariants, and record the run as video.',
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'USD',
+    },
+    isPartOf: { '@id': `${normalizedBase}/#website` },
+  };
+
+  const graph: Record<string, unknown>[] = [websiteNode];
+
+  if (page.schemaType === 'WebApplication') {
+    graph.push(appNode);
+  } else if (page.schemaType === 'TechArticle') {
+    graph.push({
+      '@type': 'TechArticle',
+      '@id': `${pageUrl}#article`,
+      headline: page.title,
+      description: page.description,
+      url: pageUrl,
+      image: imageUrl,
+      inLanguage: 'en',
+      author: {
+        '@type': 'Person',
+        name: 'Tomdieu Ivan',
+      },
+      isPartOf: { '@id': `${normalizedBase}/#website` },
+      about: { '@id': `${normalizedBase}/#app` },
+    });
+  } else {
+    graph.push({
+      '@type': page.schemaType || 'WebPage',
+      '@id': `${pageUrl}#webpage`,
+      name: page.title,
+      description: page.description,
+      url: pageUrl,
+      inLanguage: 'en',
+      isPartOf: { '@id': `${normalizedBase}/#website` },
+      primaryImageOfPage: {
+        '@type': 'ImageObject',
+        url: imageUrl,
+        width: OG_IMAGE_WIDTH,
+        height: OG_IMAGE_HEIGHT,
+      },
+    });
+  }
+
+  if (page.path !== '/' && page.breadcrumb) {
+    graph.push({
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        {
+          '@type': 'ListItem',
+          position: 1,
+          name: 'Home',
+          item: `${normalizedBase}/`,
+        },
+        {
+          '@type': 'ListItem',
+          position: 2,
+          name: page.breadcrumb,
+          item: pageUrl,
+        },
+      ],
+    });
+  }
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': graph,
+  };
+}
