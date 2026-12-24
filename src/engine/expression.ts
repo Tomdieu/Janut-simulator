@@ -1,0 +1,331 @@
+/**
+ * Small, safe expression evaluator used by the simulator.
+ *
+ * Supported:
+ *  - numbers, strings, true / false
+ *  - + - * / %  and unary - !
+ *  - == != < <= > >=
+ *  - && ||
+ *  - parentheses, function calls min/max/abs/round/floor/ceil/pow
+ *  - names:
+ *      token.amount, token.label, amount
+ *      iteration
+ *      <nodeId>.<field>      e.g. store-campaign-fund.balance
+ *      state.<nodeId>.<field>
+ *
+ * Note: node ids can contain hyphens. Write subtraction with spaces (a - b).
+ */
+
+export type ExprValue = number | string | boolean;
+
+export interface ExprContext {
+  state: Record<string, Record<string, any>>;
+  token?: { amount?: number; label?: string };
+  iteration?: number;
+  extra?: Record<string, ExprValue>;
+}
+
+export class ExpressionError extends Error {}
+
+interface Tok {
+  type: 'num' | 'str' | 'ident' | 'op' | 'eof';
+  value: string;
+  pos: number;
+}
+
+const FUNCTIONS: Record<string, (...args: number[]) => number> = {
+  min: (...a) => Math.min(...a),
+  max: (...a) => Math.max(...a),
+  abs: (a) => Math.abs(a),
+  round: (a) => Math.round(a),
+  floor: (a) => Math.floor(a),
+  ceil: (a) => Math.ceil(a),
+  pow: (a, b) => Math.pow(a, b),
+};
+
+function tokenize(input: string): Tok[] {
+  const toks: Tok[] = [];
+  let i = 0;
+  while (i < input.length) {
+    const ch = input[i];
+    if (/\s/.test(ch)) {
+      i++;
+      continue;
+    }
+    if (/[0-9]/.test(ch) || (ch === '.' && /[0-9]/.test(input[i + 1] ?? ''))) {
+      let j = i;
+      while (j < input.length && /[0-9.]/.test(input[j])) j++;
+      const raw = input.slice(i, j);
+      if (Number.isNaN(Number(raw))) throw new ExpressionError(`Invalid number "${raw}"`);
+      toks.push({ type: 'num', value: raw, pos: i });
+      i = j;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      let j = i + 1;
+      let value = '';
+      while (j < input.length && input[j] !== quote) {
+        value += input[j];
+        j++;
+      }
+      if (j >= input.length) throw new ExpressionError('Unclosed string literal');
+      toks.push({ type: 'str', value, pos: i });
+      i = j + 1;
+      continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      let j = i;
+      while (j < input.length && /[A-Za-z0-9_.-]/.test(input[j])) j++;
+      toks.push({ type: 'ident', value: input.slice(i, j).replace(/\.+$/, ''), pos: i });
+      i = j;
+      continue;
+    }
+    const two = input.slice(i, i + 2);
+    if (['==', '!=', '<=', '>=', '&&', '||'].includes(two)) {
+      toks.push({ type: 'op', value: two, pos: i });
+      i += 2;
+      continue;
+    }
+    if ('+-*/%<>!(),'.includes(ch)) {
+      toks.push({ type: 'op', value: ch, pos: i });
+      i++;
+      continue;
+    }
+    throw new ExpressionError(`Unexpected character "${ch}" at position ${i + 1}`);
+  }
+  toks.push({ type: 'eof', value: '', pos: input.length });
+  return toks;
+}
+
+export function truthy(value: ExprValue): boolean {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0 && !Number.isNaN(value);
+  return value.length > 0;
+}
+
+function toNumber(value: ExprValue): number {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'boolean') return value ? 1 : 0;
+  const n = Number(value);
+  if (value.trim() === '' || Number.isNaN(n)) throw new ExpressionError(`Expected a number, got "${value}"`);
+  return n;
+}
+
+class Parser {
+  private idx = 0;
+
+  constructor(private toks: Tok[], private ctx: ExprContext) {}
+
+  private peek(): Tok {
+    return this.toks[this.idx];
+  }
+
+  private next(): Tok {
+    return this.toks[this.idx++];
+  }
+
+  private matchOp(...ops: string[]): string | null {
+    const t = this.peek();
+    if (t.type === 'op' && ops.includes(t.value)) {
+      this.idx++;
+      return t.value;
+    }
+    return null;
+  }
+
+  parse(): ExprValue {
+    const value = this.parseOr();
+    const t = this.peek();
+    if (t.type !== 'eof') throw new ExpressionError(`Unexpected "${t.value}" at position ${t.pos + 1}`);
+    return value;
+  }
+
+  private parseOr(): ExprValue {
+    let left = this.parseAnd();
+    while (this.matchOp('||')) {
+      const right = this.parseAnd();
+      left = truthy(left) || truthy(right);
+    }
+    return left;
+  }
+
+  private parseAnd(): ExprValue {
+    let left = this.parseEquality();
+    while (this.matchOp('&&')) {
+      const right = this.parseEquality();
+      left = truthy(left) && truthy(right);
+    }
+    return left;
+  }
+
+  private parseEquality(): ExprValue {
+    let left = this.parseComparison();
+    for (let op = this.matchOp('==', '!='); op; op = this.matchOp('==', '!=')) {
+      const right = this.parseComparison();
+      let equal: boolean;
+      if (typeof left === typeof right) {
+        equal = left === right;
+      } else if (typeof left === 'boolean' || typeof right === 'boolean') {
+        equal = truthy(left) === truthy(right);
+      } else {
+        equal = toNumber(left) === toNumber(right);
+      }
+      left = op === '==' ? equal : !equal;
+    }
+    return left;
+  }
+
+  private parseComparison(): ExprValue {
+    let left = this.parseAdditive();
+    for (let op = this.matchOp('<', '<=', '>', '>='); op; op = this.matchOp('<', '<=', '>', '>=')) {
+      const right = this.parseAdditive();
+      if (typeof left === 'string' && typeof right === 'string') {
+        left = op === '<' ? left < right : op === '<=' ? left <= right : op === '>' ? left > right : left >= right;
+      } else {
+        const a = toNumber(left);
+        const b = toNumber(right);
+        left = op === '<' ? a < b : op === '<=' ? a <= b : op === '>' ? a > b : a >= b;
+      }
+    }
+    return left;
+  }
+
+  private parseAdditive(): ExprValue {
+    let left = this.parseMultiplicative();
+    for (let op = this.matchOp('+', '-'); op; op = this.matchOp('+', '-')) {
+      const right = this.parseMultiplicative();
+      if (op === '+' && (typeof left === 'string' || typeof right === 'string')) {
+        left = String(left) + String(right);
+      } else {
+        const a = toNumber(left);
+        const b = toNumber(right);
+        left = op === '+' ? a + b : a - b;
+      }
+    }
+    return left;
+  }
+
+  private parseMultiplicative(): ExprValue {
+    let left = this.parseUnary();
+    for (let op = this.matchOp('*', '/', '%'); op; op = this.matchOp('*', '/', '%')) {
+      const right = this.parseUnary();
+      const a = toNumber(left);
+      const b = toNumber(right);
+      if ((op === '/' || op === '%') && b === 0) throw new ExpressionError('Division by zero');
+      left = op === '*' ? a * b : op === '/' ? a / b : a % b;
+    }
+    return left;
+  }
+
+  private parseUnary(): ExprValue {
+    const op = this.matchOp('!', '-');
+    if (op === '!') return !truthy(this.parseUnary());
+    if (op === '-') return -toNumber(this.parseUnary());
+    return this.parsePrimary();
+  }
+
+  private parsePrimary(): ExprValue {
+    const t = this.next();
+    if (t.type === 'num') return Number(t.value);
+    if (t.type === 'str') return t.value;
+    if (t.type === 'op' && t.value === '(') {
+      const value = this.parseOr();
+      const close = this.next();
+      if (close.type !== 'op' || close.value !== ')') {
+        throw new ExpressionError('Missing closing parenthesis');
+      }
+      return value;
+    }
+    if (t.type === 'ident') {
+      if (t.value === 'true') return true;
+      if (t.value === 'false') return false;
+      if (this.peek().type === 'op' && this.peek().value === '(') {
+        const fn = FUNCTIONS[t.value];
+        if (!fn) throw new ExpressionError(`Unknown function "${t.value}"`);
+        this.next(); // (
+        const args: number[] = [];
+        if (!(this.peek().type === 'op' && this.peek().value === ')')) {
+          for (;;) {
+            args.push(toNumber(this.parseOr()));
+            if (this.matchOp(',')) continue;
+            break;
+          }
+        }
+        const close = this.next();
+        if (close.type !== 'op' || close.value !== ')') {
+          throw new ExpressionError(`Missing ")" after ${t.value}(...)`);
+        }
+        return fn(...args);
+      }
+      return this.resolveIdentifier(t.value);
+    }
+    throw new ExpressionError(t.type === 'eof' ? 'Expression is incomplete' : `Unexpected "${t.value}"`);
+  }
+
+  private resolveIdentifier(rawName: string): ExprValue {
+    const name = rawName;
+    if (name === 'token.amount' || name === 'amount') return this.ctx.token?.amount ?? 0;
+    if (name === 'token.label') return this.ctx.token?.label ?? '';
+    if (name === 'iteration') return this.ctx.iteration ?? 0;
+
+    const extra = this.ctx.extra || {};
+    if (Object.prototype.hasOwnProperty.call(extra, name)) return extra[name];
+
+    let path = name;
+    if (path.startsWith('state.')) path = path.slice(6);
+    if (path.startsWith('vars.')) {
+      const key = path.slice(5);
+      if (Object.prototype.hasOwnProperty.call(extra, key)) return extra[key];
+      throw new ExpressionError(`Unknown variable "${key}"`);
+    }
+
+    const parts = path.split('.');
+    const root = parts[0];
+    if (Object.prototype.hasOwnProperty.call(this.ctx.state, root)) {
+      let current: any = this.ctx.state[root];
+      if (parts.length === 1) {
+        if (current && typeof current === 'object' && 'balance' in current) return current.balance;
+        throw new ExpressionError(`"${name}" needs a field, for example ${root}.balance`);
+      }
+      for (let i = 1; i < parts.length; i++) {
+        if (current === null || current === undefined || typeof current !== 'object') {
+          throw new ExpressionError(`Unknown field "${parts[i]}" on "${root}"`);
+        }
+        if (!Object.prototype.hasOwnProperty.call(current, parts[i])) {
+          throw new ExpressionError(`Unknown field "${parts[i]}" on "${root}"`);
+        }
+        current = current[parts[i]];
+      }
+      if (typeof current === 'number' || typeof current === 'string' || typeof current === 'boolean') {
+        return current;
+      }
+      if (current === undefined || current === null) return 0;
+      throw new ExpressionError(`"${name}" is not a number or text value`);
+    }
+
+    throw new ExpressionError(`Unknown name "${name}"`);
+  }
+}
+
+export function evaluateExpression(
+  expression: string,
+  ctx: ExprContext
+): { ok: true; value: ExprValue } | { ok: false; error: string } {
+  const trimmed = expression.trim();
+  if (!trimmed) return { ok: false, error: 'Expression is empty' };
+  try {
+    const tokens = tokenize(trimmed);
+    const parser = new Parser(tokens, ctx);
+    return { ok: true, value: parser.parse() };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Invalid expression' };
+  }
+}
+
+export function valueToText(value: ExprValue): string {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) ? String(value) : String(Math.round(value * 10000) / 10000);
+  }
+  return String(value);
+}
