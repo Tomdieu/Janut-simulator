@@ -15,6 +15,7 @@ import { AuthModal } from './components/modals/AuthModal';
 import { SimulationsManagerModal } from './components/modals/SimulationsManagerModal';
 import { LandingPage } from './components/landing/LandingPage';
 import { DocumentationPage } from './components/docs/DocumentationPage';
+import { AboutPage } from './components/about/AboutPage';
 import { SimulationVideoRecorder } from './engine/videoRecorder';
 import { parseSharedSceneFromLocation } from './utils/shareUtils';
 import { useAuthStore } from './store/useAuthStore';
@@ -60,6 +61,7 @@ export default function App() {
   const pathname = location.pathname;
   const isDocsRoute = pathname === '/docs' || pathname.startsWith('/docs/');
   const isSimulatorRoute = pathname === '/simulator' || pathname.startsWith('/simulator/');
+  const isAboutRoute = pathname === '/about';
   const routeSceneId =
     isSimulatorRoute && pathname.length > '/simulator'.length
       ? decodeURIComponent(pathname.slice('/simulator/'.length))
@@ -71,11 +73,13 @@ export default function App() {
   //   /simulator   -> workspace (current scene)
   //   /simulator/:sceneId -> workspace with that simulation loaded
   // Old links (?flow=..., ?sim=..., ?docs=true, #flow=...) still work and redirect.
-  let currentView: 'landing' | 'docs' | 'simulator' = 'landing';
+  let currentView: 'landing' | 'docs' | 'simulator' | 'about' = 'landing';
   if (isDocsRoute) {
     currentView = 'docs';
   } else if (isSimulatorRoute) {
     currentView = 'simulator';
+  } else if (isAboutRoute) {
+    currentView = 'about';
   } else if (pathname === '/') {
     const params = new URLSearchParams(location.search);
     const legacySim =
@@ -93,7 +97,7 @@ export default function App() {
 
   // Redirect legacy URLs and unknown paths to their canonical route
   useEffect(() => {
-    if (isDocsRoute || isSimulatorRoute) return;
+    if (isDocsRoute || isSimulatorRoute || isAboutRoute) return;
     if (pathname !== '/') {
       navigate('/', { replace: true });
       return;
@@ -962,6 +966,44 @@ export default function App() {
           }}
           onOpenAuthModal={handleOpenAuthModal}
           onOpenSimulationsManager={() => setIsSimulationsManagerOpen(true)}
+        />
+
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          initialMode={authModalMode}
+          onClose={() => setIsAuthModalOpen(false)}
+          onSuccess={handleAuthSuccess}
+        />
+
+        <SimulationsManagerModal
+          isOpen={isSimulationsManagerOpen}
+          activeSceneId={scene.id}
+          onClose={() => setIsSimulationsManagerOpen(false)}
+          onSelectSimulation={(selected) => {
+            handlePause();
+            setScene(JSON.parse(JSON.stringify(selected)));
+            setSelectedNodeId(null);
+            setSelectedEdgeId(null);
+            navigate(`/simulator/${encodeURIComponent(selected.id)}`);
+          }}
+          onCreateNewSimulation={() => {
+            handleNewBlankScene();
+          }}
+          onSimulationDeleted={handleSimulationDeleted}
+        />
+      </>
+    );
+  }
+
+  // View: About Page
+  if (currentView === 'about') {
+    return (
+      <>
+        <AboutPage
+          onOpenSimulator={handleOpenSimulatorFromLanding}
+          onOpenAuthModal={handleOpenAuthModal}
+          onNavigateDocs={() => navigate('/docs')}
+          onNavigateHome={() => navigate('/')}
         />
 
         <AuthModal
