@@ -622,14 +622,23 @@ export class SimulationVideoRecorder {
     ctx.lineTo(1920, 64);
     ctx.stroke();
 
-    // Left logo & title
+    // Left logo & title (same icon as the landing page header)
     ctx.fillStyle = '#18181b';
     this.roundRect(ctx, 32, 20, 24, 24, 6);
     ctx.fill();
+    const logoX = 32;
+    const logoY = 20;
+    const logoScale = 2;
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(44, 32, 3.5, 0, Math.PI * 2);
+    this.roundRect(ctx, logoX + 1 * logoScale, logoY + 1.5 * logoScale, 4 * logoScale, 4 * logoScale, 0.75 * logoScale);
     ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.1 * logoScale;
+    ctx.lineJoin = 'round';
+    this.roundRect(ctx, logoX + 7 * logoScale, logoY + 1.5 * logoScale, 4 * logoScale, 4 * logoScale, 0.75 * logoScale);
+    ctx.stroke();
+    this.roundRect(ctx, logoX + 4 * logoScale, logoY + 7 * logoScale, 4 * logoScale, 3.5 * logoScale, 0.75 * logoScale);
+    ctx.stroke();
 
     ctx.fillStyle = '#18181b';
     ctx.font = '600 18px "Geist", sans-serif';
