@@ -3,6 +3,8 @@ import { Scene, FlowchartType } from '../types/flow';
 import { TEMPLATES } from '../data/defaultTemplates';
 import type { User } from './useAuthStore';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import posthog, { isPostHogConfigured } from '../lib/posthog';
+import { appLogger } from '../lib/logger';
 
 const STORAGE_SIMULATIONS_KEY = 'janut_user_simulations';
 
@@ -445,6 +447,13 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
 
       const updated = all.filter((s) => s.id !== simulationId);
       set({ simulations: updated });
+      if (isPostHogConfigured) {
+        posthog.capture('simulation_deleted', {
+          scene_id: simulationId,
+          flowchart_type: target.flowchartType,
+          node_count: target.nodes.length,
+        });
+      }
 
       if (activeUserId && isSupabaseConfigured && target.ownerId === activeUserId) {
         void (async () => {
@@ -481,6 +490,14 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
       const withTimestamp: SceneWithTimestamp = { ...newSim, updatedAt: nowIso() };
       upsertLocalState(withTimestamp);
       persistScene(withTimestamp);
+      if (isPostHogConfigured) {
+        posthog.capture('simulation_forked', {
+          scene_id: newSim.id,
+          source_scene_id: sourceScene.id,
+          flowchart_type: newSim.flowchartType,
+          source: 'simulations_manager',
+        });
+      }
       return newSim;
     },
 
@@ -505,6 +522,13 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
       const withTimestamp: SceneWithTimestamp = { ...newSim, updatedAt: nowIso() };
       upsertLocalState(withTimestamp);
       persistScene(withTimestamp);
+      if (isPostHogConfigured) {
+        posthog.capture('simulation_created', {
+          scene_id: newSim.id,
+          flowchart_type: flowchartType,
+          source: 'simulations_manager',
+        });
+      }
       return newSim;
     },
 
@@ -566,6 +590,18 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
               s.id === scene.id ? { ...s, isPublicShare: true, shareSlug: slug } : s
             );
             set({ simulations: next });
+            appLogger.info('share link published', {
+              scene_id: scene.id,
+              attempts: attempt + 1,
+            });
+            if (isPostHogConfigured) {
+              posthog.capture('share_link_published', {
+                scene_id: scene.id,
+                flowchart_type: scene.flowchartType,
+                node_count: scene.nodes.length,
+                edge_count: scene.edges.length,
+              });
+            }
             return { success: true, slug };
           }
           // Unique conflict on the slug: try a new one.
@@ -573,6 +609,7 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
             return { success: false, error: error.message };
           }
         }
+        appLogger.warn('share link slug generation exhausted retries', { scene_id: scene.id });
         return { success: false, error: 'Could not generate a unique link. Try again.' };
       } catch (err) {
         return {
@@ -597,6 +634,7 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
           s.id === sceneId ? { ...s, isPublicShare: false, shareSlug: undefined } : s
         );
         set({ simulations: next });
+        if (isPostHogConfigured) posthog.capture('share_link_unpublished', { scene_id: sceneId });
         return { success: true };
       } catch (err) {
         return {
