@@ -905,7 +905,8 @@ export default function App() {
         id,
         type: 'process',
         title: 'New Process Task',
-        description: 'Runs a step and passes the incoming data on',
+        description: 'Runs one or more operations in sequence',
+        assignments: [],
         position: { x, y },
       };
     } else if (type === 'decision' || type === 'condition') {
@@ -951,10 +952,8 @@ export default function App() {
         type: 'input_output',
         ioType: 'input',
         resourceType: 'user_entry',
-        title: 'I/O Boundary Payload',
-        description: 'External user or API parameter',
-        unit: '$',
-        valueExpression: 'inputValue',
+        title: 'Input',
+        description: 'External user or API input variables',
         declaredVariables: [
           { id: `dv-${Date.now()}`, name: 'inputValue', type: 'number', initialValue: 100 },
         ],

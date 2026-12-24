@@ -1,4 +1,5 @@
-import { FlowEdge, FlowNode, FlowNodeType, FlowPort, Scene } from '../types/flow';
+import { DecisionRuleClause, FlowNodeType, FlowPort, Scene } from '../types/flow';
+import { getDecisionParenBalance } from '../engine/expression';
 
 const FLOWCHART_TYPES = new Set(['process', 'swimlane', 'dfd', 'system']);
 const NODE_TYPES = new Set<FlowNodeType>([
@@ -94,6 +95,16 @@ export function validateScene(input: unknown): { ok: boolean; errors: string[]; 
     }
     if ((type === 'decision' || type === 'condition') && typeof node.ruleType !== 'string') {
       errors.push(`nodes[${index}] of type "${type}" needs "ruleType".`);
+    }
+    if ((type === 'decision' || type === 'condition') && node.conditions !== undefined) {
+      if (!Array.isArray(node.conditions)) {
+        errors.push(`nodes[${index}].conditions must be an array.`);
+      } else {
+        const balance = getDecisionParenBalance(node.conditions as DecisionRuleClause[]);
+        if (balance !== 0) {
+          errors.push(`nodes[${index}].conditions has unbalanced parentheses.`);
+        }
+      }
     }
     if (type === 'input_output') {
       if (node.ioType !== 'input' && node.ioType !== 'output') {

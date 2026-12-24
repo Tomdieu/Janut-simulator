@@ -26,8 +26,8 @@ You can ask any AI model to write a Janut Simulator scene as JSON, then paste it
 
 - `start_end`: `subType` (`start` | `end`), optional `stateConstraint`
 - `actor`: `role`, `avatarColor`
-- `input_output`: `ioType` (`input` | `output`), `resourceType` (`user_entry` | `api_payload` | `document` | `receipt` | `sensor_data`), optional `declaredVariables`, `valueExpression`, `outputTemplate` (never use `valueAmount`)
-- `process`: optional `valueExpression`, `valueAmount`, `unit`, `assignments` (prefer `valueExpression` with variables)
+- `input_output`: `ioType` (`input` | `output`), `resourceType` (`user_entry` | `api_payload` | `document` | `receipt` | `sensor_data`), optional `declaredVariables` (on inputs), `outputTemplate` (on outputs) — do not use `valueAmount`, `unit`, or `valueExpression`
+- `process`: `assignments` (`{ target, expression }[]`, executed sequentially top-to-bottom so later operations can reference earlier ones) — avoid legacy `valueAmount`/`currency`
 - `decision`: `ruleType` (`binary_branch` | `threshold` | `percentage_split` | `multi_way`) plus mode fields (`conditions`: `{ id, left, operator, right, combinator?: "AND"|"OR", openParens?: number, closeParens?: number }[]` for grouped multi-condition rules, `conditionExpression`, `thresholdVariable`/`thresholdOperator`/`thresholdValue`/`thresholdValueExpression`, `splitPercentageA`/`splitPercentageB`/`splitPercentageAExpression`, or edge `condition` + `isDefault`)
 - `loop`: `loopVariable`, `maxIterations`, `loopCondition` (**exit condition** — loop stops when `true`; `iteration` starts at 1, so for N passes use `iteration > N` or a counter like `ledger.recordsCount >= N`), optional `maxIterationsExpression`
 - `fork_join`: `subType` (`fork` | `join`), `threadsCount`

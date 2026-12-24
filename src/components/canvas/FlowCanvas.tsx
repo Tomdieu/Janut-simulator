@@ -351,7 +351,9 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
       if (connectingState.sourcePort === 'loop_continue') label = 'Loop Body';
       if (connectingState.sourcePort === 'loop_exit') label = 'Loop Exit';
       if ((sourceNode?.type === 'process' || sourceNode?.type === 'action') && (sourceNode as any).valueAmount) {
-        label = `$${(sourceNode as any).valueAmount}`;
+        const prefix = (sourceNode as any).currency || '';
+        const unit = sourceNode.unit && sourceNode.unit !== prefix ? ` ${sourceNode.unit}` : '';
+        label = `${prefix}${(sourceNode as any).valueAmount}${unit}`;
       }
 
       const newEdge: FlowEdge = {

@@ -50,12 +50,11 @@ const SEED_USER_SIMULATIONS: Scene[] = [
         ioType: 'input',
         resourceType: 'user_entry',
         title: 'Input: Active Subscriptions Batch',
-        description: 'Read 250 active tier records for renewal invoice',
-        valueExpression: 'activeAccounts',
+        description: 'Read active tier records and renewal price',
         declaredVariables: [
           { id: 'dv-accounts', name: 'activeAccounts', type: 'number', initialValue: 250 },
+          { id: 'dv-plan-fee', name: 'planFee', type: 'number', initialValue: 89 },
         ],
-        unit: 'accounts',
         position: { x: 340, y: 100 },
       },
       {
@@ -63,8 +62,11 @@ const SEED_USER_SIMULATIONS: Scene[] = [
         type: 'process',
         title: 'Process: Authorize Stripe Payment',
         description: 'Submit card charge token through PCI gateway',
-        valueAmount: 89,
-        currency: '$',
+        assignments: [
+          { target: 'batchTotal', expression: 'activeAccounts * planFee' },
+          { target: 'store-saas-mrr.balance', expression: 'store-saas-mrr.balance + batchTotal' },
+          { target: 'store-saas-mrr.recordsCount', expression: 'store-saas-mrr.recordsCount + activeAccounts' },
+        ],
         position: { x: 640, y: 100 },
       },
       {
@@ -146,10 +148,13 @@ const SEED_USER_SIMULATIONS: Scene[] = [
       {
         id: 'deposit-escrow',
         type: 'process',
-        title: 'Process: Lock $15,000 Milestone',
+        title: 'Process: Lock Milestone',
         description: 'Client funds locked in designated escrow smart account',
-        valueAmount: 15000,
-        currency: '$',
+        assignments: [
+          { target: 'milestoneAmount', expression: '15000' },
+          { target: 'store-smart-escrow.balance', expression: 'milestoneAmount' },
+          { target: 'store-smart-escrow.status', expression: '"Locked"' },
+        ],
         position: { x: 360, y: 120 },
       },
       {

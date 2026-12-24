@@ -266,7 +266,7 @@ export const EntityStatePanel: React.FC<EntityStatePanelProps> = ({
               <div className="mt-2 space-y-1.5">
                 <div className="flex justify-between text-[11px] text-muted font-mono">
                   <span>
-                    Goal {state.currency || '$'}
+                    Goal {state.currency || ''}
                     {goal} {state.unit || ''}
                   </span>
                   <span className="text-ink">{progressPct}%</span>
@@ -286,7 +286,8 @@ export const EntityStatePanel: React.FC<EntityStatePanelProps> = ({
               <div className="mt-1.5 flex items-center justify-between text-[11px] font-mono text-muted">
                 <span>Capacity</span>
                 <span className="text-ink">
-                  {state.capacity} {state.unit || 'units'}
+                  {state.capacity}
+                  {state.unit ? ` ${state.unit}` : ''}
                 </span>
               </div>
             )}

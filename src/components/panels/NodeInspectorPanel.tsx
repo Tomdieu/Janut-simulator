@@ -1,5 +1,5 @@
 import React from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import {
   ConditionOperator,
   DecisionRuleClause,
@@ -44,6 +44,119 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
   const updateAssignments = (next: Array<{ target: string; expression: string }>) => {
     handleChange({ assignments: next } as any);
   };
+
+  const isProcessNode = node.type === 'process' || node.type === 'action';
+
+  const moveAssignment = (fromIdx: number, toIdx: number) => {
+    if (toIdx < 0 || toIdx >= assignments.length) return;
+    const next = [...assignments];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    updateAssignments(next);
+  };
+
+  const renderOperationsBlock = (title: string, addLabel: string, helperText: React.ReactNode) => (
+    <div className="space-y-3 pt-4 border-t border-line">
+      <div className="flex items-center justify-between gap-2">
+        <div className="ds-eyebrow">{title}</div>
+        {canModify && (
+          <button
+            type="button"
+            onClick={() => updateAssignments([...assignments, { target: '', expression: '' }])}
+            className="ds-btn ds-btn-sm"
+          >
+            <Plus className="w-3 h-3" />
+            <span>{addLabel}</span>
+          </button>
+        )}
+      </div>
+
+      {assignments.length === 0 ? (
+        <p className="text-[11px] text-muted leading-snug">{helperText}</p>
+      ) : (
+        <p className="text-[11px] text-muted leading-snug">
+          Runs in order from top to bottom. Later operations can use values computed above.
+        </p>
+      )}
+
+      {assignments.map((assignment, index) => (
+        <div key={index} className="space-y-1.5 rounded-md border border-line bg-subtle/60 p-2.5">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] font-mono font-semibold text-faint w-4 shrink-0 text-center">
+              {index + 1}
+            </span>
+            <input
+              type="text"
+              placeholder={isProcessNode ? 'target (e.g. total or store.count)' : 'varName or store.field'}
+              value={assignment.target}
+              onChange={(e) => {
+                const next = [...assignments];
+                next[index] = { ...next[index], target: e.target.value };
+                updateAssignments(next);
+              }}
+              disabled={!canModify}
+              className="ds-input ds-input-mono flex-1 min-w-0 h-8"
+            />
+            {canModify && assignments.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Move operation up"
+                  disabled={index === 0}
+                  onClick={() => moveAssignment(index, index - 1)}
+                  className="ds-icon-btn w-6 h-6 shrink-0 disabled:opacity-30"
+                >
+                  <ArrowUp className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Move operation down"
+                  disabled={index === assignments.length - 1}
+                  onClick={() => moveAssignment(index, index + 1)}
+                  className="ds-icon-btn w-6 h-6 shrink-0 disabled:opacity-30"
+                >
+                  <ArrowDown className="w-3 h-3" />
+                </button>
+              </>
+            )}
+            {canModify && (
+              <button
+                type="button"
+                aria-label="Remove operation"
+                onClick={() => updateAssignments(assignments.filter((_, i) => i !== index))}
+                className="ds-icon-btn w-6 h-6 shrink-0 hover:text-danger"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-mono text-faint w-4 shrink-0 text-center">=</span>
+            <input
+              type="text"
+              placeholder={isProcessNode ? 'expression (e.g. qty * price)' : 'expression (e.g. count + 1)'}
+              value={assignment.expression}
+              onChange={(e) => {
+                const next = [...assignments];
+                next[index] = { ...next[index], expression: e.target.value };
+                updateAssignments(next);
+              }}
+              disabled={!canModify}
+              className="ds-input ds-input-mono flex-1 min-w-0 h-8"
+            />
+          </div>
+        </div>
+      ))}
+
+      <VariableChips variables={availableVariables} />
+
+      {(node.type === 'data_store' || node.type === 'entity') && assignments.length > 0 && (
+        <p className="text-[11px] text-muted leading-snug">
+          This store uses explicit updates, so the incoming token amount is not added automatically.
+        </p>
+      )}
+    </div>
+  );
 
   return (
     <div className="text-[13px]">
@@ -134,75 +247,31 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
               <label className="ds-label">Boundary constraint</label>
               <input
                 type="text"
-                placeholder="KYC Verified == true"
+                placeholder="ready == true"
                 value={(node as any).stateConstraint || ''}
                 onChange={(e) => handleChange({ stateConstraint: e.target.value } as any)}
                 disabled={!canModify}
                 className="ds-input ds-input-mono"
               />
+              <p className="text-[11px] text-muted mt-1 leading-snug">
+                Label shown on the node. To enforce executable checks, use the Invariants tab.
+              </p>
             </div>
           </div>
         )}
 
         {/* Process */}
-        {(node.type === 'process' || node.type === 'action') && (
-          <div className="space-y-3 pt-4 border-t border-line">
-            <div className="ds-eyebrow">Payload</div>
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="ds-label">Value amount</label>
-                <input
-                  type="number"
-                  placeholder="Keep incoming"
-                  value={(node as any).valueAmount ?? ''}
-                  onChange={(e) =>
-                    handleChange({
-                      valueAmount:
-                        e.target.value === '' ? undefined : Number(e.target.value),
-                    } as any)
-                  }
-                  disabled={!canModify}
-                  className="ds-input ds-input-mono"
-                />
-              </div>
-              <div>
-                <label className="ds-label">Unit</label>
-                <input
-                  type="text"
-                  placeholder="$, credits, units"
-                  value={node.unit || (node as any).currency || ''}
-                  onChange={(e) =>
-                    handleChange({
-                      unit: e.target.value,
-                      currency: e.target.value.startsWith('$') ? '$' : '',
-                    } as any)
-                  }
-                  disabled={!canModify}
-                  className="ds-input ds-input-mono"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="ds-label">Value formula (optional)</label>
-              <input
-                type="text"
-                placeholder="e.g. price * qty * (1 - discount)"
-                value={(node as any).valueExpression || ''}
-                onChange={(e) =>
-                  handleChange({
-                    valueExpression: e.target.value || undefined,
-                  } as any)
-                }
-                disabled={!canModify}
-                className="ds-input ds-input-mono"
-              />
-            </div>
-            <VariableChips variables={availableVariables} />
-            <p className="text-[11px] text-muted leading-snug">
-              Leave value amount empty to keep the amount that arrives. Set a number or formula to replace it.
-            </p>
-          </div>
-        )}
+        {isProcessNode &&
+          renderOperationsBlock(
+            'Operations',
+            'Add operation',
+            <>
+              Add one or more calculations or state updates to run in sequence when this step
+              executes (for example <code>subtotal = qty * price</code>, then{' '}
+              <code>total = subtotal * (1 + taxRate)</code>, or{' '}
+              <code>warehouse.stock = warehouse.stock - qty</code>).
+            </>
+          )}
 
         {/* Decision */}
         {(node.type === 'decision' || node.type === 'condition') && (
@@ -536,6 +605,9 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                   />
                 </div>
                 <VariableChips variables={availableVariables} />
+                <p className="text-[11px] text-muted leading-snug">
+                  Splits the incoming numeric flow value between branch A and branch B by percentage.
+                </p>
               </div>
             )}
 
@@ -547,7 +619,7 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                   <label className="ds-label">Threshold variable</label>
                   <input
                     type="text"
-                    placeholder="token.amount or store-fund.balance"
+                    placeholder="score or store.count"
                     value={(node as any).thresholdVariable || ''}
                     onChange={(e) => handleChange({ thresholdVariable: e.target.value } as any)}
                     disabled={!canModify}
@@ -719,56 +791,29 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                 <option value="output">Output artifact (receipt, report)</option>
               </select>
             </div>
-            <div>
-              <label className="ds-label">Unit</label>
-              <input
-                type="text"
-                placeholder="$, credits, units"
-                value={node.unit || (node as any).currency || ''}
-                onChange={(e) => handleChange({ unit: e.target.value, currency: '' } as any)}
-                disabled={!canModify}
-                className="ds-input ds-input-mono"
-              />
-            </div>
-            <div>
-              <label className="ds-label">Value formula (optional)</label>
-              <input
-                type="text"
-                placeholder="e.g. orderAmount * (1 + taxRate)"
-                value={(node as any).valueExpression || ''}
-                onChange={(e) =>
-                  handleChange({
-                    valueExpression: e.target.value || undefined,
-                  } as any)
-                }
-                disabled={!canModify}
-                className="ds-input ds-input-mono"
-              />
-            </div>
             {(node as any).ioType === 'output' && (
-              <div>
-                <label className="ds-label">Output template (optional)</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Receipt for {{customer}}: {{total}}"
-                  value={(node as any).outputTemplate || ''}
-                  onChange={(e) =>
-                    handleChange({
-                      outputTemplate: e.target.value || undefined,
-                    } as any)
-                  }
-                  disabled={!canModify}
-                  className="ds-input ds-input-mono"
-                />
-                <p className="text-[11px] text-muted mt-1 leading-snug">
-                  Use <code>{'{{varName}}'}</code> or <code>{'{{store-id.field}}'}</code> to render live values in the trace.
-                </p>
-              </div>
+              <>
+                <div>
+                  <label className="ds-label">Output template (optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Result for {{name}}: {{total}}"
+                    value={(node as any).outputTemplate || ''}
+                    onChange={(e) =>
+                      handleChange({
+                        outputTemplate: e.target.value || undefined,
+                      } as any)
+                    }
+                    disabled={!canModify}
+                    className="ds-input ds-input-mono"
+                  />
+                  <p className="text-[11px] text-muted mt-1 leading-snug">
+                    Use <code>{'{{varName}}'}</code> or <code>{'{{store-id.field}}'}</code> to render live values in the trace.
+                  </p>
+                </div>
+                <VariableChips variables={availableVariables} />
+              </>
             )}
-            <VariableChips variables={availableVariables} />
-            <p className="text-[11px] text-muted leading-snug">
-              Declare variables below and reference them in the value formula to emit a token value. Leave empty to keep the incoming amount.
-            </p>
 
             {/* Variable declarations on Input nodes */}
             {(node as any).ioType !== 'output' && (() => {
@@ -1069,79 +1114,17 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
           );
         })()}
 
-        {/* State updates */}
-        {node.type !== 'actor' && (
-          <div className="space-y-3 pt-4 border-t border-line">
-            <div className="flex items-center justify-between gap-2">
-              <div className="ds-eyebrow">Variable &amp; state updates</div>
-              {canModify && (
-                <button
-                  onClick={() => updateAssignments([...assignments, { target: '', expression: '' }])}
-                  className="ds-btn ds-btn-sm"
-                >
-                  Add update
-                </button>
-              )}
-            </div>
-
-            {assignments.length === 0 && (
-              <p className="text-[11px] text-muted leading-snug">
-                Update a variable (e.g. <code>tax</code> or <code>vars.tax</code>) or a data store
-                field (e.g. <code>store-fund.balance</code>) when this node runs.
-              </p>
-            )}
-
-            <VariableChips variables={availableVariables} />
-
-            {(node.type === 'data_store' || node.type === 'entity') && assignments.length > 0 && (
-              <p className="text-[11px] text-muted leading-snug">
-                This store has state updates, so the incoming token amount is not added to{' '}
-                <code>balance</code> automatically. Add <code>+ token.amount</code> yourself if you need
-                it.
-              </p>
-            )}
-
-            {assignments.map((assignment, index) => (
-              <div key={index} className="space-y-1.5 rounded-md border border-line bg-subtle/60 p-2.5">
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    placeholder="varName or store-fund.balance"
-                    value={assignment.target}
-                    onChange={(e) => {
-                      const next = [...assignments];
-                      next[index] = { ...next[index], target: e.target.value };
-                      updateAssignments(next);
-                    }}
-                    disabled={!canModify}
-                    className="ds-input ds-input-mono flex-1 min-w-0"
-                  />
-                  {canModify && (
-                    <button
-                      aria-label="Remove state update"
-                      onClick={() => updateAssignments(assignments.filter((_, i) => i !== index))}
-                      className="ds-icon-btn w-7 h-7 shrink-0"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-                <input
-                  type="text"
-                  placeholder="balance + token.amount"
-                  value={assignment.expression}
-                  onChange={(e) => {
-                    const next = [...assignments];
-                    next[index] = { ...next[index], expression: e.target.value };
-                    updateAssignments(next);
-                  }}
-                  disabled={!canModify}
-                  className="ds-input ds-input-mono"
-                />
-              </div>
-            ))}
-          </div>
-        )}
+        {/* State updates for non-process, non-actor nodes */}
+        {node.type !== 'actor' &&
+          !isProcessNode &&
+          renderOperationsBlock(
+            'Variable & state updates',
+            'Add update',
+            <>
+              Update a variable (e.g. <code>tax</code> or <code>vars.tax</code>) or a data store
+              field (e.g. <code>store.count</code>) when this node runs.
+            </>
+          )}
 
         {/* Delete */}
         <div className="pt-4 border-t border-line flex justify-end">

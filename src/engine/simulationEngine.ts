@@ -803,9 +803,22 @@ export class SimulationCompiler {
             token: incomingToken,
             iteration: iterationNumber,
           };
-          summary = `Data store: ${node.title}${
-            store.balance !== undefined ? ` → balance ${formatAmount(Number(store.balance))}` : ''
-          }`;
+          const storeSummarySuffix = (() => {
+            if (store.balance !== undefined) {
+              return ` → balance ${formatAmount(Number(store.balance))}`;
+            }
+            const preview = Object.entries(store)
+              .filter(
+                ([k, v]) =>
+                  !['currency', 'unit', 'metadata'].includes(k) &&
+                  (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean')
+              )
+              .slice(0, 2)
+              .map(([k, v]) => `${k}=${valueToText(v as VariableValue)}`)
+              .join(', ');
+            return preview ? ` → ${preview}` : '';
+          })();
+          summary = `Data store: ${node.title}${storeSummarySuffix}`;
           detail = node.description
             ? interpolateTemplate(node.description, storeCtx)
             : 'Persists the incoming data in this store.';

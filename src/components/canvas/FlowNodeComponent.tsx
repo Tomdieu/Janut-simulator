@@ -235,16 +235,43 @@ export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
           </div>
         )}
 
-        {(node.type === 'process' || node.type === 'action') &&
-          (node as any).valueAmount !== undefined && (
-            <div className="flex items-center justify-between pt-1.5 border-t border-line font-mono text-[11px]">
-              <span className="text-faint">Payload</span>
-              <span className="font-medium text-ink">
-                {(node as any).currency || '$'}
-                {(node as any).valueAmount} {node.unit || ''}
-              </span>
-            </div>
-          )}
+        {(node.type === 'process' || node.type === 'action') && (() => {
+          const ops = (node as any).assignments as Array<{ target: string; expression: string }> | undefined;
+          if (ops && ops.length > 0) {
+            const visible = ops.slice(0, 2);
+            const remaining = ops.length - visible.length;
+            return (
+              <div className="pt-1.5 border-t border-line font-mono text-[10px] space-y-0.5">
+                <div className="text-faint uppercase tracking-wide text-[9px]">
+                  Operations ({ops.length})
+                </div>
+                {visible.map((op, i) => (
+                  <div key={i} className="truncate text-ink/85">
+                    {op.target || '?'} = {op.expression || '?'}
+                  </div>
+                ))}
+                {remaining > 0 && (
+                  <div className="text-faint">+{remaining} more operation{remaining > 1 ? 's' : ''}</div>
+                )}
+              </div>
+            );
+          }
+          if ((node as any).valueAmount !== undefined) {
+            const prefix = (node as any).currency || '';
+            const suffix = node.unit && node.unit !== prefix ? ` ${node.unit}` : '';
+            return (
+              <div className="flex items-center justify-between pt-1.5 border-t border-line font-mono text-[11px]">
+                <span className="text-faint">Value</span>
+                <span className="font-medium text-ink">
+                  {prefix}
+                  {(node as any).valueAmount}
+                  {suffix}
+                </span>
+              </div>
+            );
+          }
+          return null;
+        })()}
 
         {(node.type === 'decision' || node.type === 'condition') && (
           <div className="space-y-1 pt-1.5 border-t border-line font-mono text-[11px]">
@@ -280,40 +307,69 @@ export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
           </div>
         )}
 
-        {(node.type === 'data_store' || node.type === 'entity') && (
-          <div className="space-y-1.5 pt-1.5 border-t border-line">
-            {stateValues.balance !== undefined && (
-              <div className="flex items-center justify-between font-mono">
-                <span className="text-[10px] text-faint">Balance</span>
-                <span className="text-[13px] font-semibold text-ink tabular-nums">
-                  {stateValues.currency || '$'}
-                  {Number(stateValues.balance).toFixed(2)}
-                </span>
-              </div>
-            )}
-            {stateValues.goal && (
-              <div className="space-y-1">
-                <div className="flex justify-between text-[10px] font-mono">
-                  <span className="text-faint">Goal ${stateValues.goal}</span>
-                  <span className="text-ink">
-                    {Math.min(100, Math.round(((stateValues.balance || 0) / stateValues.goal) * 100))}%
-                  </span>
+        {(node.type === 'data_store' || node.type === 'entity') && (() => {
+          const skipKeys = new Set(['currency', 'unit', 'metadata', 'goal']);
+          const entries = Object.entries(stateValues).filter(
+            ([k, v]) =>
+              !skipKeys.has(k) &&
+              (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean')
+          );
+          const cur = typeof stateValues.currency === 'string' ? stateValues.currency : '';
+          const unit = typeof stateValues.unit === 'string' ? stateValues.unit : '';
+          const hasGoal =
+            typeof stateValues.goal === 'number' &&
+            stateValues.goal > 0 &&
+            stateValues.balance !== undefined;
+
+          if (entries.length === 0 && !hasGoal) return null;
+
+          return (
+            <div className="space-y-1 pt-1.5 border-t border-line">
+              {entries.slice(0, 4).map(([k, v]) => {
+                const isBalance = k === 'balance' && typeof v === 'number';
+                const formatted = isBalance
+                  ? `${cur}${cur === '$' ? v.toFixed(2) : v}${!cur && unit ? ` ${unit}` : ''}`
+                  : String(v);
+                return (
+                  <div key={k} className="flex items-center justify-between gap-2 font-mono text-[10.5px]">
+                    <span className="text-faint truncate">{k}</span>
+                    <span className="font-semibold text-ink tabular-nums truncate max-w-[125px]">
+                      {formatted}
+                    </span>
+                  </div>
+                );
+              })}
+              {entries.length > 4 && (
+                <div className="text-[10px] font-mono text-faint">+{entries.length - 4} more</div>
+              )}
+              {hasGoal && (
+                <div className="space-y-1 pt-0.5">
+                  <div className="flex justify-between text-[10px] font-mono">
+                    <span className="text-faint">
+                      Goal {cur}
+                      {stateValues.goal}
+                      {!cur && unit ? ` ${unit}` : ''}
+                    </span>
+                    <span className="text-ink">
+                      {Math.min(100, Math.round((Number(stateValues.balance) / stateValues.goal) * 100))}%
+                    </span>
+                  </div>
+                  <div className="w-full bg-inset h-1 rounded-full overflow-hidden">
+                    <div
+                      className="bg-accent h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          (Number(stateValues.balance) / stateValues.goal) * 100
+                        )}%`,
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className="w-full bg-inset h-1 rounded-full overflow-hidden">
-                  <div
-                    className="bg-accent h-full rounded-full transition-all duration-300"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        ((stateValues.balance || 0) / stateValues.goal) * 100
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Output ports */}

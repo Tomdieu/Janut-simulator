@@ -70,7 +70,7 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
             <label className="ds-label">Label</label>
             <input
               type="text"
-              placeholder="e.g. $100 pledge"
+              placeholder="e.g. approved, next step"
               value={edge.label || ''}
               onChange={(e) => handleChange({ label: e.target.value || undefined })}
               disabled={!canModify}
@@ -85,7 +85,7 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
             <label className="ds-label">Condition (optional)</label>
             <input
               type="text"
-              placeholder="store-fund.balance >= 500"
+              placeholder="score >= 80 or store.count > 0"
               value={edge.condition || ''}
               onChange={(e) => handleChange({ condition: e.target.value || undefined })}
               disabled={!canModify}

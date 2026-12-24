@@ -46,7 +46,7 @@ export const PaletteToolbar: React.FC<PaletteToolbarProps> = ({
         {
           type: 'process',
           title: 'Process',
-          desc: 'Action or operation',
+          desc: 'Run one or more operations',
           icon: <Square className="w-3.5 h-3.5 text-accent" />,
         },
       ],
@@ -86,7 +86,7 @@ export const PaletteToolbar: React.FC<PaletteToolbarProps> = ({
         {
           type: 'data_store',
           title: 'Data store',
-          desc: 'Database, ledger or archive',
+          desc: 'State, database or store',
           icon: <Database className="w-3.5 h-3.5 text-[#0e7490]" />,
         },
         {

@@ -599,6 +599,15 @@ export const TEMPLATES: Scene[] = [
       preConditions: ['Stock level loaded (40 units)', 'Reorder point is 50 units'],
       postConditions: ['Purchase order raised for 60 units', 'Incoming stock holds 60 units'],
     },
+    variables: [
+      {
+        id: 'var-reorder-qty',
+        name: 'reorderQty',
+        type: 'number',
+        initialValue: 60,
+        description: 'Units ordered from the supplier when stock is below the reorder point',
+      },
+    ],
     nodes: [
       {
         id: 'start-stock',
@@ -633,9 +642,10 @@ export const TEMPLATES: Scene[] = [
         id: 'proc-reorder',
         type: 'process',
         title: 'Raise purchase order (60 units)',
-        description: 'Order 60 units from the supplier',
-        valueAmount: 60,
-        unit: 'units',
+        description: 'Order reorderQty units from the supplier',
+        assignments: [
+          { target: 'incoming_stock.balance', expression: 'incoming_stock.balance + reorderQty' },
+        ],
         position: { x: 840, y: 90 },
       },
       {

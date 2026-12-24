@@ -65,8 +65,6 @@ export const AI_EXAMPLE_CHECKOUT_FLOW = {
       resourceType: 'user_entry',
       title: 'Order Entry',
       description: 'Customer enters quantity and unit price',
-      unit: '$',
-      valueExpression: 'total',
       declaredVariables: [
         { id: 'dv-1', name: 'qty', type: 'number', initialValue: 5 },
         { id: 'dv-2', name: 'unitPrice', type: 'number', initialValue: 50 },
@@ -98,8 +96,6 @@ export const AI_EXAMPLE_CHECKOUT_FLOW = {
       id: 'proc-discount',
       type: 'process',
       title: 'Apply $25 Discount',
-      unit: '$',
-      valueExpression: 'total',
       assignments: [
         { target: 'discount', expression: '25' },
         { target: 'total', expression: 'max(0, total - 25)' },
@@ -110,8 +106,6 @@ export const AI_EXAMPLE_CHECKOUT_FLOW = {
       id: 'proc-standard',
       type: 'process',
       title: 'No Discount',
-      unit: '$',
-      valueExpression: 'total',
       assignments: [{ target: 'discount', expression: '0' }],
       position: { x: 740, y: 280 },
     },
@@ -204,8 +198,7 @@ export const AI_EXAMPLE_LOOP_AND_PARALLEL = {
       id: 'proc-charge',
       type: 'process',
       title: 'Charge Fee',
-      unit: '$',
-      valueExpression: 'monthlyFee',
+      assignments: [{ target: 'lastCharge', expression: 'monthlyFee' }],
       position: { x: 500, y: 70 },
     },
     {
@@ -363,15 +356,17 @@ B) actor (role/initiator)
 C) input_output
    - Required: "ioType": "input" | "output"
    - Required: "resourceType": "user_entry" | "api_payload" | "document" | "receipt" | "sensor_data"
-   - NEVER include "valueAmount" on "input_output" nodes — it is removed/ignored.
+   - NEVER include "valueAmount", "unit", or "valueExpression" on "input_output" nodes — inputs strictly declare variables, outputs format templates.
    - Optional on "input":
      - "declaredVariables": VariableDeclaration[]  // declares ANY number of variables; earlier items can be used in later items' "expression" (chained formulas!).
-     - "valueExpression": string   // optional formula setting the outgoing token amount from declared variables
    - Optional on "output":
      - "outputTemplate": string    // supports {{variableName}} or {{storeId.field}} or {{expression}}
 
-D) process (action/calculation step)
-   - Optional: "valueExpression": string, "valueAmount": number, "unit": string, "assignments": [...] (prefer "valueExpression" referencing variables)
+D) process (sequential multi-operation step)
+   - Primary field: "assignments": [{ "target": string, "expression": string }, ...]
+     - Operations run strictly in order top-to-bottom; later operations can use values computed by earlier ones.
+     - "target" can be a variable name (e.g. "subtotal", "total") or a store field ("<storeId>.<field>").
+   - Avoid legacy "valueAmount" / "currency" on generic process nodes; use explicit operations referencing variables instead.
 
 E) decision (branching)
    - Required: "ruleType": "binary_branch" | "threshold" | "percentage_split" | "multi_way"
@@ -466,8 +461,9 @@ Allowed port strings ONLY: "in", "out", "out_a", "out_b", "out_true", "out_false
 5. Every variable referenced in an expression is declared in "variables" or an earlier "declaredVariables" array.
 6. Every store field referenced as "<storeId>.<field>" exists in that data_store node's "state" object (or is initialized by an assignment before reading).
 7. Subtraction uses spaces ("a - b").
-8. No "input_output" node uses "valueAmount" — all inputs declare variables in "declaredVariables".
-9. Every "data_store" uses domain-appropriate "state" fields (no forced "balance", "goal", or "currency" for non-monetary flows) and explicit "assignments" for updates.
+8. No "input_output" node uses "valueAmount", "unit", or "valueExpression" — all inputs declare variables in "declaredVariables" and all outputs use "outputTemplate".
+9. Every "process" node performs calculations/state changes via sequential "assignments" (multiple operations allowed in order).
+10. Every "data_store" uses domain-appropriate "state" fields (no forced "balance", "goal", or "currency" for non-monetary flows) and explicit "assignments" for updates.
 
 ========================================
 8. VERIFIED EXAMPLE 1 — VARIABLES, FORMULAS, THRESHOLD DECISION, STORE, TEMPLATE & INVARIANTS
