@@ -16,9 +16,11 @@ import { SimulationsManagerModal } from './components/modals/SimulationsManagerM
 import { LandingPage } from './components/landing/LandingPage';
 import { DocumentationPage } from './components/docs/DocumentationPage';
 import { AboutPage } from './components/about/AboutPage';
+import { DashboardPage } from './components/dashboard/DashboardPage';
 import { SimulationVideoRecorder } from './engine/videoRecorder';
 import { parseSharedSceneFromLocation } from './utils/shareUtils';
 import { useAuthStore } from './store/useAuthStore';
+import { usePageSeo } from './lib/seo';
 import { useSimulationsStore, fetchPublicSimulationBySlug } from './store/useSimulationsStore';
 import { CheckCircle2, Sparkles, X, Lock, GitFork, ArrowLeft } from 'lucide-react';
 import posthog, { isPostHogConfigured } from './lib/posthog';
@@ -62,6 +64,7 @@ export default function App() {
   const isDocsRoute = pathname === '/docs' || pathname.startsWith('/docs/');
   const isSimulatorRoute = pathname === '/simulator' || pathname.startsWith('/simulator/');
   const isAboutRoute = pathname === '/about';
+  const isDashboardRoute = pathname === '/dashboard';
   const routeSceneId =
     isSimulatorRoute && pathname.length > '/simulator'.length
       ? decodeURIComponent(pathname.slice('/simulator/'.length))
@@ -72,14 +75,18 @@ export default function App() {
   //   /docs        -> documentation
   //   /simulator   -> workspace (current scene)
   //   /simulator/:sceneId -> workspace with that simulation loaded
+  //   /dashboard   -> signed-in user's simulations
+  //   /about       -> about page
   // Old links (?flow=..., ?sim=..., ?docs=true, #flow=...) still work and redirect.
-  let currentView: 'landing' | 'docs' | 'simulator' | 'about' = 'landing';
+  let currentView: 'landing' | 'docs' | 'simulator' | 'about' | 'dashboard' = 'landing';
   if (isDocsRoute) {
     currentView = 'docs';
   } else if (isSimulatorRoute) {
     currentView = 'simulator';
   } else if (isAboutRoute) {
     currentView = 'about';
+  } else if (isDashboardRoute) {
+    currentView = 'dashboard';
   } else if (pathname === '/') {
     const params = new URLSearchParams(location.search);
     const legacySim =
@@ -95,9 +102,12 @@ export default function App() {
     }
   }
 
+  // Per-page title, description, canonical link, and social tags.
+  usePageSeo(currentView);
+
   // Redirect legacy URLs and unknown paths to their canonical route
   useEffect(() => {
-    if (isDocsRoute || isSimulatorRoute || isAboutRoute) return;
+    if (isDocsRoute || isSimulatorRoute || isAboutRoute || isDashboardRoute) return;
     if (pathname !== '/') {
       navigate('/', { replace: true });
       return;
@@ -117,7 +127,7 @@ export default function App() {
     if (simId) {
       navigate(`/simulator/${encodeURIComponent(simId)}`, { replace: true });
     }
-  }, [location, pathname, isDocsRoute, isSimulatorRoute, navigate]);
+  }, [location, pathname, isDocsRoute, isSimulatorRoute, isAboutRoute, isDashboardRoute, navigate]);
 
   // Scroll to top on route change
   useEffect(() => {
@@ -138,10 +148,33 @@ export default function App() {
   // Fork success notification banner
   const [forkNotice, setForkNotice] = useState<string | null>(null);
 
-  // Auth modal state
+  // Auth modal state. The pending action is saved in sessionStorage so it
+  // survives the page reload that can follow a Clerk sign-in.
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup'>('signin');
-  const [authActionAfterLogin, setAuthActionAfterLogin] = useState<'open_simulator' | 'fork' | null>(null);
+  const [authActionAfterLogin, setAuthActionAfterLogin] = useState<'open_simulator' | 'fork' | null>(() => {
+    try {
+      const saved = sessionStorage.getItem('janut_pending_auth_action');
+      return saved === 'fork' || saved === 'open_simulator' ? saved : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const saveAuthAction = (action: 'open_simulator' | 'fork' | null) => {
+    setAuthActionAfterLogin(action);
+    try {
+      if (action) sessionStorage.setItem('janut_pending_auth_action', action);
+      else sessionStorage.removeItem('janut_pending_auth_action');
+    } catch {
+      // sessionStorage can be blocked in some browsers.
+    }
+  };
+
+  const closeAuthModal = () => {
+    setIsAuthModalOpen(false);
+    saveAuthAction(null);
+  };
 
   // Simulations Manager modal state
   const [isSimulationsManagerOpen, setIsSimulationsManagerOpen] = useState<boolean>(false);
@@ -275,6 +308,19 @@ export default function App() {
     recompileSimulation(scene);
   }, [topologyKey, recompileSimulation]);
 
+  // Track a shared model opened from a long link.
+  useEffect(() => {
+    const shared = parseSharedSceneFromLocation();
+    if (shared && isPostHogConfigured) {
+      posthog.capture('shared_simulation_opened', {
+        scene_id: shared.scene.id,
+        flowchart_type: shared.scene.flowchartType,
+        node_count: shared.scene.nodes.length,
+        source: 'long_link',
+      });
+    }
+  }, []);
+
   // Handle initial step parameter from URL if present
   useEffect(() => {
     const shared = parseSharedSceneFromLocation();
@@ -323,14 +369,24 @@ export default function App() {
     setLiveEntitiesState(step.entitySnapshot);
   }, [stepRecords]);
 
+  // End of run: keep the last node active but turn off the last connector.
+  const completeSimulation = useCallback(() => {
+    setStatus('completed');
+    setActiveEdgeId(null);
+    setActiveToken(null);
+    setParallelTokens([]);
+    const lastStep = stepRecords[stepRecords.length - 1];
+    if (lastStep) setActiveNodeId(lastStep.nodeId);
+  }, [stepRecords]);
+
   // Step Forward
   const handleStepForward = useCallback(() => {
     if (currentStepIndex < stepRecords.length - 1) {
       applyStepIndex(currentStepIndex + 1);
     } else {
-      setStatus('completed');
+      completeSimulation();
     }
-  }, [currentStepIndex, stepRecords.length, applyStepIndex]);
+  }, [currentStepIndex, stepRecords.length, applyStepIndex, completeSimulation]);
 
   // Step Back
   const handleStepBack = useCallback(() => {
@@ -423,6 +479,7 @@ export default function App() {
             scene_id: shared.id,
             flowchart_type: shared.flowchartType,
             node_count: shared.nodes.length,
+            source: 'public_link',
           });
         }
       } else {
@@ -494,6 +551,7 @@ export default function App() {
         setIsRecording(false);
         setRecordingProgress(null);
         console.error('Video recording failed:', err);
+        if (isPostHogConfigured) posthog.captureException(err, { context: 'video_recording', scene_id: scene.id });
       },
     });
   }, [scene, stepRecords, handlePause, applyStepIndex]);
@@ -528,7 +586,7 @@ export default function App() {
           setLiveEntitiesState(step.entitySnapshot);
           return nextIdx;
         } else {
-          setStatus('completed');
+          completeSimulation();
           return prev;
         }
       });
@@ -540,7 +598,7 @@ export default function App() {
         playTimerRef.current = null;
       }
     };
-  }, [status, speedMultiplier, stepRecords]);
+  }, [status, speedMultiplier, stepRecords, completeSimulation]);
 
   // Keyboard shortcut navigation
   useEffect(() => {
@@ -576,6 +634,9 @@ export default function App() {
   // Navigation from Landing Page to Simulator
   const handleOpenSimulatorFromLanding = (templateId?: string) => {
     if (templateId) {
+      if (isPostHogConfigured) {
+        posthog.capture('example_opened', { scene_id: templateId });
+      }
       // User clicked a specific example simulation or custom saved model -> redirect directly to the instance!
       // Anyone can view & run it even if unauthenticated, but cannot modify it if not owner.
       const found = getSimulationById(templateId) || TEMPLATES.find((t) => t.id === templateId);
@@ -590,10 +651,11 @@ export default function App() {
       // Generic "Launch Simulator" / "Open Workspace"
       // Only users who created an account & signed in get access to the simulator workspace
       if (isAuthenticated && currentUser) {
+        if (isPostHogConfigured) posthog.capture('simulator_opened');
         navigate('/simulator');
       } else {
         setAuthModalMode('signup');
-        setAuthActionAfterLogin('open_simulator');
+        saveAuthAction('open_simulator');
         setIsAuthModalOpen(true);
       }
     }
@@ -601,7 +663,11 @@ export default function App() {
 
   const handleOpenAuthModal = (mode: 'signin' | 'signup' = 'signin') => {
     setAuthModalMode(mode);
-    setAuthActionAfterLogin('open_simulator');
+    // Plain sign-in from a header keeps the user on the current page.
+    saveAuthAction(null);
+    if (isPostHogConfigured) {
+      posthog.capture('auth_modal_opened', { mode });
+    }
     setIsAuthModalOpen(true);
   };
 
@@ -609,7 +675,7 @@ export default function App() {
   const handleForkCurrentScene = () => {
     if (!isAuthenticated || !currentUser) {
       setAuthModalMode('signup');
-      setAuthActionAfterLogin('fork');
+      saveAuthAction('fork');
       setIsAuthModalOpen(true);
       return;
     }
@@ -677,8 +743,16 @@ export default function App() {
         navigate(`/simulator/${encodeURIComponent(forked.id)}`);
       }
     }
-    setAuthActionAfterLogin(null);
+    saveAuthAction(null);
   };
+
+  // Run the pending action as soon as the signed-in user is ready.
+  useEffect(() => {
+    if (isAuthenticated && currentUser && authActionAfterLogin) {
+      handleAuthSuccess();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated, currentUser, authActionAfterLogin]);
 
   // Scene Switching
   const handleSelectTemplate = (templateId: string) => {
@@ -695,7 +769,7 @@ export default function App() {
   const handleNewBlankScene = () => {
     if (!canModify && (!isAuthenticated || !currentUser)) {
       setAuthModalMode('signup');
-      setAuthActionAfterLogin('open_simulator');
+      saveAuthAction('open_simulator');
       setIsAuthModalOpen(true);
       return;
     }
@@ -738,6 +812,9 @@ export default function App() {
     if (!canModify) {
       handleForkCurrentScene();
       return;
+    }
+    if (isPostHogConfigured) {
+      posthog.capture('node_added', { scene_id: scene.id, node_type: type });
     }
 
     const id = `${type}-${Date.now()}`;
@@ -864,6 +941,9 @@ export default function App() {
       handleForkCurrentScene();
       return;
     }
+    if (isPostHogConfigured) {
+      posthog.capture('node_deleted', { scene_id: scene.id, node_id: nodeId });
+    }
     setScene((prev) => ({
       ...prev,
       nodes: prev.nodes.filter((n) => n.id !== nodeId),
@@ -876,6 +956,9 @@ export default function App() {
     if (!canModify) {
       handleForkCurrentScene();
       return;
+    }
+    if (isPostHogConfigured) {
+      posthog.capture('edge_added', { scene_id: scene.id, edge_id: newEdge.id });
     }
     setScene((prev) => ({
       ...prev,
@@ -895,6 +978,9 @@ export default function App() {
     if (!canModify) {
       handleForkCurrentScene();
       return;
+    }
+    if (isPostHogConfigured) {
+      posthog.capture('edge_deleted', { scene_id: scene.id, edge_id: edgeId });
     }
     setScene((prev) => ({
       ...prev,
@@ -926,13 +1012,13 @@ export default function App() {
           onOpenAuthModal={handleOpenAuthModal}
           onOpenSimulationsManager={() => setIsSimulationsManagerOpen(true)}
           onNavigateDocs={() => navigate('/docs')}
+          onNavigateAbout={() => navigate('/about')}
         />
 
         <AuthModal
           isOpen={isAuthModalOpen}
           initialMode={authModalMode}
-          onClose={() => setIsAuthModalOpen(false)}
-          onSuccess={handleAuthSuccess}
+          onClose={closeAuthModal}
         />
 
         <SimulationsManagerModal
@@ -971,8 +1057,7 @@ export default function App() {
         <AuthModal
           isOpen={isAuthModalOpen}
           initialMode={authModalMode}
-          onClose={() => setIsAuthModalOpen(false)}
-          onSuccess={handleAuthSuccess}
+          onClose={closeAuthModal}
         />
 
         <SimulationsManagerModal
@@ -995,6 +1080,20 @@ export default function App() {
     );
   }
 
+  // View: Dashboard
+  if (currentView === 'dashboard') {
+    return (
+      <>
+        <DashboardPage onOpenAuthModal={handleOpenAuthModal} />
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          initialMode={authModalMode}
+          onClose={closeAuthModal}
+        />
+      </>
+    );
+  }
+
   // View: About Page
   if (currentView === 'about') {
     return (
@@ -1009,8 +1108,7 @@ export default function App() {
         <AuthModal
           isOpen={isAuthModalOpen}
           initialMode={authModalMode}
-          onClose={() => setIsAuthModalOpen(false)}
-          onSuccess={handleAuthSuccess}
+          onClose={closeAuthModal}
         />
 
         <SimulationsManagerModal
@@ -1052,7 +1150,8 @@ export default function App() {
         onForkScene={handleForkCurrentScene}
         onNavigateLanding={() => navigate('/')}
         onNavigateDocs={() => navigate('/docs')}
-        onOpenAuthModal={handleOpenAuthModal}
+        onNavigateAbout={() => navigate('/about')}
+         onOpenAuthModal={handleOpenAuthModal}
       />
 
       {/* Public Viewer Mode Warning Banner */}
@@ -1228,8 +1327,7 @@ export default function App() {
       <AuthModal
         isOpen={isAuthModalOpen}
         initialMode={authModalMode}
-        onClose={() => setIsAuthModalOpen(false)}
-        onSuccess={handleAuthSuccess}
+        onClose={closeAuthModal}
       />
 
       {/* Simulations Manager Modal */}
