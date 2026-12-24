@@ -1,11 +1,13 @@
 import React from 'react';
 import { Trash2, X } from 'lucide-react';
 import { FlowEdge, FlowNode } from '../../types/flow';
+import { AvailableVariableInfo, VariableChips } from './VariableChips';
 
 interface EdgeInspectorPanelProps {
   edge: FlowEdge;
   sourceNode?: FlowNode;
   targetNode?: FlowNode;
+  availableVariables?: AvailableVariableInfo[];
   canModify?: boolean;
   onUpdateEdge: (updated: FlowEdge) => void;
   onDeleteEdge: (edgeId: string) => void;
@@ -17,6 +19,7 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
   edge,
   sourceNode,
   targetNode,
+  availableVariables = [],
   canModify = true,
   onUpdateEdge,
   onDeleteEdge,
@@ -89,9 +92,12 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
               className="ds-input ds-input-mono"
             />
             <p className="text-[11px] text-muted mt-1 leading-snug">
-              Used by multi-way decisions and guarded edges. Use <code>token.amount</code>,{' '}
-              <code>iteration</code>, or <code>store-id.field</code>.
+              Used by multi-way decisions and guarded edges. Use variable names,{' '}
+              <code>token.amount</code>, <code>iteration</code>, or <code>store-id.field</code>.
             </p>
+            <div className="mt-2">
+              <VariableChips variables={availableVariables} />
+            </div>
           </div>
 
           <label className="flex items-center gap-2 text-[12px] text-ink cursor-pointer">

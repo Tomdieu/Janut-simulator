@@ -12,25 +12,39 @@ function MutationList({ mutations }: { mutations: StateMutation[] }) {
   if (mutations.length === 0) return null;
   return (
     <div className="mt-2 pl-2 border-l border-line space-y-1">
-      {mutations.map((mut, mIdx) => (
-        <div
-          key={mIdx}
-          className="flex items-center justify-between gap-2 text-[10.5px] font-mono text-muted"
-        >
-          <span className="truncate">{mut.entityTitle}</span>
-          <span
-            className={`font-medium shrink-0 ${
-              mut.deltaText.startsWith('+')
-                ? 'text-ok'
-                : mut.deltaText.startsWith('-')
-                ? 'text-danger'
-                : 'text-ink'
-            }`}
+      {mutations.map((mut, mIdx) => {
+        const isVar = mut.entityId === '__vars__';
+        return (
+          <div
+            key={mIdx}
+            className="flex items-center justify-between gap-2 text-[10.5px] font-mono text-muted"
           >
-            {mut.deltaText}
-          </span>
-        </div>
-      ))}
+            <span className="truncate flex items-center gap-1">
+              {isVar ? (
+                <span className="px-1 rounded bg-accent-soft text-accent text-[9.5px] font-medium">
+                  var
+                </span>
+              ) : null}
+              <span className="truncate">{isVar ? mut.property : mut.entityTitle}</span>
+            </span>
+            <span
+              className={`font-medium shrink-0 ${
+                mut.deltaText.startsWith('+')
+                  ? 'text-ok'
+                  : mut.deltaText.startsWith('-')
+                  ? 'text-danger'
+                  : 'text-ink'
+              }`}
+            >
+              {isVar && mut.deltaText.startsWith(`${mut.property}: `)
+                ? mut.deltaText.slice(mut.property.length + 2)
+                : isVar && mut.deltaText.startsWith(`${mut.property} = `)
+                ? mut.deltaText.slice(mut.property.length + 3)
+                : mut.deltaText}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }

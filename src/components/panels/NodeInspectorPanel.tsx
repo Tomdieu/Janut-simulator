@@ -1,10 +1,12 @@
 import React from 'react';
-import { Trash2, X } from 'lucide-react';
-import { FlowNode, Swimlane } from '../../types/flow';
+import { Plus, Trash2, X } from 'lucide-react';
+import { FlowNode, Swimlane, VariableDeclaration, VariableType } from '../../types/flow';
+import { AvailableVariableInfo, VariableChips } from './VariableChips';
 
 interface NodeInspectorPanelProps {
   node: FlowNode;
   swimlanes?: Swimlane[];
+  availableVariables?: AvailableVariableInfo[];
   canModify?: boolean;
   onUpdateNode: (updated: FlowNode) => void;
   onDeleteNode: (id: string) => void;
@@ -15,6 +17,7 @@ interface NodeInspectorPanelProps {
 export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
   node,
   swimlanes,
+  availableVariables = [],
   canModify = true,
   onUpdateNode,
   onDeleteNode,
@@ -171,8 +174,24 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                 />
               </div>
             </div>
+            <div>
+              <label className="ds-label">Value formula (optional)</label>
+              <input
+                type="text"
+                placeholder="e.g. price * qty * (1 - discount)"
+                value={(node as any).valueExpression || ''}
+                onChange={(e) =>
+                  handleChange({
+                    valueExpression: e.target.value || undefined,
+                  } as any)
+                }
+                disabled={!canModify}
+                className="ds-input ds-input-mono"
+              />
+            </div>
+            <VariableChips variables={availableVariables} />
             <p className="text-[11px] text-muted leading-snug">
-              Leave value amount empty to keep the amount that arrives. Set a number to replace it.
+              Leave value amount empty to keep the amount that arrives. Set a number or formula to replace it.
             </p>
           </div>
         )}
@@ -209,18 +228,24 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                   className="ds-input ds-input-mono"
                 />
                 <p className="text-[11px] text-muted mt-1 leading-snug">
-                  Branch A runs when this is true, branch B when it is false. Use{' '}
+                  Branch A runs when this is true, branch B when it is false. Use variable names,{' '}
                   <code>token.amount</code>, <code>iteration</code>, or{' '}
                   <code>store-id.balance</code>.
                 </p>
+                <div className="mt-2">
+                  <VariableChips variables={availableVariables} />
+                </div>
               </div>
             )}
 
             {(node as any).ruleType === 'multi_way' && (
-              <p className="text-[11px] text-muted leading-snug">
-                The run takes the first outgoing edge whose condition is true. If none match, it
-                takes the default edge. Select an edge on the canvas to set its condition.
-              </p>
+              <div className="space-y-2">
+                <p className="text-[11px] text-muted leading-snug">
+                  The run takes the first outgoing edge whose condition is true. If none match, it
+                  takes the default edge. Select an edge on the canvas to set its condition.
+                </p>
+                <VariableChips variables={availableVariables} />
+              </div>
             )}
 
             {(node as any).ruleType === 'percentage_split' && (
@@ -245,6 +270,22 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                   disabled={!canModify}
                   className="w-full accent-accent cursor-pointer"
                 />
+                <div>
+                  <label className="ds-label">Branch A % formula (optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. feePercent"
+                    value={(node as any).splitPercentageAExpression || ''}
+                    onChange={(e) =>
+                      handleChange({
+                        splitPercentageAExpression: e.target.value || undefined,
+                      } as any)
+                    }
+                    disabled={!canModify}
+                    className="ds-input ds-input-mono"
+                  />
+                </div>
+                <VariableChips variables={availableVariables} />
               </div>
             )}
 
@@ -290,6 +331,22 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                     />
                   </div>
                 </div>
+                <div>
+                  <label className="ds-label">Or compare to variable / formula</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. budgetLimit"
+                    value={(node as any).thresholdValueExpression || ''}
+                    onChange={(e) =>
+                      handleChange({
+                        thresholdValueExpression: e.target.value || undefined,
+                      } as any)
+                    }
+                    disabled={!canModify}
+                    className="ds-input ds-input-mono"
+                  />
+                </div>
+                <VariableChips variables={availableVariables} />
               </div>
             )}
           </div>
@@ -333,6 +390,22 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                 />
               </div>
             </div>
+            <div>
+              <label className="ds-label">Max iterations formula (optional)</label>
+              <input
+                type="text"
+                placeholder="e.g. retryCount"
+                value={(node as any).maxIterationsExpression || ''}
+                onChange={(e) =>
+                  handleChange({
+                    maxIterationsExpression: e.target.value || undefined,
+                  } as any)
+                }
+                disabled={!canModify}
+                className="ds-input ds-input-mono"
+              />
+            </div>
+            <VariableChips variables={availableVariables} />
             <p className="text-[11px] text-muted leading-snug">
               The loop stops when this condition is true or when max iterations is reached. The
               continue edge leaves the first port, the exit edge leaves the second port. In
@@ -423,9 +496,200 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                 />
               </div>
             </div>
+            <div>
+              <label className="ds-label">Value formula (optional)</label>
+              <input
+                type="text"
+                placeholder="e.g. orderAmount * (1 + taxRate)"
+                value={(node as any).valueExpression || ''}
+                onChange={(e) =>
+                  handleChange({
+                    valueExpression: e.target.value || undefined,
+                  } as any)
+                }
+                disabled={!canModify}
+                className="ds-input ds-input-mono"
+              />
+            </div>
+            {(node as any).ioType === 'output' && (
+              <div>
+                <label className="ds-label">Output template (optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Receipt for {{customer}}: {{total}}"
+                  value={(node as any).outputTemplate || ''}
+                  onChange={(e) =>
+                    handleChange({
+                      outputTemplate: e.target.value || undefined,
+                    } as any)
+                  }
+                  disabled={!canModify}
+                  className="ds-input ds-input-mono"
+                />
+                <p className="text-[11px] text-muted mt-1 leading-snug">
+                  Use <code>{'{{varName}}'}</code> or <code>{'{{store-id.field}}'}</code> to render live values in the trace.
+                </p>
+              </div>
+            )}
+            <VariableChips variables={availableVariables} />
             <p className="text-[11px] text-muted leading-snug">
-              Set a value amount to start data in the flow. Leave it empty to keep the incoming amount.
+              Set a value amount or formula to emit a token value. Leave empty to keep the incoming amount.
             </p>
+
+            {/* Variable declarations on Input nodes */}
+            {(node as any).ioType !== 'output' && (() => {
+              const declared = ((node as any).declaredVariables || []) as VariableDeclaration[];
+              const setDeclared = (next: VariableDeclaration[]) =>
+                handleChange({ declaredVariables: next } as any);
+              const defaultValueFor = (type: VariableType) =>
+                type === 'number' ? 0 : type === 'boolean' ? false : '';
+
+              return (
+                <div className="space-y-2.5 pt-3 border-t border-line">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="ds-eyebrow">Declare variables</div>
+                    {canModify && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeclared([
+                            ...declared,
+                            {
+                              id: `var-${Date.now()}-${declared.length}`,
+                              name: '',
+                              type: 'number',
+                              initialValue: 0,
+                            },
+                          ])
+                        }
+                        className="ds-btn ds-btn-sm"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Add variable</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {declared.length === 0 ? (
+                    <p className="text-[11px] text-muted leading-snug">
+                      Declare inputs here (like <code>orderAmount</code>, <code>taxRate</code>, or{' '}
+                      <code>tier</code>) and access them in any condition, formula, update, or assertion.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {declared.map((v, idx) => (
+                        <div
+                          key={v.id || idx}
+                          className="space-y-1.5 rounded-md border border-line bg-subtle/60 p-2.5"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              placeholder="varName"
+                              value={v.name}
+                              onChange={(e) => {
+                                const next = [...declared];
+                                next[idx] = { ...next[idx], name: e.target.value };
+                                setDeclared(next);
+                              }}
+                              disabled={!canModify}
+                              className="ds-input ds-input-mono flex-1 min-w-0 h-8"
+                            />
+                            <select
+                              value={v.type}
+                              onChange={(e) => {
+                                const nextType = e.target.value as VariableType;
+                                const next = [...declared];
+                                next[idx] = {
+                                  ...next[idx],
+                                  type: nextType,
+                                  initialValue: defaultValueFor(nextType),
+                                };
+                                setDeclared(next);
+                              }}
+                              disabled={!canModify}
+                              className="ds-select w-[82px] shrink-0 h-8 text-[11.5px]"
+                            >
+                              <option value="number">num</option>
+                              <option value="string">text</option>
+                              <option value="boolean">bool</option>
+                            </select>
+                            {canModify && (
+                              <button
+                                type="button"
+                                aria-label="Remove variable"
+                                onClick={() => setDeclared(declared.filter((_, i) => i !== idx))}
+                                className="ds-icon-btn w-7 h-7 shrink-0"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-1.5">
+                            {v.type === 'boolean' ? (
+                              <select
+                                value={v.initialValue ? 'true' : 'false'}
+                                onChange={(e) => {
+                                  const next = [...declared];
+                                  next[idx] = {
+                                    ...next[idx],
+                                    initialValue: e.target.value === 'true',
+                                  };
+                                  setDeclared(next);
+                                }}
+                                disabled={!canModify}
+                                className="ds-select h-8 ds-input-mono"
+                              >
+                                <option value="true">true</option>
+                                <option value="false">false</option>
+                              </select>
+                            ) : (
+                              <input
+                                type={v.type === 'number' ? 'number' : 'text'}
+                                placeholder={v.type === 'number' ? '0' : 'value'}
+                                value={String(v.initialValue ?? '')}
+                                onChange={(e) => {
+                                  const next = [...declared];
+                                  next[idx] = {
+                                    ...next[idx],
+                                    initialValue:
+                                      v.type === 'number'
+                                        ? e.target.value === ''
+                                          ? 0
+                                          : Number(e.target.value)
+                                        : e.target.value,
+                                  };
+                                  setDeclared(next);
+                                }}
+                                disabled={!canModify}
+                                className="ds-input ds-input-mono h-8"
+                              />
+                            )}
+
+                            <input
+                              type="text"
+                              placeholder="Optional formula (e.g. price * qty)"
+                              value={v.expression || ''}
+                              onChange={(e) => {
+                                const next = [...declared];
+                                next[idx] = {
+                                  ...next[idx],
+                                  expression: e.target.value || undefined,
+                                };
+                                setDeclared(next);
+                              }}
+                              disabled={!canModify}
+                              className="ds-input ds-input-mono h-8 text-[11.5px]"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         )}
 
@@ -467,6 +731,10 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                 />
               </div>
             </div>
+            <p className="text-[11px] text-muted leading-snug">
+              Store any variable in a field below via <strong>Variable &amp; state updates</strong>{' '}
+              (for example, target <code>{node.id}.tax</code> with expression <code>tax</code>).
+            </p>
           </div>
         )}
 
@@ -474,7 +742,7 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
         {node.type !== 'actor' && (
           <div className="space-y-3 pt-4 border-t border-line">
             <div className="flex items-center justify-between gap-2">
-              <div className="ds-eyebrow">State updates</div>
+              <div className="ds-eyebrow">Variable &amp; state updates</div>
               {canModify && (
                 <button
                   onClick={() => updateAssignments([...assignments, { target: '', expression: '' }])}
@@ -487,11 +755,12 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
 
             {assignments.length === 0 && (
               <p className="text-[11px] text-muted leading-snug">
-                Optional. Change a data store field when this node runs. Example target{' '}
-                <code>store-fund.balance</code> with expression <code>balance + token.amount</code>.
-                The <code>token.amount</code> is the value carried by the incoming edge.
+                Update a variable (e.g. <code>tax</code> or <code>vars.tax</code>) or a data store
+                field (e.g. <code>store-fund.balance</code>) when this node runs.
               </p>
             )}
+
+            <VariableChips variables={availableVariables} />
 
             {(node.type === 'data_store' || node.type === 'entity') && assignments.length > 0 && (
               <p className="text-[11px] text-muted leading-snug">
@@ -506,7 +775,7 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                 <div className="flex items-center gap-1.5">
                   <input
                     type="text"
-                    placeholder="store-fund.balance"
+                    placeholder="varName or store-fund.balance"
                     value={assignment.target}
                     onChange={(e) => {
                       const next = [...assignments];

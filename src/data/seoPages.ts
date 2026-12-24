@@ -53,4 +53,28 @@ export const SEO_PAGES: SeoPage[] = [
     changeFrequency: 'monthly',
     priority: 0.6,
   },
+  {
+    path: '/contact',
+    title: 'Contact — Janut Simulator',
+    description:
+      'Send feedback, report bugs, or ask questions about Janut Simulator.',
+    changeFrequency: 'monthly',
+    priority: 0.5,
+  },
+  {
+    path: '/privacy',
+    title: 'Privacy Policy — Janut Simulator',
+    description:
+      'Learn what data Janut Simulator collects, how it is stored, and the choices you have.',
+    changeFrequency: 'monthly',
+    priority: 0.3,
+  },
+  {
+    path: '/terms',
+    title: 'Terms of Service — Janut Simulator',
+    description:
+      'Read the terms governing your use of Janut Simulator.',
+    changeFrequency: 'monthly',
+    priority: 0.3,
+  },
 ];

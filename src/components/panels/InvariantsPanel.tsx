@@ -1,100 +1,121 @@
 import React from 'react';
-import { CheckCircle2, AlertCircle, AlertTriangle } from 'lucide-react';
-import { Scene, ValidationIssue } from '../../types/flow';
-import { evaluateExpression } from '../../engine/expression';
+import { CheckCircle2, AlertCircle, AlertTriangle, Plus, X } from 'lucide-react';
+import { Scene, StateBoundaries, ValidationIssue, VariableValue } from '../../types/flow';
+import { evaluateExpression, truthy } from '../../engine/expression';
+import { AvailableVariableInfo, VariableChips } from './VariableChips';
 
 interface InvariantsPanelProps {
   scene: Scene;
   liveEntitiesState: Record<string, Record<string, any>>;
+  liveVariables?: Record<string, VariableValue>;
+  availableVariables?: AvailableVariableInfo[];
   currentStepIndex: number;
   totalSteps: number;
   validationIssues?: ValidationIssue[];
+  canModify?: boolean;
+  onUpdateInvariants?: (next: NonNullable<Scene['invariants']>) => void;
+  onUpdateStateBoundaries?: (next: StateBoundaries) => void;
   onSelectNode?: (id: string | null) => void;
+}
+
+const DEFAULT_BOUNDARIES: StateBoundaries = {
+  preConditions: ['Entry state initialized', 'Valid input parameters'],
+  postConditions: ['Terminal state reached', 'Invariants hold'],
+};
+
+function evaluateConditionText(
+  text: string,
+  state: Record<string, Record<string, any>>,
+  vars: Record<string, VariableValue>
+): { mode: 'expr'; ok: boolean; error?: string } | { mode: 'text' } {
+  const expr = (text || '').trim();
+  if (!expr) return { mode: 'text' };
+
+  if (/^all\s+balances\s*>=\s*0$/i.test(expr)) {
+    const ok = Object.values(state).every((s) => Number(s?.balance ?? 0) >= 0);
+    return { mode: 'expr', ok };
+  }
+
+  // Only treat strings that look like expressions (operators, comparisons, dotted paths, or known names)
+  // as evaluable expressions so plain-English descriptions aren't flagged red.
+  const looksLikeExpr =
+    /[=<>!+\-*/%&|()]/.test(expr) ||
+    /\./.test(expr) ||
+    Object.prototype.hasOwnProperty.call(vars, expr);
+
+  if (!looksLikeExpr) return { mode: 'text' };
+
+  const result = evaluateExpression(expr, { state, vars });
+  if (result.ok) {
+    return { mode: 'expr', ok: truthy(result.value) };
+  }
+  return { mode: 'text' };
 }
 
 export const InvariantsPanel: React.FC<InvariantsPanelProps> = ({
   scene,
   liveEntitiesState,
+  liveVariables = {},
+  availableVariables = [],
   currentStepIndex,
   totalSteps,
   validationIssues = [],
+  canModify = false,
+  onUpdateInvariants,
+  onUpdateStateBoundaries,
   onSelectNode,
 }) => {
-  const boundaries = scene.stateBoundaries || {
-    preConditions: ['Entry state initialized', 'Valid input parameters'],
-    postConditions: ['Terminal state reached', 'Invariants hold'],
+  const boundaries = scene.stateBoundaries || DEFAULT_BOUNDARIES;
+  const invariants = scene.invariants || [];
+  const isAtStart = currentStepIndex === 0;
+  const isAtEnd = currentStepIndex >= totalSteps - 1 && totalSteps > 0;
+
+  const updatePreConditions = (nextPre: string[]) => {
+    onUpdateStateBoundaries?.({ ...boundaries, preConditions: nextPre });
   };
 
-  const invariants = scene.invariants || [
-    {
-      id: 'default-balance',
-      description: 'No account enters overdraft (balance < 0)',
-      evaluate: 'all balances >= 0',
-    },
-  ];
-
-  // Fallback checks for the built-in example invariants written in plain text.
-  const evaluateLegacyInvariant = (invId: string): boolean => {
-    if (invId === 'inv-conservation') {
-      const treasury = Number(
-        liveEntitiesState['store-treasury']?.balance ??
-          liveEntitiesState['entity-treasury']?.balance ??
-          0
-      );
-      const campaign = Number(
-        liveEntitiesState['store-campaign-fund']?.balance ??
-          liveEntitiesState['entity-campaign']?.balance ??
-          0
-      );
-      const bank = Number(
-        liveEntitiesState['store-bank']?.balance ??
-          liveEntitiesState['entity-bank']?.balance ??
-          0
-      );
-      const totalSystem = treasury + campaign + bank;
-
-      if (currentStepIndex >= 6) {
-        return totalSystem === 100 || totalSystem === 200;
-      }
-      return true;
-    }
-
-    if (invId === 'inv-state-boundary' || invId === 'inv-fund-drain') {
-      if (currentStepIndex >= totalSteps - 1 && totalSteps > 0) {
-        const bal = Number(
-          liveEntitiesState['store-campaign-fund']?.balance ??
-            liveEntitiesState['entity-campaign']?.balance ??
-            0
-        );
-        return bal === 0;
-      }
-      return true;
-    }
-
-    for (const id in liveEntitiesState) {
-      if ((liveEntitiesState[id]?.balance || 0) < 0) return false;
-    }
-    return true;
+  const updatePostConditions = (nextPost: string[]) => {
+    onUpdateStateBoundaries?.({ ...boundaries, postConditions: nextPost });
   };
 
-  const evaluateInvariant = (inv: { id: string; evaluate: string }): boolean => {
+  const evaluateInvariant = (inv: { id: string; evaluate: string }) => {
     const expr = (inv.evaluate || '').trim();
-    if (!expr) return true;
+    if (!expr) return { status: 'pass' as const, error: undefined as string | undefined };
     if (/^all\s+balances\s*>=\s*0$/i.test(expr)) {
-      return Object.values(liveEntitiesState).every(
+      const ok = Object.values(liveEntitiesState).every(
         (state) => Number(state?.balance ?? 0) >= 0
       );
+      return { status: ok ? ('pass' as const) : ('fail' as const), error: undefined };
     }
-    const result = evaluateExpression(expr, { state: liveEntitiesState });
+    const result = evaluateExpression(expr, {
+      state: liveEntitiesState,
+      vars: liveVariables,
+    });
     if (result.ok) {
-      if (typeof result.value === 'boolean') return result.value;
-      if (typeof result.value === 'number') return result.value !== 0;
-      return result.value.length > 0;
+      return {
+        status: truthy(result.value) ? ('pass' as const) : ('fail' as const),
+        error: undefined,
+      };
     }
-    return evaluateLegacyInvariant(inv.id);
+    return { status: 'error' as const, error: result.error };
   };
 
-  const isPostConditionActive = currentStepIndex >= totalSteps - 1 && totalSteps > 0;
+  const allInvariantsPassing = invariants.every((inv) => evaluateInvariant(inv).status === 'pass');
+
+  const evaluateBoundaryItem = (text: string, isPost: boolean) => {
+    const check = evaluateConditionText(text, liveEntitiesState, liveVariables);
+    if (check.mode === 'expr') {
+      if (isPost && !isAtEnd) return 'pending' as const;
+      return check.ok ? ('pass' as const) : ('fail' as const);
+    }
+    if (isPost) {
+      return isAtEnd && allInvariantsPassing ? ('pass' as const) : ('pending' as const);
+    }
+    return isAtStart || totalSteps > 0 ? ('text' as const) : ('pending' as const);
+  };
+
+  const passedCount = invariants.filter((inv) => evaluateInvariant(inv).status === 'pass').length;
+  const failedCount = invariants.length - passedCount;
 
   return (
     <div className="divide-y divide-line">
@@ -135,78 +156,267 @@ export const InvariantsPanel: React.FC<InvariantsPanelProps> = ({
       <div className="p-4 space-y-3">
         <div className="ds-eyebrow">State boundaries</div>
 
-        <div>
-          <div className="text-[11.5px] font-medium text-muted mb-1">Entry pre-conditions</div>
-          <ul className="space-y-1">
-            {boundaries.preConditions.map((pc, i) => (
-              <li key={i} className="flex items-start gap-2 text-[12px] text-ink/85">
-                <CheckCircle2 className="w-3.5 h-3.5 text-faint shrink-0 mt-px" />
-                <span>{pc}</span>
-              </li>
-            ))}
+        {/* Pre-conditions */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-[11.5px] font-medium text-muted">Entry pre-conditions</div>
+            {canModify && onUpdateStateBoundaries && (
+              <button
+                type="button"
+                onClick={() => updatePreConditions([...boundaries.preConditions, ''])}
+                className="ds-btn ds-btn-sm h-6 px-2 text-[11px]"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Add</span>
+              </button>
+            )}
+          </div>
+          <ul className="space-y-1.5">
+            {boundaries.preConditions.map((pc, i) => {
+              const status = evaluateBoundaryItem(pc, false);
+              return (
+                <li key={i} className="flex items-center gap-1.5 text-[12px]">
+                  {status === 'pass' ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-ok shrink-0" />
+                  ) : status === 'fail' ? (
+                    <AlertCircle className="w-3.5 h-3.5 text-danger shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-faint shrink-0" />
+                  )}
+                  {canModify && onUpdateStateBoundaries ? (
+                    <>
+                      <input
+                        type="text"
+                        value={pc}
+                        placeholder="e.g. amount > 0"
+                        onChange={(e) => {
+                          const next = [...boundaries.preConditions];
+                          next[i] = e.target.value;
+                          updatePreConditions(next);
+                        }}
+                        className="ds-input h-7 text-[11.5px] flex-1 min-w-0 font-mono"
+                      />
+                      <button
+                        type="button"
+                        aria-label="Remove pre-condition"
+                        onClick={() =>
+                          updatePreConditions(boundaries.preConditions.filter((_, idx) => idx !== i))
+                        }
+                        className="ds-icon-btn w-6 h-6 shrink-0"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </>
+                  ) : (
+                    <span className={status === 'fail' ? 'text-danger' : 'text-ink/85'}>{pc}</span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
 
-        <div className="pt-3 border-t border-line">
-          <div className="flex items-center justify-between mb-1">
-            <div className="text-[11.5px] font-medium text-muted">Exit post-conditions</div>
-            <span
-              className={`ds-badge ${
-                isPostConditionActive ? 'ds-badge-ok' : ''
-              }`}
-            >
-              {isPostConditionActive ? 'Verified' : 'Pending'}
-            </span>
+        {/* Post-conditions */}
+        <div className="pt-3 border-t border-line space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="text-[11.5px] font-medium text-muted">Exit post-conditions</div>
+              {(() => {
+                const postStatuses = boundaries.postConditions.map((p) => evaluateBoundaryItem(p, true));
+                const anyFail = postStatuses.includes('fail');
+                const allPass = postStatuses.length > 0 && postStatuses.every((s) => s === 'pass');
+                return (
+                  <span
+                    className={`ds-badge ${
+                      anyFail ? 'ds-badge-danger' : allPass ? 'ds-badge-ok' : ''
+                    }`}
+                  >
+                    {anyFail ? 'Failed' : allPass ? 'Verified' : 'Pending'}
+                  </span>
+                );
+              })()}
+            </div>
+            {canModify && onUpdateStateBoundaries && (
+              <button
+                type="button"
+                onClick={() => updatePostConditions([...boundaries.postConditions, ''])}
+                className="ds-btn ds-btn-sm h-6 px-2 text-[11px]"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Add</span>
+              </button>
+            )}
           </div>
-          <ul className="space-y-1">
-            {boundaries.postConditions.map((post, i) => (
-              <li key={i} className="flex items-start gap-2 text-[12px] text-ink/85">
-                <CheckCircle2
-                  className={`w-3.5 h-3.5 shrink-0 mt-px ${
-                    isPostConditionActive ? 'text-ok' : 'text-faint'
-                  }`}
-                />
-                <span>{post}</span>
-              </li>
-            ))}
+          <ul className="space-y-1.5">
+            {boundaries.postConditions.map((post, i) => {
+              const status = evaluateBoundaryItem(post, true);
+              return (
+                <li key={i} className="flex items-center gap-1.5 text-[12px]">
+                  {status === 'pass' ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-ok shrink-0" />
+                  ) : status === 'fail' ? (
+                    <AlertCircle className="w-3.5 h-3.5 text-danger shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-faint shrink-0" />
+                  )}
+                  {canModify && onUpdateStateBoundaries ? (
+                    <>
+                      <input
+                        type="text"
+                        value={post}
+                        placeholder="e.g. store-fund.balance == 0"
+                        onChange={(e) => {
+                          const next = [...boundaries.postConditions];
+                          next[i] = e.target.value;
+                          updatePostConditions(next);
+                        }}
+                        className="ds-input h-7 text-[11.5px] flex-1 min-w-0 font-mono"
+                      />
+                      <button
+                        type="button"
+                        aria-label="Remove post-condition"
+                        onClick={() =>
+                          updatePostConditions(boundaries.postConditions.filter((_, idx) => idx !== i))
+                        }
+                        className="ds-icon-btn w-6 h-6 shrink-0"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </>
+                  ) : (
+                    <span className={status === 'fail' ? 'text-danger' : 'text-ink/85'}>{post}</span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
+        <p className="text-[11px] text-muted leading-snug">
+          Write conditions as expressions (e.g. <code>store-fund.balance == 0</code>) to verify them live, or as plain text notes.
+        </p>
       </div>
 
       {/* Invariants */}
       <div className="p-4 space-y-3">
-        <div className="ds-eyebrow">Invariant checks</div>
-        <div className="space-y-2">
-          {invariants.map((inv) => {
-            const isValid = evaluateInvariant(inv);
-            return (
-              <div
-                key={inv.id}
-                className={`p-3 rounded-md border text-[12px] ${
-                  isValid ? 'bg-panel border-line' : 'bg-danger-soft border-[#f2c2be]'
-                }`}
-              >
-                <div className="flex items-start gap-2">
-                  {isValid ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-ok shrink-0 mt-0.5" />
-                  ) : (
-                    <AlertCircle className="w-3.5 h-3.5 text-danger shrink-0 mt-0.5" />
-                  )}
-                  <div className="min-w-0">
-                    <p className="text-[12px] text-ink leading-snug">{inv.description}</p>
-                    <p className="text-[10.5px] font-mono text-muted mt-1 break-words">
-                      {inv.evaluate}
-                    </p>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="ds-eyebrow">Invariant checks</div>
+            {invariants.length > 0 && (
+              <span className={`ds-badge ${failedCount > 0 ? 'ds-badge-danger' : 'ds-badge-ok'}`}>
+                {failedCount > 0 ? `${failedCount} failing` : `${passedCount}/${invariants.length} OK`}
+              </span>
+            )}
+          </div>
+          {canModify && onUpdateInvariants && (
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateInvariants([
+                  ...invariants,
+                  {
+                    id: `inv-${Date.now()}-${invariants.length}`,
+                    description: 'Balance never goes negative',
+                    evaluate: 'all balances >= 0',
+                  },
+                ])
+              }
+              className="ds-btn ds-btn-sm"
+            >
+              <Plus className="w-3 h-3" />
+              <span>Add</span>
+            </button>
+          )}
+        </div>
+
+        {invariants.length === 0 ? (
+          <p className="text-[11.5px] text-muted leading-snug">
+            No invariants defined yet. Add a rule (e.g. <code>all balances &gt;= 0</code> or{' '}
+            <code>total &lt;= budgetLimit</code>) to verify it at every step.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {invariants.map((inv, idx) => {
+              const check = evaluateInvariant(inv);
+              const isValid = check.status === 'pass';
+              const isError = check.status === 'error';
+              return (
+                <div
+                  key={inv.id || idx}
+                  className={`p-3 rounded-md border text-[12px] space-y-1.5 ${
+                    isValid
+                      ? 'bg-panel border-line'
+                      : isError
+                      ? 'bg-warn-soft border-[#ecd3a1]'
+                      : 'bg-danger-soft border-[#f2c2be]'
+                  }`}
+                >
+                  <div className="flex items-start gap-2">
+                    {isValid ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-ok shrink-0 mt-1" />
+                    ) : isError ? (
+                      <AlertTriangle className="w-3.5 h-3.5 text-warn shrink-0 mt-1" />
+                    ) : (
+                      <AlertCircle className="w-3.5 h-3.5 text-danger shrink-0 mt-1" />
+                    )}
+
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      {canModify && onUpdateInvariants ? (
+                        <>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              placeholder="What should always hold?"
+                              value={inv.description}
+                              onChange={(e) => {
+                                const next = [...invariants];
+                                next[idx] = { ...next[idx], description: e.target.value };
+                                onUpdateInvariants(next);
+                              }}
+                              className="ds-input h-7 text-[12px] flex-1 min-w-0"
+                            />
+                            <button
+                              type="button"
+                              aria-label="Remove invariant"
+                              onClick={() =>
+                                onUpdateInvariants(invariants.filter((_, i) => i !== idx))
+                              }
+                              className="ds-icon-btn w-6 h-6 shrink-0"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            placeholder="store-fund.balance >= 0"
+                            value={inv.evaluate}
+                            onChange={(e) => {
+                              const next = [...invariants];
+                              next[idx] = { ...next[idx], evaluate: e.target.value };
+                              onUpdateInvariants(next);
+                            }}
+                            className="ds-input ds-input-mono h-7 text-[11px]"
+                          />
+                        </>
+                      ) : (
+                        <>
+                          <p className="text-[12px] text-ink leading-snug">{inv.description}</p>
+                          <p className="text-[10.5px] font-mono text-muted mt-1 break-words">
+                            {inv.evaluate}
+                          </p>
+                        </>
+                      )}
+                      {isError && check.error && (
+                        <p className="text-[10.5px] text-warn leading-snug">{check.error}</p>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-        <p className="text-[11px] text-muted leading-snug">
-          An invariant is checked at every step. Write it as an expression, for example{' '}
-          <code>store-fund.balance &gt;= 0</code>.
-        </p>
+              );
+            })}
+          </div>
+        )}
+
+        <VariableChips variables={availableVariables} />
       </div>
     </div>
   );

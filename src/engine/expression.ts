@@ -20,9 +20,51 @@ export type ExprValue = number | string | boolean;
 
 export interface ExprContext {
   state: Record<string, Record<string, any>>;
+  vars?: Record<string, ExprValue>;
   token?: { amount?: number; label?: string };
   iteration?: number;
   extra?: Record<string, ExprValue>;
+}
+
+const RESERVED_VAR_NAMES = new Set([
+  'true',
+  'false',
+  'iteration',
+  'amount',
+  'token',
+  'state',
+  'vars',
+  'min',
+  'max',
+  'abs',
+  'round',
+  'floor',
+  'ceil',
+  'pow',
+]);
+
+export function isValidVariableName(name: string): boolean {
+  const trimmed = name.trim();
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(trimmed) && !RESERVED_VAR_NAMES.has(trimmed);
+}
+
+export function coerceVariableValue(
+  type: 'number' | 'string' | 'boolean',
+  raw: unknown
+): ExprValue {
+  if (type === 'number') {
+    if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+    if (typeof raw === 'boolean') return raw ? 1 : 0;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : 0;
+  }
+  if (type === 'boolean') {
+    if (typeof raw === 'boolean') return raw;
+    if (typeof raw === 'number') return raw !== 0 && !Number.isNaN(raw);
+    const s = String(raw ?? '').trim().toLowerCase();
+    return s === 'true' || s === '1' || s === 'yes';
+  }
+  return raw === undefined || raw === null ? '' : String(raw);
 }
 
 export class ExpressionError extends Error {}
@@ -270,12 +312,15 @@ class Parser {
     if (name === 'iteration') return this.ctx.iteration ?? 0;
 
     const extra = this.ctx.extra || {};
+    const vars = this.ctx.vars || {};
     if (Object.prototype.hasOwnProperty.call(extra, name)) return extra[name];
+    if (Object.prototype.hasOwnProperty.call(vars, name)) return vars[name];
 
     let path = name;
     if (path.startsWith('state.')) path = path.slice(6);
     if (path.startsWith('vars.')) {
       const key = path.slice(5);
+      if (Object.prototype.hasOwnProperty.call(vars, key)) return vars[key];
       if (Object.prototype.hasOwnProperty.call(extra, key)) return extra[key];
       throw new ExpressionError(`Unknown variable "${key}"`);
     }
@@ -328,4 +373,17 @@ export function valueToText(value: ExprValue): string {
     return Number.isInteger(value) ? String(value) : String(Math.round(value * 10000) / 10000);
   }
   return String(value);
+}
+
+/**
+ * Replaces `{{expr}}` placeholders in a text template with evaluated values
+ * from the simulation context (variables, data store fields, token fields).
+ * Leaves unrecognized placeholders untouched so templates never crash.
+ */
+export function interpolateTemplate(template: string, ctx: ExprContext): string {
+  if (!template || !template.includes('{{')) return template;
+  return template.replace(/\{\{([^}]+)\}\}/g, (match, rawExpr) => {
+    const res = evaluateExpression(String(rawExpr).trim(), ctx);
+    return res.ok ? valueToText(res.value) : match;
+  });
 }

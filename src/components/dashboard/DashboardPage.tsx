@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Copy, FolderOpen, Lock, Play, Plus, Trash2 } from 'lucide-react';
 import { SiteHeader } from '../SiteHeader';
+import { SiteFooter } from '../SiteFooter';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useSimulationsStore } from '../../store/useSimulationsStore';
 import posthog, { isPostHogConfigured } from '../../lib/posthog';
@@ -249,6 +250,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenAuthModal })
           </>
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 };

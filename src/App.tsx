@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Scene, FlowNode, FlowEdge, FlowNodeType, SimulationStepRecord, TokenPacketData } from './types/flow';
+import { Scene, FlowNode, FlowEdge, FlowNodeType, SimulationStepRecord, StateBoundaries, TokenPacketData, VariableDeclaration, VariableValue } from './types/flow';
 import { TEMPLATES } from './data/defaultTemplates';
 import { SimulationCompiler } from './engine/simulationEngine';
 import { Header } from './components/Header';
@@ -18,6 +18,9 @@ import { LandingPage } from './components/landing/LandingPage';
 import { DocumentationPage } from './components/docs/DocumentationPage';
 import { AboutPage } from './components/about/AboutPage';
 import { DashboardPage } from './components/dashboard/DashboardPage';
+import { PrivacyPage } from './components/legal/PrivacyPage';
+import { TermsPage } from './components/legal/TermsPage';
+import { ContactPage } from './components/contact/ContactPage';
 import { SimulationVideoRecorder } from './engine/videoRecorder';
 import { parseSharedSceneFromLocation } from './utils/shareUtils';
 import { useAuthStore } from './store/useAuthStore';
@@ -66,6 +69,9 @@ export default function App() {
   const isSimulatorRoute = pathname === '/simulator' || pathname.startsWith('/simulator/');
   const isAboutRoute = pathname === '/about';
   const isDashboardRoute = pathname === '/dashboard';
+  const isContactRoute = pathname === '/contact';
+  const isPrivacyRoute = pathname === '/privacy';
+  const isTermsRoute = pathname === '/terms';
   const routeSceneId =
     isSimulatorRoute && pathname.length > '/simulator'.length
       ? decodeURIComponent(pathname.slice('/simulator/'.length))
@@ -78,8 +84,11 @@ export default function App() {
   //   /simulator/:sceneId -> workspace with that simulation loaded
   //   /dashboard   -> signed-in user's simulations
   //   /about       -> about page
+  //   /contact     -> contact page
+  //   /privacy     -> privacy policy
+  //   /terms       -> terms of service
   // Old links (?flow=..., ?sim=..., ?docs=true, #flow=...) still work and redirect.
-  let currentView: 'landing' | 'docs' | 'simulator' | 'about' | 'dashboard' = 'landing';
+  let currentView: 'landing' | 'docs' | 'simulator' | 'about' | 'dashboard' | 'contact' | 'privacy' | 'terms' = 'landing';
   if (isDocsRoute) {
     currentView = 'docs';
   } else if (isSimulatorRoute) {
@@ -88,6 +97,12 @@ export default function App() {
     currentView = 'about';
   } else if (isDashboardRoute) {
     currentView = 'dashboard';
+  } else if (isContactRoute) {
+    currentView = 'contact';
+  } else if (isPrivacyRoute) {
+    currentView = 'privacy';
+  } else if (isTermsRoute) {
+    currentView = 'terms';
   } else if (pathname === '/') {
     const params = new URLSearchParams(location.search);
     const legacySim =
@@ -108,7 +123,7 @@ export default function App() {
 
   // Redirect legacy URLs and unknown paths to their canonical route
   useEffect(() => {
-    if (isDocsRoute || isSimulatorRoute || isAboutRoute || isDashboardRoute) return;
+    if (isDocsRoute || isSimulatorRoute || isAboutRoute || isDashboardRoute || isContactRoute || isPrivacyRoute || isTermsRoute) return;
     if (pathname !== '/') {
       navigate('/', { replace: true });
       return;
@@ -128,7 +143,7 @@ export default function App() {
     if (simId) {
       navigate(`/simulator/${encodeURIComponent(simId)}`, { replace: true });
     }
-  }, [location, pathname, isDocsRoute, isSimulatorRoute, isAboutRoute, isDashboardRoute, navigate]);
+  }, [location, pathname, isDocsRoute, isSimulatorRoute, isAboutRoute, isDashboardRoute, isContactRoute, isPrivacyRoute, isTermsRoute, navigate]);
 
   // Scroll to top on route change
   useEffect(() => {
@@ -246,6 +261,7 @@ export default function App() {
   const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
   const [speedMultiplier, setSpeedMultiplier] = useState<number>(1);
   const [liveEntitiesState, setLiveEntitiesState] = useState<Record<string, Record<string, any>>>({});
+  const [liveVariables, setLiveVariables] = useState<Record<string, VariableValue>>({});
 
   // Active step highlights
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
@@ -290,13 +306,19 @@ export default function App() {
 
     if (steps.length > 0) {
       setLiveEntitiesState(steps[0].entitySnapshot || initialStates);
+      setLiveVariables(steps[0].variablesSnapshot || {});
       setActiveNodeId(steps[0].nodeId);
       setActiveEdgeId(steps[0].edgeTraversedId || null);
       setActiveToken(steps[0].token || null);
       setParallelTokens(tokensForStep(steps[0]));
       setCurrentStepIndex(0);
     } else {
+      const initialVars: Record<string, VariableValue> = {};
+      (currentScene.variables || []).forEach((v) => {
+        if (v.name?.trim()) initialVars[v.name.trim()] = v.initialValue;
+      });
       setLiveEntitiesState(initialStates);
+      setLiveVariables(initialVars);
       setActiveNodeId(null);
       setActiveEdgeId(null);
       setActiveToken(null);
@@ -310,6 +332,7 @@ export default function App() {
   // This ensures moving/dragging nodes on all axes is 120 FPS fluid and never resets or interrupts playback!
   const topologyKey = JSON.stringify({
     id: scene.id,
+    variables: scene.variables || [],
     nodes: scene.nodes.map((n) => ({
       id: n.id,
       type: n.type,
@@ -317,18 +340,25 @@ export default function App() {
       subType: (n as any).subType,
       state: (n as any).state,
       valueAmount: (n as any).valueAmount,
+      valueExpression: (n as any).valueExpression,
+      declaredVariables: (n as any).declaredVariables,
       currency: (n as any).currency,
       unit: n.unit,
       ruleType: (n as any).ruleType,
       splitA: (n as any).splitPercentageA,
+      splitAExpr: (n as any).splitPercentageAExpression,
       splitB: (n as any).splitPercentageB,
       thresholdValue: (n as any).thresholdValue,
+      thresholdValueExpr: (n as any).thresholdValueExpression,
       thresholdVariable: (n as any).thresholdVariable,
       thresholdOperator: (n as any).thresholdOperator,
       conditionExpression: (n as any).conditionExpression,
       maxIterations: (n as any).maxIterations,
+      maxIterationsExpr: (n as any).maxIterationsExpression,
       loopCondition: (n as any).loopCondition,
       loopVariable: (n as any).loopVariable,
+      outputTemplate: (n as any).outputTemplate,
+      templateDesc: n.description?.includes('{{') ? n.description : undefined,
       assignments: (n as any).assignments,
       stateConstraint: (n as any).stateConstraint,
       ioType: (n as any).ioType,
@@ -367,6 +397,7 @@ export default function App() {
         setActiveToken(step.token || null);
         setParallelTokens(tokensForStep(step));
         setLiveEntitiesState(step.entitySnapshot);
+        setLiveVariables(step.variablesSnapshot || {});
       }
     }
   }, [stepRecords]);
@@ -400,6 +431,7 @@ export default function App() {
     setActiveToken(step.token || null);
     setParallelTokens(tokensForStep(step));
     setLiveEntitiesState(step.entitySnapshot);
+    setLiveVariables(step.variablesSnapshot || {});
   }, [stepRecords]);
 
   // End of run: keep the last node active but turn off the last connector.
@@ -543,6 +575,7 @@ export default function App() {
     setActiveToken(step.token || null);
     setParallelTokens(tokensForStep(step));
     setLiveEntitiesState(step.entitySnapshot);
+    setLiveVariables(step.variablesSnapshot || {});
   }, [stepRecords, location.search]);
 
   // Automated Canvas Video Recording (Available to everyone, including public viewers!)
@@ -617,6 +650,7 @@ export default function App() {
           setActiveToken(step.token || null);
           setParallelTokens(tokensForStep(step));
           setLiveEntitiesState(step.entitySnapshot);
+          setLiveVariables(step.variablesSnapshot || {});
           return nextIdx;
         } else {
           completeSimulation();
@@ -1007,6 +1041,30 @@ export default function App() {
     }));
   };
 
+  const handleUpdateSceneVariables = (next: VariableDeclaration[]) => {
+    if (!canModify) return;
+    setScene((prev) => ({
+      ...prev,
+      variables: next,
+    }));
+  };
+
+  const handleUpdateInvariants = (next: NonNullable<Scene['invariants']>) => {
+    if (!canModify) return;
+    setScene((prev) => ({
+      ...prev,
+      invariants: next,
+    }));
+  };
+
+  const handleUpdateStateBoundaries = (next: StateBoundaries) => {
+    if (!canModify) return;
+    setScene((prev) => ({
+      ...prev,
+      stateBoundaries: next,
+    }));
+  };
+
   const handleDeleteEdge = (edgeId: string) => {
     if (!canModify) {
       handleForkCurrentScene();
@@ -1164,6 +1222,48 @@ export default function App() {
     );
   }
 
+  // View: Contact Page
+  if (currentView === 'contact') {
+    return (
+      <>
+        <ContactPage onOpenAuthModal={handleOpenAuthModal} />
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          initialMode={authModalMode}
+          onClose={closeAuthModal}
+        />
+      </>
+    );
+  }
+
+  // View: Privacy Policy Page
+  if (currentView === 'privacy') {
+    return (
+      <>
+        <PrivacyPage onOpenAuthModal={handleOpenAuthModal} />
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          initialMode={authModalMode}
+          onClose={closeAuthModal}
+        />
+      </>
+    );
+  }
+
+  // View: Terms of Service Page
+  if (currentView === 'terms') {
+    return (
+      <>
+        <TermsPage onOpenAuthModal={handleOpenAuthModal} />
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          initialMode={authModalMode}
+          onClose={closeAuthModal}
+        />
+      </>
+    );
+  }
+
   // View: Interactive Simulator Workspace
   return (
     <div className="flex flex-col h-screen w-screen bg-canvas text-ink overflow-hidden font-sans">
@@ -1286,6 +1386,7 @@ export default function App() {
           selectedNode={selectedNode}
           selectedEdge={selectedEdge}
           liveEntitiesState={liveEntitiesState}
+          liveVariables={liveVariables}
           stepRecords={stepRecords}
           currentStepIndex={currentStepIndex}
           activeNodeId={activeNodeId}
@@ -1299,6 +1400,9 @@ export default function App() {
           onDeleteNode={handleDeleteNode}
           onUpdateEdge={handleUpdateEdge}
           onDeleteEdge={handleDeleteEdge}
+          onUpdateSceneVariables={handleUpdateSceneVariables}
+          onUpdateInvariants={handleUpdateInvariants}
+          onUpdateStateBoundaries={handleUpdateStateBoundaries}
           onSelectStep={applyStepIndex}
         />
       </div>

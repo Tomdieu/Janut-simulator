@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { ArrowRight, BookOpen, Code, Globe, Github, Layers, Mail, Play, Shield, Share2, UserPlus, Users, Video } from 'lucide-react';
+import { ArrowRight, BookOpen, Code, Globe, Github, Play, Shield, Share2, UserPlus, Users, Video } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { SiteHeader } from '../SiteHeader';
+import { SiteFooter } from '../SiteFooter';
 
 interface AboutPageProps {
   onOpenSimulator: () => void;
@@ -291,31 +292,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="border-t border-line mt-auto">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-[12px] text-muted">
-          <div className="flex items-center gap-2">
-            <Layers className="w-3.5 h-3.5 text-faint" />
-            <span>Janut Simulator · Visual flow and system logic modeler</span>
-          </div>
-          <div className="flex items-center gap-6">
-            <button
-              onClick={onNavigateDocs}
-              className="inline-flex items-center gap-1.5 hover:text-ink transition-colors"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>Documentation & guide</span>
-            </button>
-            <a
-              href="mailto:ivan.tomdieu@gmail.com"
-              className="inline-flex items-center gap-1.5 hover:text-ink transition-colors"
-            >
-              <Mail className="w-3.5 h-3.5" />
-              <span>Get in touch</span>
-            </a>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 };

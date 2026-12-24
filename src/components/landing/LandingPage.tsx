@@ -3,7 +3,6 @@ import {
   Play,
   Share2,
   Shield,
-  Layers,
   ArrowRight,
   Video,
   Lock,
@@ -15,13 +14,13 @@ import {
   AlertTriangle,
   X,
   Trash2,
-  BookOpen,
 } from 'lucide-react';
 import { TEMPLATES } from '../../data/defaultTemplates';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useSimulationsStore } from '../../store/useSimulationsStore';
 import { Scene } from '../../types/flow';
 import { SiteHeader } from '../SiteHeader';
+import { SiteFooter } from '../SiteFooter';
 
 interface LandingPageProps {
   onOpenSimulator: (sceneId?: string) => void;
@@ -58,8 +57,6 @@ const TRACE_STEPS = [
 export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenSimulator,
   onOpenAuthModal,
-  onNavigateDocs,
-  onNavigateAbout,
 }) => {
   const { currentUser, isAuthenticated } = useAuthStore();
   const {
@@ -694,34 +691,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="border-t border-line">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-[12px] text-muted">
-          <div className="flex items-center gap-2">
-            <Layers className="w-3.5 h-3.5 text-faint" />
-            <span>Janut Simulator · Visual flow and system logic modeler</span>
-          </div>
-          <div className="flex items-center gap-5">
-            {onNavigateDocs && (
-              <button
-                onClick={onNavigateDocs}
-                className="inline-flex items-center gap-1.5 hover:text-ink transition-colors"
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>Documentation & guide</span>
-              </button>
-            )}
-            {onNavigateAbout && (
-              <button
-                onClick={onNavigateAbout}
-                className="inline-flex items-center gap-1.5 hover:text-ink transition-colors"
-              >
-                <span>About</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 };

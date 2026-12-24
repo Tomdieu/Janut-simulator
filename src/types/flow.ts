@@ -35,9 +35,21 @@ export interface Swimlane {
   height: number;
 }
 
+export type VariableType = 'number' | 'string' | 'boolean';
+export type VariableValue = number | string | boolean;
+
+export interface VariableDeclaration {
+  id: string;
+  name: string;         // Identifier used in expressions, e.g. "orderAmount"
+  type: VariableType;
+  initialValue: VariableValue;
+  expression?: string;  // Optional formula evaluated at declaration time
+  description?: string;
+}
+
 export interface StateAssignment {
-  target: string;     // e.g. "store-campaign-fund.balance"
-  expression: string; // e.g. "balance + token.amount"
+  target: string;     // Variable name (e.g. "tax" / "vars.tax") or store field (e.g. "store-campaign-fund.balance")
+  expression: string; // e.g. "balance + token.amount" or "orderAmount * taxRate"
 }
 
 export interface BaseNode {
@@ -48,7 +60,7 @@ export interface BaseNode {
   position: Position;
   swimlaneId?: string; // Lane assignment for cross-functional swimlanes
   unit?: string;       // e.g. "$", "credits", "units", "pts", "records"
-  assignments?: StateAssignment[]; // State field updates executed when this node runs
+  assignments?: StateAssignment[]; // Variable or state field updates executed when this node runs
 }
 
 // 1. Start / End Terminator Node (State Boundaries)
@@ -64,6 +76,7 @@ export interface ProcessNode extends BaseNode {
   category?: string;
   actorId?: string;
   valueAmount?: number;
+  valueExpression?: string; // Optional formula to compute outgoing token amount from variables/state
   currency?: string;
   targetEntityId?: string;
   customParameters?: Record<string, any>;
@@ -79,6 +92,7 @@ export interface DecisionNode extends BaseNode {
   falseBranchLabel?: string;
   // Percentage split
   splitPercentageA?: number;
+  splitPercentageAExpression?: string; // Optional formula/variable for branch A %
   splitPercentageB?: number;
   branchALabel?: string;
   branchBLabel?: string;
@@ -86,6 +100,7 @@ export interface DecisionNode extends BaseNode {
   thresholdVariable?: string;
   thresholdOperator?: '>=' | '<=' | '==' | '>' | '<';
   thresholdValue?: number;
+  thresholdValueExpression?: string; // Optional variable/formula to compare against
 }
 
 // 4. Input / Output Node (I/O)
@@ -94,7 +109,10 @@ export interface InputOutputNode extends BaseNode {
   ioType: 'input' | 'output';
   resourceType: 'user_entry' | 'api_payload' | 'document' | 'receipt' | 'sensor_data';
   payloadSchema?: string;
+  outputTemplate?: string; // Optional text template with {{varName}} or {{expr}} placeholders
   valueAmount?: number;
+  valueExpression?: string; // Optional formula to compute outgoing token amount from variables/state
+  declaredVariables?: VariableDeclaration[]; // Variables declared/initialized when this input runs
 }
 
 // 5. Data Store Node (Persistence)
@@ -127,6 +145,7 @@ export interface LoopNode extends BaseNode {
   loopVariable: string;       // e.g. "donor_count" or "attempts"
   currentIteration?: number;
   maxIterations: number;      // e.g. 3 iterations
+  maxIterationsExpression?: string; // Optional variable/formula for max iterations
   loopCondition: string;      // e.g. "Iteration < 3"
   continueBranchLabel?: string;
   exitBranchLabel?: string;
@@ -194,6 +213,7 @@ export interface Scene {
   stateBoundaries?: StateBoundaries;
   nodes: FlowNode[];
   edges: FlowEdge[];
+  variables?: VariableDeclaration[];
   invariants?: Array<{
     id: string;
     description: string;
@@ -258,6 +278,7 @@ export interface SimulationStepRecord {
   detail: string;
   mutations: StateMutation[];
   entitySnapshot: Record<string, Record<string, any>>;
+  variablesSnapshot?: Record<string, VariableValue>;
   activeSwimlaneId?: string;
 }
 

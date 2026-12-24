@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { SEO_PAGES, SITE_URL, type SeoPage } from '../data/seoPages';
 
-export type AppView = 'landing' | 'docs' | 'simulator' | 'about' | 'dashboard';
+export type AppView = 'landing' | 'docs' | 'simulator' | 'about' | 'dashboard' | 'contact' | 'privacy' | 'terms';
 
 function pageForView(view: AppView): SeoPage {
   const path = view === 'landing' ? '/' : `/${view}`;
