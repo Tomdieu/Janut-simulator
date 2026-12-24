@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { SiteHeader } from '../SiteHeader';
 import {
   ArrowRight,
   BookOpen,
@@ -201,12 +202,12 @@ interface DocSection {
 }
 
 export function DocumentationPage({
-  onNavigateHome,
   onOpenSimulator,
+  onOpenAuthModal,
 }: {
   onNavigateHome?: () => void;
   onOpenSimulator?: (templateId?: string) => void;
-  onOpenAuthModal?: () => void;
+  onOpenAuthModal?: (mode?: 'signin' | 'signup') => void;
   onOpenSimulationsManager?: () => void;
 }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -813,24 +814,13 @@ net_pay.balance >= 0`}
 
   return (
     <div className="min-h-screen bg-panel text-ink flex flex-col font-sans">
-      {/* Navbar */}
-      <header className="sticky top-0 z-40 bg-panel/90 backdrop-blur-md border-b border-line">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
-          <Link to="/" className="flex items-center gap-2.5 text-left shrink-0">
-            <span className="w-6 h-6 rounded-[6px] bg-ink text-white flex items-center justify-center">
-              <svg width="14" height="14" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                <rect x="1" y="1.5" width="4" height="4" rx="0.75" fill="currentColor" />
-                <rect x="7" y="1.5" width="4" height="4" rx="0.75" stroke="currentColor" strokeWidth="1.1" />
-                <rect x="4" y="7" width="4" height="3.5" rx="0.75" stroke="currentColor" strokeWidth="1.1" />
-              </svg>
-            </span>
-            <span className="text-[15px] font-semibold tracking-tight">Janut</span>
-            <span className="text-[10px] font-mono text-faint border border-line rounded px-1.5 py-0.5 leading-none">
-              Docs
-            </span>
-          </Link>
+      {/* Shared site header */}
+      <SiteHeader active="docs" onOpenAuthModal={onOpenAuthModal} />
 
-          <nav className="hidden md:flex items-center gap-6 text-[13px] text-muted">
+      {/* Docs section nav and search */}
+      <div className="border-b border-line bg-subtle">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <nav className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-muted">
             <button onClick={() => handleJump('getting-started')} className="hover:text-ink transition-colors">
               Guide
             </button>
@@ -849,7 +839,7 @@ net_pay.balance >= 0`}
           </nav>
 
           <div className="flex items-center gap-2">
-            <div className="hidden sm:flex items-center relative w-48 lg:w-56">
+            <div className="flex items-center relative flex-1 sm:flex-initial sm:w-56">
               <Search className="w-3.5 h-3.5 text-faint absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -859,20 +849,16 @@ net_pay.balance >= 0`}
                 className="ds-input h-8 pl-8 text-[12px]"
               />
             </div>
-            <button onClick={onNavigateHome} className="ds-btn ds-btn-ghost ds-btn-sm">
-              <Home className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Home</span>
-            </button>
             <button
               onClick={() => onOpenSimulator?.()}
-              className="ds-btn ds-btn-primary ds-btn-sm"
+              className="ds-btn ds-btn-primary ds-btn-sm shrink-0"
             >
               <span>Open simulator</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
-      </header>
+      </div>
 
       {/* Hero */}
       <section className="border-b border-line">
