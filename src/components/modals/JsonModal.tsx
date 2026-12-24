@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, Upload, Copy, Check, X } from 'lucide-react';
 import { Scene } from '../../types/flow';
+import posthog, { isPostHogConfigured } from '../../lib/posthog';
 
 interface JsonModalProps {
   scene: Scene;
@@ -23,11 +24,13 @@ export const JsonModal: React.FC<JsonModalProps> = ({
 
   const handleCopy = () => {
     navigator.clipboard.writeText(jsonText);
+    if (isPostHogConfigured) posthog.capture('scene_json_copied', { scene_id: scene.id });
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   const handleDownload = () => {
+    if (isPostHogConfigured) posthog.capture('scene_json_downloaded', { scene_id: scene.id });
     const blob = new Blob([jsonText], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -45,10 +48,12 @@ export const JsonModal: React.FC<JsonModalProps> = ({
         return;
       }
       setErrorMsg(null);
+      if (isPostHogConfigured) posthog.capture('scene_json_imported', { scene_id: scene.id });
       onLoadScene(parsed);
       onClose();
     } catch (err: any) {
       setErrorMsg(`JSON parse error: ${err.message}`);
+      if (isPostHogConfigured) posthog.captureException(err, { context: 'json_import', scene_id: scene.id });
     }
   };
 
