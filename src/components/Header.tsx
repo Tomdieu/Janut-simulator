@@ -11,6 +11,7 @@ import {
   LogOut,
   FolderOpen,
   BookOpen,
+  Users,
 } from 'lucide-react';
 import { Scene } from '../types/flow';
 import { TEMPLATES } from '../data/defaultTemplates';
@@ -32,6 +33,7 @@ interface HeaderProps {
   onForkScene?: () => void;
   onNavigateLanding?: () => void;
   onNavigateDocs?: () => void;
+  onNavigateAbout?: () => void;
   onOpenAuthModal?: (mode?: 'signin' | 'signup') => void;
 }
 
@@ -50,6 +52,7 @@ export const Header: React.FC<HeaderProps> = ({
   onForkScene,
   onNavigateLanding,
   onNavigateDocs,
+  onNavigateAbout,
   onOpenAuthModal,
 }) => {
   const { currentUser, isAuthenticated, logout } = useAuthStore();
@@ -208,6 +211,17 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <BookOpen className="w-3.5 h-3.5" />
             <span className="hidden xl:inline">Docs</span>
+          </button>
+        )}
+
+        {onNavigateAbout && (
+          <button
+            onClick={onNavigateAbout}
+            title="Open the about page"
+            className="ds-btn ds-btn-ghost ds-btn-sm hidden sm:inline-flex"
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>About</span>
           </button>
         )}
 
