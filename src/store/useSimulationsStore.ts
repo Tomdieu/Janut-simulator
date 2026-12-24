@@ -1,40 +1,26 @@
 import { create } from 'zustand';
-import { Scene, FlowchartType, FlowNode, FlowEdge } from '../types/flow';
+import { Scene, FlowchartType } from '../types/flow';
 import { TEMPLATES } from '../data/defaultTemplates';
-import { User } from './useAuthStore';
+import type { User } from './useAuthStore';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 const STORAGE_SIMULATIONS_KEY = 'janut_user_simulations';
 
-// High-fidelity pre-seeded user simulations for default accounts
-const SEED_USER_SIMULATIONS: Scene[] = [
-  {
-    id: 'sim-ivan-escrow-v2',
-    title: 'GoFundMe Escrow & Multi-Stage Payout',
-    subtitle: 'Production Escrow with Looping Donors, 10% Platform Fee & ACH Wire',
-    description:
-      'Production-grade donation collection pipeline with KYC pre-conditions, real-time escrow accounting, iterative micro-donations loop, and treasury split balance check.',
-    category: 'Crowdfunding & Process Flowchart',
-    flowchartType: 'process',
-    ownerId: 'user-ivan',
-    ownerName: 'Ivan Tomdieu',
+function cloneTemplate(templateIndex: number, id: string, ownerId: string, ownerName: string): Scene {
+  const template = TEMPLATES[templateIndex];
+  const copy = JSON.parse(JSON.stringify(template)) as Scene;
+  return {
+    ...copy,
+    id,
+    ownerId,
+    ownerName,
     isPublicTemplate: false,
-    stateBoundaries: {
-      preConditions: [
-        'Creator Authenticated == true',
-        'Campaign Draft Metadata Validated',
-        'Stripe KYC Verification Passed',
-      ],
-      postConditions: [
-        'Campaign Escrow Fund Balance == $0.00',
-        'Platform Treasury Net Commission Retained',
-        'Owner Bank Account Disbursed via ACH',
-        'Immutable Financial Audit Receipt Generated',
-      ],
-    },
-    nodes: JSON.parse(JSON.stringify(TEMPLATES[0].nodes)),
-    edges: JSON.parse(JSON.stringify(TEMPLATES[0].edges)),
-    invariants: JSON.parse(JSON.stringify(TEMPLATES[0].invariants || [])),
-  },
+  };
+}
+
+// High-fidelity pre-seeded user simulations for guest mode (no account)
+const SEED_USER_SIMULATIONS: Scene[] = [
+  cloneTemplate(1, 'sim-ivan-order-flow', 'user-ivan', 'Ivan Tomdieu'),
   {
     id: 'sim-ivan-microservices',
     title: 'SaaS Subscription Churn & Billing Loop',
@@ -130,21 +116,7 @@ const SEED_USER_SIMULATIONS: Scene[] = [
       },
     ],
   },
-  {
-    id: 'sim-sarah-swimlane',
-    title: 'Cross-Functional Swimlane: Order Fulfillment & 3PL',
-    subtitle: 'Customer, Platform API, and Warehouse Fulfillment Coordination',
-    description:
-      'Swimlane architecture tracking order placement from client cart to platform debit authorization down to warehouse barcode scanning and pick-and-pack fulfillment.',
-    category: 'Cross-Functional Swimlane',
-    flowchartType: 'swimlane',
-    ownerId: 'user-sarah',
-    ownerName: 'Sarah Miller',
-    isPublicTemplate: false,
-    swimlanes: JSON.parse(JSON.stringify(TEMPLATES[1].swimlanes || [])),
-    nodes: JSON.parse(JSON.stringify(TEMPLATES[1].nodes)),
-    edges: JSON.parse(JSON.stringify(TEMPLATES[1].edges)),
-  },
+  cloneTemplate(4, 'sim-sarah-refund-triage', 'user-sarah', 'Sarah Miller'),
   {
     id: 'sim-sarah-escrow-ledger',
     title: 'Multi-Sig Escrow Milestone Release',
@@ -221,34 +193,8 @@ const SEED_USER_SIMULATIONS: Scene[] = [
       },
     ],
   },
-  {
-    id: 'sim-alex-telemetry',
-    title: 'Edge IoT Sensor Ingestion & Telemetry Stream',
-    subtitle: 'Data Flow Diagram: MQTT Ingestion, In-Memory Ring Buffer & Hot Archive',
-    description:
-      'Continuous streaming architecture receiving high-frequency temperature and pressure readings, buffering in Redis, and indexing into cold object storage.',
-    category: 'Data Flow Diagrams (DFD)',
-    flowchartType: 'dfd',
-    ownerId: 'user-alex',
-    ownerName: 'Alex Rivera',
-    isPublicTemplate: false,
-    nodes: JSON.parse(JSON.stringify(TEMPLATES[2].nodes)),
-    edges: JSON.parse(JSON.stringify(TEMPLATES[2].edges)),
-  },
-  {
-    id: 'sim-alex-cloud-autoscale',
-    title: 'Cloud Gateway, Memory Cache & Disk Persistence',
-    subtitle: 'System Flowchart: API Gateway Load Balancer & Replica Sync',
-    description:
-      'Models request routing through NGINX reverse proxy into dual microservice containers with read-through cache and write-behind replication.',
-    category: 'System Flowcharts',
-    flowchartType: 'system',
-    ownerId: 'user-alex',
-    ownerName: 'Alex Rivera',
-    isPublicTemplate: false,
-    nodes: JSON.parse(JSON.stringify(TEMPLATES[3].nodes)),
-    edges: JSON.parse(JSON.stringify(TEMPLATES[3].edges)),
-  },
+  cloneTemplate(5, 'sim-alex-payroll-flow', 'user-alex', 'Alex Rivera'),
+  cloneTemplate(2, 'sim-alex-inventory-reorder', 'user-alex', 'Alex Rivera'),
 ];
 
 function getStoredSimulations(): Scene[] {
@@ -274,8 +220,104 @@ function persistSimulations(simulations: Scene[]): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Cloud rows (Supabase)
+// ---------------------------------------------------------------------------
+interface SimulationRow {
+  id: string;
+  owner_id: string;
+  title: string;
+  subtitle: string | null;
+  description: string | null;
+  category: string | null;
+  flowchart_type: string | null;
+  data: Scene | null;
+  is_public: boolean | null;
+  share_slug: string | null;
+  updated_at?: string | null;
+}
+
+function rowToScene(row: SimulationRow): Scene {
+  const data = (row.data || {}) as Partial<Scene>;
+  return {
+    ...(data as Scene),
+    id: row.id,
+    title: row.title || data.title || 'Untitled Flowchart',
+    subtitle: row.subtitle ?? data.subtitle ?? '',
+    description: row.description ?? data.description ?? '',
+    category: row.category ?? data.category ?? 'Custom',
+    flowchartType: (row.flowchart_type as FlowchartType) || data.flowchartType || 'process',
+    ownerId: row.owner_id,
+    ownerName: data.ownerName,
+    isPublicTemplate: false,
+    isPublicShare: Boolean(row.is_public),
+    shareSlug: row.share_slug || undefined,
+    nodes: Array.isArray(data.nodes) ? data.nodes : [],
+    edges: Array.isArray(data.edges) ? data.edges : [],
+  };
+}
+
+function sceneToRow(scene: Scene, ownerId: string) {
+  return {
+    id: scene.id,
+    owner_id: ownerId,
+    title: scene.title,
+    subtitle: scene.subtitle ?? null,
+    description: scene.description ?? null,
+    category: scene.category ?? null,
+    flowchart_type: scene.flowchartType || 'process',
+    data: scene,
+  };
+}
+
+function makeShareSlug(): string {
+  const alphabet = 'abcdefghijkmnpqrstuvwxyz23456789';
+  const bytes = new Uint8Array(10);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  let slug = '';
+  for (let i = 0; i < bytes.length; i += 1) slug += alphabet[bytes[i] % alphabet.length];
+  return slug;
+}
+
+/** Reads a public shared model by its short link slug. Works without an account. */
+export async function fetchPublicSimulationBySlug(slug: string): Promise<Scene | null> {
+  if (!isSupabaseConfigured || !slug) return null;
+  try {
+    const { data, error } = await supabase
+      .from('simulations')
+      .select('*')
+      .eq('share_slug', slug)
+      .eq('is_public', true)
+      .maybeSingle();
+    if (error) {
+      console.warn('Could not load shared simulation:', error.message);
+      return null;
+    }
+    if (!data) return null;
+    const scene = rowToScene(data as SimulationRow);
+    // A shared link gives a read-only copy. The owner can still edit it after sign-in.
+    return { ...scene, isPublicTemplate: false };
+  } catch (err) {
+    console.warn('Could not load shared simulation:', err);
+    return null;
+  }
+}
+
+// Module-level active user id. Null means guest (local storage) mode.
+let activeUserId: string | null = null;
+
 interface SimulationsState {
   simulations: Scene[];
+  loading: boolean;
+  error: string | null;
+  /** Switch between guest mode (null) and cloud mode (user id). */
+  syncForUser: (userId: string | null) => void;
+  /** Load the signed-in user's simulations from Supabase. */
+  loadForUser: (userId: string) => Promise<void>;
   getUserSimulations: (userId: string) => Scene[];
   getSimulationById: (id: string) => Scene | undefined;
   saveSimulation: (scene: Scene) => void;
@@ -284,13 +326,75 @@ interface SimulationsState {
   createBlankSimulation: (currentUser: User, title?: string, flowchartType?: FlowchartType) => Scene;
   renameSimulation: (simulationId: string, title: string, subtitle?: string, description?: string) => void;
   resetToDefaults: () => void;
+  /** Publish a simulation to a short public link. Returns the slug. */
+  createShareLink: (scene: Scene) => Promise<{ success: boolean; slug?: string; error?: string }>;
+  /** Remove the public link for a simulation. */
+  unpublishSimulation: (sceneId: string) => Promise<{ success: boolean; error?: string }>;
 }
 
 export const useSimulationsStore = create<SimulationsState>((set, get) => {
-  const initialSims = getStoredSimulations();
+  const persistScene = (scene: SceneWithTimestamp) => {
+    const ownerId = activeUserId && scene.ownerId === activeUserId ? activeUserId : null;
+    if (ownerId && isSupabaseConfigured) {
+      void (async () => {
+        const { error } = await supabase
+          .from('simulations')
+          .upsert(sceneToRow(scene, ownerId), { onConflict: 'id' });
+        if (error) {
+          console.warn('Could not save simulation to Supabase:', error.message);
+          set({ error: error.message });
+        }
+      })();
+    } else {
+      persistSimulations(get().simulations);
+    }
+  };
+
+  const upsertLocalState = (scene: Scene) => {
+    const all = get().simulations;
+    const index = all.findIndex((s) => s.id === scene.id);
+    const updated = index >= 0 ? all.map((s, i) => (i === index ? scene : s)) : [scene, ...all];
+    set({ simulations: updated });
+  };
+
+  const nowIso = () => new Date().toISOString();
 
   return {
-    simulations: initialSims,
+    simulations: getStoredSimulations(),
+    loading: false,
+    error: null,
+
+    syncForUser: (userId: string | null) => {
+      activeUserId = userId;
+      if (!userId) {
+        set({ simulations: getStoredSimulations(), loading: false, error: null });
+      }
+    },
+
+    loadForUser: async (userId: string) => {
+      activeUserId = userId;
+      if (!isSupabaseConfigured) {
+        set({ simulations: [], loading: false });
+        return;
+      }
+      set({ loading: true, error: null });
+      try {
+        const { data, error } = await supabase
+          .from('simulations')
+          .select('*')
+          .eq('owner_id', userId)
+          .order('updated_at', { ascending: false });
+        if (error) {
+          console.warn('Could not load simulations from Supabase:', error.message);
+          set({ loading: false, error: error.message });
+          return;
+        }
+        set({ simulations: (data || []).map((row) => rowToScene(row as SimulationRow)), loading: false });
+      } catch (err) {
+        console.warn('Could not load simulations from Supabase:', err);
+        set({ loading: false, error: 'Cannot reach the server. Check your internet connection.' });
+      }
+    },
 
     getUserSimulations: (userId: string) => {
       const all = get().simulations;
@@ -306,27 +410,9 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
     },
 
     saveSimulation: (scene: Scene) => {
-      const all = get().simulations;
-      const index = all.findIndex((s) => s.id === scene.id);
-
-      let updated: Scene[];
-      const sceneWithTimestamp: Scene = {
-        ...scene,
-        // Ensure updatedAt timestamp
-        ...(typeof window !== 'undefined' ? { updatedAt: new Date().toISOString() } : {}),
-      };
-
-      if (index >= 0) {
-        // Update existing simulation
-        updated = [...all];
-        updated[index] = sceneWithTimestamp;
-      } else {
-        // Insert new custom simulation
-        updated = [sceneWithTimestamp, ...all];
-      }
-
-      persistSimulations(updated);
-      set({ simulations: updated });
+      const sceneWithTimestamp: SceneWithTimestamp = { ...scene, updatedAt: nowIso() };
+      upsertLocalState(sceneWithTimestamp);
+      persistScene(sceneWithTimestamp);
     },
 
     deleteSimulation: (simulationId: string, currentUserId: string) => {
@@ -349,8 +435,8 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
         };
       }
 
-      // Authorization check: Only the owner or lead admin 'user-ivan' can delete
-      if (target.ownerId && target.ownerId !== currentUserId && currentUserId !== 'user-ivan') {
+      // Authorization check: only the owner can delete
+      if (target.ownerId && target.ownerId !== currentUserId) {
         return {
           success: false,
           error: 'Permission denied: You can only delete simulations that you created or own.',
@@ -358,8 +444,23 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
       }
 
       const updated = all.filter((s) => s.id !== simulationId);
-      persistSimulations(updated);
       set({ simulations: updated });
+
+      if (activeUserId && isSupabaseConfigured && target.ownerId === activeUserId) {
+        void (async () => {
+          const { error } = await supabase
+            .from('simulations')
+            .delete()
+            .eq('id', simulationId)
+            .eq('owner_id', activeUserId as string);
+          if (error) {
+            console.warn('Could not delete simulation from Supabase:', error.message);
+            set({ error: error.message });
+          }
+        })();
+      } else {
+        persistSimulations(updated);
+      }
 
       return { success: true };
     },
@@ -367,24 +468,29 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
     duplicateSimulation: (sourceScene: Scene, currentUser: User) => {
       const newSim: Scene = {
         ...JSON.parse(JSON.stringify(sourceScene)),
-        id: `sim-${Date.now()}`,
+        id: `sim-${currentUser.id.slice(0, 8)}-${Date.now()}`,
         title: `${sourceScene.title} (Copy)`,
         subtitle: sourceScene.subtitle || 'Customized Workflow Instance',
         ownerId: currentUser.id,
         ownerName: currentUser.name,
         isPublicTemplate: false,
+        isPublicShare: false,
+        shareSlug: undefined,
         category: 'Custom',
       };
-
-      const updated = [newSim, ...get().simulations];
-      persistSimulations(updated);
-      set({ simulations: updated });
+      const withTimestamp: SceneWithTimestamp = { ...newSim, updatedAt: nowIso() };
+      upsertLocalState(withTimestamp);
+      persistScene(withTimestamp);
       return newSim;
     },
 
-    createBlankSimulation: (currentUser: User, title: string = 'Untitled Flowchart', flowchartType: FlowchartType = 'process') => {
+    createBlankSimulation: (
+      currentUser: User,
+      title: string = 'Untitled Flowchart',
+      flowchartType: FlowchartType = 'process'
+    ) => {
       const newSim: Scene = {
-        id: `sim-${Date.now()}`,
+        id: `sim-${currentUser.id.slice(0, 8)}-${Date.now()}`,
         title: title || 'Untitled Flowchart',
         subtitle: 'Custom 2D Multi-Axis Workspace',
         description: 'New workflow simulation created from scratch.',
@@ -396,10 +502,9 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
         nodes: [],
         edges: [],
       };
-
-      const updated = [newSim, ...get().simulations];
-      persistSimulations(updated);
-      set({ simulations: updated });
+      const withTimestamp: SceneWithTimestamp = { ...newSim, updatedAt: nowIso() };
+      upsertLocalState(withTimestamp);
+      persistScene(withTimestamp);
       return newSim;
     },
 
@@ -408,21 +513,99 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
       const index = all.findIndex((s) => s.id === simulationId);
       if (index === -1) return;
 
-      const updated = [...all];
-      updated[index] = {
-        ...updated[index],
-        title: title.trim() || updated[index].title,
+      const updatedScene: SceneWithTimestamp = {
+        ...all[index],
+        title: title.trim() || all[index].title,
         ...(subtitle !== undefined ? { subtitle: subtitle.trim() } : {}),
         ...(description !== undefined ? { description: description.trim() } : {}),
+        updatedAt: nowIso(),
       };
 
-      persistSimulations(updated);
+      const updated = all.map((s, i) => (i === index ? updatedScene : s));
       set({ simulations: updated });
+      persistScene(updatedScene);
     },
 
     resetToDefaults: () => {
+      if (activeUserId) {
+        void get().loadForUser(activeUserId);
+        return;
+      }
       persistSimulations(SEED_USER_SIMULATIONS);
       set({ simulations: SEED_USER_SIMULATIONS });
     },
+
+    createShareLink: async (scene: Scene) => {
+      if (!isSupabaseConfigured) {
+        return { success: false, error: 'Supabase is not configured for this build.' };
+      }
+      if (!activeUserId || scene.ownerId !== activeUserId) {
+        return { success: false, error: 'Sign in as the owner to create a public link.' };
+      }
+
+      const ownerId = activeUserId;
+      try {
+        // Make sure the row exists before we set the link.
+        const { error: upsertError } = await supabase
+          .from('simulations')
+          .upsert(sceneToRow(scene, ownerId), { onConflict: 'id' });
+        if (upsertError) {
+          return { success: false, error: upsertError.message };
+        }
+
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          const slug = scene.shareSlug || makeShareSlug();
+          const { error } = await supabase
+            .from('simulations')
+            .update({ is_public: true, share_slug: slug })
+            .eq('id', scene.id)
+            .eq('owner_id', ownerId);
+          if (!error) {
+            const all = get().simulations;
+            const next = all.map((s) =>
+              s.id === scene.id ? { ...s, isPublicShare: true, shareSlug: slug } : s
+            );
+            set({ simulations: next });
+            return { success: true, slug };
+          }
+          // Unique conflict on the slug: try a new one.
+          if (!error.message.toLowerCase().includes('duplicate')) {
+            return { success: false, error: error.message };
+          }
+        }
+        return { success: false, error: 'Could not generate a unique link. Try again.' };
+      } catch (err) {
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Could not create the public link.',
+        };
+      }
+    },
+
+    unpublishSimulation: async (sceneId: string) => {
+      if (!isSupabaseConfigured || !activeUserId) {
+        return { success: false, error: 'Sign in to change public links.' };
+      }
+      try {
+        const { error } = await supabase
+          .from('simulations')
+          .update({ is_public: false, share_slug: null })
+          .eq('id', sceneId)
+          .eq('owner_id', activeUserId);
+        if (error) return { success: false, error: error.message };
+        const next = get().simulations.map((s) =>
+          s.id === sceneId ? { ...s, isPublicShare: false, shareSlug: undefined } : s
+        );
+        set({ simulations: next });
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Could not remove the public link.',
+        };
+      }
+    },
   };
 });
+
+type SceneWithTimestamp = Scene & { updatedAt?: string };
