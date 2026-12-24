@@ -81,7 +81,6 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="hidden lg:flex items-center gap-1.5 px-2 h-6 rounded-md bg-warn-soft border border-[#ecd3a1] text-[11px] font-medium text-warn">
             <Lock className="w-3 h-3 shrink-0" />
             <span>Read-only</span>
-            {scene.ownerName && <span className="text-warn/70">· {scene.ownerName}</span>}
           </div>
         ) : (
           <div className="hidden lg:flex items-center gap-1.5 px-2 h-6 rounded-md bg-ok-soft border border-[#b7e2cc] text-[11px] font-medium text-ok">
