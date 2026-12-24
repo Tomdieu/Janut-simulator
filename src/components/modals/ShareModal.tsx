@@ -1,19 +1,22 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  Share2,
   Copy,
   Check,
   X,
   Download,
   Link,
-  Layers,
-  Sparkles,
-  ExternalLink,
-  Play,
   FileCode,
+  Share2,
+  ExternalLink,
+  Globe,
+  Lock,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import { Scene } from '../../types/flow';
 import { getShareableUrl } from '../../utils/shareUtils';
+import { useAuthStore } from '../../store/useAuthStore';
+import { useSimulationsStore } from '../../store/useSimulationsStore';
 
 interface ShareModalProps {
   scene: Scene;
@@ -28,13 +31,31 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   isOpen,
   onClose,
 }) => {
+  const { currentUser, isAuthenticated } = useAuthStore();
+  const { createShareLink, unpublishSimulation } = useSimulationsStore();
+
   const [includeStep, setIncludeStep] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
   const [copiedMd, setCopiedMd] = useState<boolean>(false);
+  const [publicSlug, setPublicSlug] = useState<string | null>(scene.shareSlug || null);
+  const [working, setWorking] = useState<boolean>(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+
+  const isOwner = Boolean(isAuthenticated && currentUser && scene.ownerId === currentUser.id);
+
+  useEffect(() => {
+    setPublicSlug(scene.shareSlug || null);
+  }, [scene.id, scene.shareSlug]);
 
   if (!isOpen) return null;
 
-  const shareUrl = getShareableUrl(scene, includeStep ? currentStepIndex : undefined);
+  const stepSuffix =
+    includeStep && currentStepIndex > 0 ? `&step=${currentStepIndex}` : '';
+  const encodedUrl = getShareableUrl(scene, includeStep && currentStepIndex > 0 ? currentStepIndex : undefined);
+  const publicUrl = publicSlug
+    ? `${window.location.origin}/simulator?share=${publicSlug}${stepSuffix}`
+    : null;
+  const shareUrl = publicUrl || encodedUrl;
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(shareUrl);
@@ -51,7 +72,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           url: shareUrl,
         });
       } catch {
-        // User cancelled or share failed
+        // cancelled
       }
     } else {
       handleCopyLink();
@@ -82,139 +103,249 @@ ${scene.swimlanes ? `- **Swimlanes**: ${scene.swimlanes.map((s) => s.name).join(
     setTimeout(() => setCopiedMd(false), 2500);
   };
 
+  const handlePublish = async () => {
+    setWorking(true);
+    setLinkError(null);
+    const res = await createShareLink(scene);
+    setWorking(false);
+    if (res.success && res.slug) {
+      setPublicSlug(res.slug);
+    } else {
+      setLinkError(res.error || 'Could not create the public link.');
+    }
+  };
+
+  const handleUnpublish = async () => {
+    setWorking(true);
+    setLinkError(null);
+    const res = await unpublishSimulation(scene.id);
+    setWorking(false);
+    if (res.success) {
+      setPublicSlug(null);
+    } else {
+      setLinkError(res.error || 'Could not remove the public link.');
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+    <div className="ds-modal-backdrop">
+      <div className="ds-modal max-w-[520px]">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/40">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-center text-sky-400">
-              <Share2 className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-white">Share Simulation</h3>
-              <p className="text-[11px] text-slate-400">
-                Share this exact flowchart model with anyone via web link or file
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
-          >
-            <X className="w-5 h-5" />
+        <div className="px-5 h-12 border-b border-line flex items-center justify-between shrink-0">
+          <h3 className="text-[14px] font-semibold">Share simulation</h3>
+          <button onClick={onClose} className="ds-icon-btn w-7 h-7" aria-label="Close">
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Content */}
-        <div className="p-6 space-y-5">
-          {/* Simulation Summary Box */}
-          <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/70 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-100 truncate max-w-[280px]">
-                {scene.title}
-              </span>
-              <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800/60">
-                {scene.flowchartType}
-              </span>
+        <div className="p-5 space-y-5 overflow-y-auto">
+          {/* Summary */}
+          <div className="p-4 rounded-md border border-line bg-subtle">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-medium truncate">{scene.title}</span>
+              <span className="ds-badge shrink-0">{scene.flowchartType}</span>
             </div>
-            <p className="text-[11px] text-slate-400 leading-snug">
-              {scene.description}
-            </p>
-            <div className="flex items-center gap-3 pt-1 text-[10px] font-mono text-slate-400">
-              <span>{scene.nodes.length} Elements</span>
+            <p className="text-[12px] text-muted leading-relaxed mt-1.5">{scene.description}</p>
+            <div className="flex items-center gap-2.5 pt-2.5 mt-2.5 border-t border-line text-[11px] font-mono text-faint">
+              <span>{scene.nodes.length} nodes</span>
               <span>·</span>
-              <span>{scene.edges.length} Flow Edges</span>
+              <span>{scene.edges.length} edges</span>
               {scene.swimlanes && (
                 <>
                   <span>·</span>
-                  <span>{scene.swimlanes.length} Lanes</span>
+                  <span>{scene.swimlanes.length} lanes</span>
                 </>
               )}
             </div>
           </div>
 
-          {/* Shareable Link Input with Copy Button */}
+          {/* Public link (stored in Supabase) */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="block text-xs font-medium text-slate-300">
-                Interactive Web Link
-              </label>
-              {currentStepIndex > 0 && (
-                <label className="flex items-center gap-1.5 text-[11px] text-slate-400 cursor-pointer hover:text-slate-200">
-                  <input
-                    type="checkbox"
-                    checked={includeStep}
-                    onChange={(e) => setIncludeStep(e.target.checked)}
-                    className="rounded border-slate-700 bg-slate-950 text-sky-500 focus:ring-sky-500"
-                  />
-                  <span>Include current step ({currentStepIndex + 1})</span>
-                </label>
+            <div className="flex items-center justify-between gap-2">
+              <span className="ds-label !mb-0 inline-flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5" />
+                <span>Public link</span>
+              </span>
+              {publicUrl ? (
+                <span className="ds-badge ds-badge-ok">Live</span>
+              ) : (
+                <span className="ds-badge">Not published</span>
               )}
             </div>
 
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <input
-                  type="text"
-                  readOnly
-                  value={shareUrl}
-                  onClick={(e) => (e.target as HTMLInputElement).select()}
-                  className="w-full bg-slate-950 border border-slate-700/80 rounded-lg pl-8 pr-3 py-2 text-xs font-mono text-slate-300 focus:outline-none focus:border-sky-500 selection:bg-sky-500/30 truncate"
-                />
-                <Link className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5 pointer-events-none" />
-              </div>
-              <button
-                onClick={handleCopyLink}
-                className="flex items-center gap-1.5 px-4 py-2 bg-sky-400 hover:bg-sky-300 text-slate-950 rounded-lg font-semibold text-xs transition-colors shrink-0 shadow-sm"
-              >
-                {copied ? (
-                  <>
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Copied!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copy Link</span>
-                  </>
+            {publicUrl ? (
+              <>
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1 min-w-0">
+                    <Link className="w-3.5 h-3.5 text-faint absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      readOnly
+                      value={publicUrl}
+                      onClick={(e) => (e.target as HTMLInputElement).select()}
+                      className="ds-input ds-input-mono pl-8 truncate"
+                    />
+                  </div>
+                  <button onClick={handleCopyLink} className="ds-btn ds-btn-primary shrink-0">
+                    {copied ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy link</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11.5px] text-muted">
+                    Short link saved in Supabase. Anyone can open a read-only copy.
+                  </span>
+                  {isOwner && (
+                    <button
+                      onClick={handleUnpublish}
+                      disabled={working}
+                      className="ds-btn ds-btn-ghost ds-btn-sm shrink-0 disabled:opacity-60"
+                    >
+                      {working ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
+                      <span>Make private</span>
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : isOwner ? (
+              <>
+                <button
+                  onClick={handlePublish}
+                  disabled={working}
+                  className="ds-btn ds-btn-primary w-full disabled:opacity-60"
+                >
+                  {working ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Globe className="w-3.5 h-3.5" />
+                  )}
+                  <span>{working ? 'Publishing…' : 'Publish public link'}</span>
+                </button>
+                <p className="text-[11.5px] text-muted">
+                  Saves this simulation in your Supabase project and gives it a short link you can
+                  share. People who open it get a read-only copy unless you send an edit link as the
+                  owner.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-[11.5px] text-muted">
+                  {isAuthenticated
+                    ? 'Only the owner can publish a public link for this simulation. Fork it to make your own copy.'
+                    : 'Sign in as the owner to publish a short public link. Until then, use the long link below.'}
+                </p>
+                {currentUser && scene.ownerId !== currentUser.id && (
+                  <p className="text-[11px] text-faint">
+                    This long link packs the whole model in the URL. It works for anyone, even without
+                    an account.
+                  </p>
                 )}
-              </button>
+              </>
+            )}
+
+            {linkError && (
+              <div className="p-2.5 rounded-md bg-danger-soft border border-[#f2c2be] text-danger text-[12px] flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{linkError}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Long link fallback (no account needed) */}
+          {!publicUrl && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <label className="ds-label !mb-0">Long link (works without sign-in)</label>
+                {currentStepIndex > 0 && (
+                  <label className="flex items-center gap-1.5 text-[11.5px] text-muted cursor-pointer hover:text-ink">
+                    <input
+                      type="checkbox"
+                      checked={includeStep}
+                      onChange={(e) => setIncludeStep(e.target.checked)}
+                      className="accent-accent"
+                    />
+                    <span>Start at step {currentStepIndex + 1}</span>
+                  </label>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1 min-w-0">
+                  <Link className="w-3.5 h-3.5 text-faint absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    readOnly
+                    value={shareUrl}
+                    onClick={(e) => (e.target as HTMLInputElement).select()}
+                    className="ds-input ds-input-mono pl-8 truncate"
+                  />
+                </div>
+                <button onClick={handleCopyLink} className="ds-btn ds-btn-primary shrink-0">
+                  {copied ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy link</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
+          )}
+
+          {publicUrl && currentStepIndex > 0 && (
+            <label className="flex items-center gap-1.5 text-[11.5px] text-muted cursor-pointer hover:text-ink">
+              <input
+                type="checkbox"
+                checked={includeStep}
+                onChange={(e) => setIncludeStep(e.target.checked)}
+                className="accent-accent"
+              />
+              <span>Start at step {currentStepIndex + 1}</span>
+            </label>
+          )}
+
+          {/* Secondary */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-4 border-t border-line">
+            <button onClick={handleNativeShare} className="ds-btn">
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Share via apps</span>
+            </button>
+            <button onClick={handleDownloadJson} className="ds-btn">
+              <Download className="w-3.5 h-3.5" />
+              <span>Export .flow.json</span>
+            </button>
           </div>
 
-          {/* Secondary Actions: Native Share, Download file, Markdown */}
-          <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-800">
-            <button
-              onClick={handleNativeShare}
-              className="flex items-center justify-center gap-2 p-2.5 rounded-lg border border-slate-800 bg-slate-950 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors"
-            >
-              <ExternalLink className="w-3.5 h-3.5 text-sky-400" />
-              <span>Share via OS / Apps</span>
-            </button>
-
-            <button
-              onClick={handleDownloadJson}
-              className="flex items-center justify-center gap-2 p-2.5 rounded-lg border border-slate-800 bg-slate-950 hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors"
-            >
-              <Download className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Export .flow.json File</span>
-            </button>
-          </div>
-
-          <div className="flex justify-between items-center text-[11px] text-slate-400 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-muted">
             <button
               onClick={handleCopyMarkdown}
-              className="hover:text-slate-200 transition-colors flex items-center gap-1.5"
+              className="inline-flex items-center gap-1.5 hover:text-ink transition-colors"
             >
               {copiedMd ? (
-                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                <Check className="w-3.5 h-3.5 text-ok" />
               ) : (
-                <FileCode className="w-3.5 h-3.5 text-slate-400" />
+                <FileCode className="w-3.5 h-3.5 text-faint" />
               )}
-              <span>{copiedMd ? 'Markdown copied!' : 'Copy Markdown spec snippet'}</span>
+              <span>{copiedMd ? 'Markdown copied' : 'Copy Markdown snippet'}</span>
             </button>
-            <span className="text-[10px] text-slate-500">Anyone opening this link can view & play</span>
+            <span className="inline-flex items-center gap-1.5 text-faint">
+              <Share2 className="w-3 h-3 text-faint" />
+              <span>Anyone with the link can view and run it</span>
+            </span>
           </div>
         </div>
       </div>
