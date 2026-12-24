@@ -6,8 +6,6 @@ import {
   SkipBack,
   RotateCcw,
   Gauge,
-  Sparkles,
-  Info,
 } from 'lucide-react';
 import { SimulationStepRecord } from '../../types/flow';
 
@@ -51,160 +49,141 @@ export const PlaybackDeck: React.FC<PlaybackDeckProps> = ({
   const isAtEnd = currentStepIndex >= totalSteps - 1;
   const isRunning = status === 'running';
 
+  // Progress bar fill (0-100)
+  const progressPct =
+    totalSteps > 1 ? Math.min(100, (currentStepIndex / (totalSteps - 1)) * 100) : 0;
+
   return (
-    <div className="w-full bg-slate-900/95 border-t border-slate-800 backdrop-blur-md px-6 py-3.5 flex flex-col md:flex-row items-center justify-between gap-4 select-none z-20">
-      {/* Left: Step Explanation Banner */}
-      <div className="flex items-center gap-3 min-w-0 max-w-xl">
+    <div className="relative w-full bg-panel border-t border-line select-none z-20">
+      {/* Thin step progress line */}
+      <div className="absolute top-0 left-0 right-0 h-px bg-transparent">
         <div
-          className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border ${
-            currentStepRecord?.nodeType === 'condition'
-              ? 'bg-amber-950/60 border-amber-800 text-amber-400'
-              : currentStepRecord?.nodeType === 'action'
-              ? 'bg-emerald-950/60 border-emerald-800 text-emerald-400'
-              : currentStepRecord?.nodeType === 'entity'
-              ? 'bg-sky-950/60 border-sky-800 text-sky-400'
-              : 'bg-violet-950/60 border-violet-800 text-violet-400'
-          }`}
-        >
-          <Sparkles className="w-4 h-4" />
-        </div>
+          className="h-px bg-accent transition-[width] duration-200"
+          style={{ width: `${progressPct}%` }}
+        />
+      </div>
 
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-200 truncate">
-              {currentStepRecord
-                ? currentStepRecord.summary
-                : 'Ready to simulate flow'}
-            </span>
-            {currentStepRecord?.branchTaken && (
-              <span className="text-[10px] font-mono text-amber-300">
-                Branch {currentStepRecord.branchTaken}
+      <div className="px-4 sm:px-5 py-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+        {/* Left: step summary */}
+        <div className="flex items-start gap-2.5 min-w-0 md:max-w-[340px] lg:max-w-[420px]">
+          <div className="w-7 h-7 rounded-md border border-line bg-subtle flex items-center justify-center shrink-0 mt-px">
+            <span className="w-1.5 h-1.5 rounded-full bg-accent" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-[12.5px] font-medium text-ink truncate">
+                {currentStepRecord ? currentStepRecord.summary : 'Ready to simulate'}
               </span>
-            )}
+              {currentStepRecord?.branchTaken && (
+                <span className="ds-badge ds-badge-accent shrink-0">
+                  {currentStepRecord.branchTaken === 'parallel'
+                    ? 'Parallel'
+                    : `Branch ${currentStepRecord.branchTaken}`}
+                </span>
+              )}
+            </div>
+            <p className="text-[11.5px] text-muted truncate mt-0.5">
+              {currentStepRecord
+                ? currentStepRecord.detail
+                : 'Press step or play to trace data through the model.'}
+            </p>
           </div>
-          <p className="text-[11px] text-slate-400 truncate mt-0.5">
-            {currentStepRecord
-              ? currentStepRecord.detail
-              : 'Press Step or Play to trace data and value flow across the system.'}
-          </p>
-        </div>
-      </div>
-
-      {/* Center: Playback Stepper Controls */}
-      <div className="flex items-center gap-2">
-        {/* Reset */}
-        <button
-          title="Reset to beginning"
-          onClick={onReset}
-          className="p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
-        >
-          <RotateCcw className="w-4 h-4" />
-        </button>
-
-        {/* Step Back */}
-        <button
-          title="Step Back (Left Arrow)"
-          onClick={onStepBack}
-          disabled={isAtStart || isRunning}
-          className={`p-2 rounded-lg transition-colors ${
-            isAtStart || isRunning
-              ? 'text-slate-600 cursor-not-allowed'
-              : 'text-slate-300 hover:text-white hover:bg-slate-800'
-          }`}
-        >
-          <SkipBack className="w-4 h-4" />
-        </button>
-
-        {/* Play / Pause Primary Action */}
-        {isRunning ? (
-          <button
-            onClick={onPause}
-            className="flex items-center gap-2 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg font-medium text-xs shadow-md shadow-amber-500/20 transition-colors"
-          >
-            <Pause className="w-4 h-4 fill-current" />
-            <span>Pause</span>
-          </button>
-        ) : (
-          <button
-            onClick={onPlay}
-            disabled={isAtEnd && totalSteps > 0}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-xs shadow-md transition-colors ${
-              isAtEnd && totalSteps > 0
-                ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/20'
-            }`}
-          >
-            <Play className="w-4 h-4 fill-current" />
-            <span>{isAtEnd ? 'Completed' : 'Play Flow'}</span>
-          </button>
-        )}
-
-        {/* Step Forward */}
-        <button
-          title="Step Forward (Right Arrow)"
-          onClick={onStepForward}
-          disabled={isAtEnd || isRunning}
-          className={`p-2 rounded-lg transition-colors ${
-            isAtEnd || isRunning
-              ? 'text-slate-600 cursor-not-allowed'
-              : 'text-slate-300 hover:text-white hover:bg-slate-800'
-          }`}
-        >
-          <SkipForward className="w-4 h-4" />
-        </button>
-
-        {/* Step Counter Indicator */}
-        <div className="ml-2 px-2.5 py-1 rounded bg-slate-800/80 border border-slate-700/60 font-mono text-xs text-slate-300 tabular-nums">
-          Step {totalSteps > 0 ? currentStepIndex + 1 : 0} / {totalSteps}
         </div>
 
-        {/* Record Video Button / Active Recording Pill */}
-        {isRecording ? (
-          <div className="ml-3 flex items-center gap-2 px-3 py-1.5 bg-rose-950/90 border border-rose-600/80 rounded-lg text-rose-300 font-mono text-xs shadow-lg animate-pulse">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
-            <span>REC {recordingProgress ? `${Math.floor(recordingProgress.elapsedSeconds)}s` : '0s'}</span>
-            <span className="text-slate-400">| Step {recordingProgress ? recordingProgress.currentStep + 1 : 1}/{totalSteps}</span>
-            {onStopRecording && (
-              <button
-                onClick={onStopRecording}
-                className="ml-1.5 px-2.5 py-0.5 bg-rose-600 hover:bg-rose-500 text-white font-sans text-xs font-semibold rounded transition-colors shadow"
-              >
-                Stop & Save
-              </button>
-            )}
-          </div>
-        ) : onStartRecording ? (
+        {/* Center: controls */}
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
-            title="Record animation of this flow to Full HD video"
-            onClick={onStartRecording}
-            className="ml-3 flex items-center gap-1.5 px-3 py-1.5 bg-slate-800/90 hover:bg-rose-950/60 border border-slate-700/80 hover:border-rose-700/60 text-slate-300 hover:text-rose-200 rounded-lg text-xs font-medium transition-colors shadow-sm"
+            title="Reset to first step"
+            onClick={onReset}
+            className="ds-icon-btn"
           >
-            <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-            <span>Record Video</span>
+            <RotateCcw className="w-4 h-4" />
           </button>
-        ) : null}
-      </div>
 
-      {/* Right: Speed Multiplier Selector */}
-      <div className="flex items-center gap-2">
-        <span className="text-[11px] text-slate-400 font-mono flex items-center gap-1">
-          <Gauge className="w-3.5 h-3.5" />
-          Speed
-        </span>
-        <div className="flex items-center bg-slate-800/80 p-0.5 rounded-lg border border-slate-700/60">
-          {speeds.map((s) => (
-            <button
-              key={s}
-              onClick={() => onChangeSpeed(s)}
-              className={`px-2 py-1 text-[11px] font-mono rounded transition-colors ${
-                speedMultiplier === s
-                  ? 'bg-sky-500 text-slate-950 font-bold'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {s}x
+          <button
+            title="Step back (left arrow)"
+            onClick={onStepBack}
+            disabled={isAtStart || isRunning}
+            className="ds-icon-btn"
+          >
+            <SkipBack className="w-4 h-4" />
+          </button>
+
+          {isRunning ? (
+            <button onClick={onPause} className="ds-btn ds-btn-primary">
+              <Pause className="w-3.5 h-3.5 fill-current" />
+              <span>Pause</span>
             </button>
-          ))}
+          ) : (
+            <button
+              onClick={onPlay}
+              disabled={isAtEnd && totalSteps > 0}
+              className="ds-btn ds-btn-accent"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>{isAtEnd && totalSteps > 0 ? 'Completed' : 'Play'}</span>
+            </button>
+          )}
+
+          <button
+            title="Step forward (right arrow)"
+            onClick={onStepForward}
+            disabled={isAtEnd || isRunning}
+            className="ds-icon-btn"
+          >
+            <SkipForward className="w-4 h-4" />
+          </button>
+
+          <div className="ml-1.5 h-8 px-2.5 rounded-md border border-line bg-subtle flex items-center font-mono text-[11.5px] text-muted tabular-nums">
+            {totalSteps > 0 ? currentStepIndex + 1 : 0} / {totalSteps}
+          </div>
+
+          {isRecording ? (
+            <div className="ml-1.5 flex items-center gap-2 h-8 px-2.5 rounded-md border border-[#f2c2be] bg-danger-soft text-danger font-mono text-[11.5px]">
+              <span className="w-2 h-2 rounded-full bg-danger" />
+              <span>REC {recordingProgress ? `${Math.floor(recordingProgress.elapsedSeconds)}s` : '0s'}</span>
+              <span className="text-danger/70">
+                step {recordingProgress ? recordingProgress.currentStep + 1 : 1}/{totalSteps}
+              </span>
+              {onStopRecording && (
+                <button
+                  onClick={onStopRecording}
+                  className="ml-1 px-2 h-6 rounded bg-danger text-white font-sans text-[11px] font-medium hover:bg-[#a91d14] transition-colors"
+                >
+                  Stop & save
+                </button>
+              )}
+            </div>
+          ) : onStartRecording ? (
+            <button
+              title="Record the run to 1080p video"
+              onClick={onStartRecording}
+              className="ds-btn ds-btn-sm ml-1.5"
+            >
+              <span className="w-2 h-2 rounded-full bg-danger/80" />
+              <span>Record</span>
+            </button>
+          ) : null}
+        </div>
+
+        {/* Right: speed */}
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-[11.5px] text-muted flex items-center gap-1">
+            <Gauge className="w-3.5 h-3.5 text-faint" />
+            <span>Speed</span>
+          </span>
+          <div className="ds-tabs">
+            {speeds.map((s) => (
+              <button
+                key={s}
+                onClick={() => onChangeSpeed(s)}
+                data-active={speedMultiplier === s}
+                className="ds-tab px-2 font-mono text-[11px]"
+              >
+                {s}x
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </div>
