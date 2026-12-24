@@ -120,11 +120,6 @@ export default function App() {
     window.scrollTo(0, 0);
   }, [pathname]);
 
-  // Restore the Supabase login session on first load
-  useEffect(() => {
-    void useAuthStore.getState().initialize();
-  }, []);
-
   // Shared simulation detected in URL on startup
   const [sharedLoadedNotice, setSharedLoadedNotice] = useState<string | null>(() => {
     const shared = parseSharedSceneFromLocation();
@@ -1024,7 +1019,7 @@ export default function App() {
           <div className="flex items-center gap-2 min-w-0">
             <Lock className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">
-              <strong className="font-medium">Read-only view.</strong> Anyone can run this model and record video. Only {scene.ownerName || 'the author'} can edit nodes and rules.
+              <strong className="font-medium">Read-only view.</strong> Anyone can run this model and record video. Fork it to edit nodes and rules.
             </span>
           </div>
           <button
