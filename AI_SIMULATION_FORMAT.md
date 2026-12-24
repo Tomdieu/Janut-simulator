@@ -26,12 +26,12 @@ You can ask any AI model to write a Janut Simulator scene as JSON, then paste it
 
 - `start_end`: `subType` (`start` | `end`), optional `stateConstraint`
 - `actor`: `role`, `avatarColor`
-- `input_output`: `ioType` (`input` | `output`), `resourceType` (`user_entry` | `api_payload` | `document` | `receipt` | `sensor_data`), optional `declaredVariables`, `valueAmount`, `valueExpression`, `outputTemplate`
-- `process`: optional `valueAmount`, `valueExpression`, `unit`, `assignments`
-- `decision`: `ruleType` (`binary_branch` | `threshold` | `percentage_split` | `multi_way`) plus mode fields (`conditionExpression`, `thresholdVariable`/`thresholdOperator`/`thresholdValue`/`thresholdValueExpression`, `splitPercentageA`/`splitPercentageB`/`splitPercentageAExpression`, or edge `condition` + `isDefault`)
+- `input_output`: `ioType` (`input` | `output`), `resourceType` (`user_entry` | `api_payload` | `document` | `receipt` | `sensor_data`), optional `declaredVariables`, `valueExpression`, `outputTemplate` (never use `valueAmount`)
+- `process`: optional `valueExpression`, `valueAmount`, `unit`, `assignments` (prefer `valueExpression` with variables)
+- `decision`: `ruleType` (`binary_branch` | `threshold` | `percentage_split` | `multi_way`) plus mode fields (`conditions`: `{ id, left, operator, right, combinator?: "AND"|"OR", openParens?: number, closeParens?: number }[]` for grouped multi-condition rules, `conditionExpression`, `thresholdVariable`/`thresholdOperator`/`thresholdValue`/`thresholdValueExpression`, `splitPercentageA`/`splitPercentageB`/`splitPercentageAExpression`, or edge `condition` + `isDefault`)
 - `loop`: `loopVariable`, `maxIterations`, `loopCondition` (**exit condition** — loop stops when `true`; `iteration` starts at 1, so for N passes use `iteration > N` or a counter like `ledger.recordsCount >= N`), optional `maxIterationsExpression`
 - `fork_join`: `subType` (`fork` | `join`), `threadsCount`
-- `data_store`: `storageType` (`relational_db` | `document_store` | `in_memory` | `escrow` | `campaign` | `bank_account` | `platform_treasury`), `state` (object)
+- `data_store`: `storageType` (`relational_db` | `document_store` | `in_memory` | `escrow` | `campaign` | `bank_account` | `platform_treasury`), `state` (object with domain-appropriate fields or `{}` — do not force `balance`/`goal`/`currency` for non-monetary flows; use explicit `assignments` to update custom fields)
 
 All nodes support optional `description`, `swimlaneId`, `unit`, and `assignments` (`{ target, expression }[]`).
 

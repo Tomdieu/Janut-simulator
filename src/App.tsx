@@ -353,6 +353,7 @@ export default function App() {
       thresholdVariable: (n as any).thresholdVariable,
       thresholdOperator: (n as any).thresholdOperator,
       conditionExpression: (n as any).conditionExpression,
+      conditions: (n as any).conditions,
       maxIterations: (n as any).maxIterations,
       maxIterationsExpr: (n as any).maxIterationsExpression,
       loopCondition: (n as any).loopCondition,
@@ -952,8 +953,11 @@ export default function App() {
         resourceType: 'user_entry',
         title: 'I/O Boundary Payload',
         description: 'External user or API parameter',
-        valueAmount: 100,
         unit: '$',
+        valueExpression: 'inputValue',
+        declaredVariables: [
+          { id: `dv-${Date.now()}`, name: 'inputValue', type: 'number', initialValue: 100 },
+        ],
         position: { x, y },
       };
     } else if (type === 'data_store' || type === 'entity') {
@@ -961,12 +965,9 @@ export default function App() {
         id,
         type: 'data_store',
         storageType: 'relational_db',
-        title: 'Data Store / Ledger',
+        title: 'Data Store',
         description: 'Persistent state holder',
-        state: {
-          balance: 0,
-          recordsCount: 0,
-        },
+        state: {},
         position: { x, y },
       };
     } else {

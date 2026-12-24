@@ -51,7 +51,10 @@ const SEED_USER_SIMULATIONS: Scene[] = [
         resourceType: 'user_entry',
         title: 'Input: Active Subscriptions Batch',
         description: 'Read 250 active tier records for renewal invoice',
-        valueAmount: 250,
+        valueExpression: 'activeAccounts',
+        declaredVariables: [
+          { id: 'dv-accounts', name: 'activeAccounts', type: 'number', initialValue: 250 },
+        ],
         unit: 'accounts',
         position: { x: 340, y: 100 },
       },

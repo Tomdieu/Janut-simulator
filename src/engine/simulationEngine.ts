@@ -23,6 +23,7 @@ import {
   VariableValue,
 } from '../types/flow';
 import {
+  buildDecisionExpression,
   coerceVariableValue,
   evaluateExpression,
   interpolateTemplate,
@@ -162,9 +163,11 @@ export class SimulationCompiler {
             message: `Decision "${node.title}" needs two outgoing branches.`,
           });
         }
+        const builtConditions = buildDecisionExpression((node as any).conditions);
         if (
           rule === 'binary_branch' &&
           !(node as any).conditionExpression &&
+          !builtConditions &&
           outgoing.length > 0 &&
           !outgoing.some((e) => e.condition || e.isDefault)
         ) {
@@ -469,6 +472,7 @@ export class SimulationCompiler {
         }
       }
       if (
+        node.type !== 'input_output' &&
         (node as any).valueAmount !== undefined &&
         (node as any).valueAmount !== null &&
         (node as any).valueAmount !== ''
@@ -862,7 +866,9 @@ export class SimulationCompiler {
               : 'No amount to split. Both branches run with the same payload.';
         } else if (
           rule === 'multi_way' ||
-          (!(node as any).conditionExpression && edges.some((e) => e.condition || e.isDefault))
+          (!(node as any).conditionExpression &&
+            !buildDecisionExpression((node as any).conditions) &&
+            edges.some((e) => e.condition || e.isDefault))
         ) {
           const chosen = guardedEdges(edges, incomingToken, iterationNumber, notes)[0];
           if (chosen) {
@@ -882,8 +888,10 @@ export class SimulationCompiler {
         } else {
           let result = false;
           let conditionText = '';
-          if ((node as any).conditionExpression) {
-            conditionText = String((node as any).conditionExpression);
+          const structuredCondition = buildDecisionExpression((node as any).conditions);
+          const effectiveExpr = structuredCondition || String((node as any).conditionExpression || '').trim();
+          if (effectiveExpr) {
+            conditionText = effectiveExpr;
             const res = evaluateExpression(conditionText, {
               state,
               vars: makeVarsScope(token.vars),

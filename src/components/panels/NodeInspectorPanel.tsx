@@ -1,6 +1,14 @@
 import React from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
-import { FlowNode, Swimlane, VariableDeclaration, VariableType } from '../../types/flow';
+import {
+  ConditionOperator,
+  DecisionRuleClause,
+  FlowNode,
+  Swimlane,
+  VariableDeclaration,
+  VariableType,
+} from '../../types/flow';
+import { buildDecisionExpression, getDecisionParenBalance } from '../../engine/expression';
 import { AvailableVariableInfo, VariableChips } from './VariableChips';
 
 interface NodeInspectorPanelProps {
@@ -216,27 +224,269 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
             </div>
 
             {((node as any).ruleType === 'binary_branch' ||
-              (node as any).ruleType === 'threshold') && (
-              <div>
-                <label className="ds-label">Condition</label>
-                <input
-                  type="text"
-                  placeholder="store-fund.balance >= 500"
-                  value={(node as any).conditionExpression || ''}
-                  onChange={(e) => handleChange({ conditionExpression: e.target.value } as any)}
-                  disabled={!canModify}
-                  className="ds-input ds-input-mono"
-                />
-                <p className="text-[11px] text-muted mt-1 leading-snug">
-                  Branch A runs when this is true, branch B when it is false. Use variable names,{' '}
-                  <code>token.amount</code>, <code>iteration</code>, or{' '}
-                  <code>store-id.balance</code>.
-                </p>
-                <div className="mt-2">
-                  <VariableChips variables={availableVariables} />
-                </div>
-              </div>
-            )}
+              (node as any).ruleType === 'threshold') &&
+              (() => {
+                const clauses: DecisionRuleClause[] = Array.isArray((node as any).conditions)
+                  ? (node as any).conditions
+                  : [];
+                const updateClauses = (next: DecisionRuleClause[]) => {
+                  const expr = buildDecisionExpression(next);
+                  handleChange({
+                    conditions: next,
+                    conditionExpression: expr || undefined,
+                  } as any);
+                };
+                const handleAddClause = () => {
+                  const seed: DecisionRuleClause[] = [...clauses];
+                  if (
+                    seed.length === 0 &&
+                    (node as any).ruleType === 'threshold' &&
+                    (node as any).thresholdVariable
+                  ) {
+                    const rhs =
+                      String((node as any).thresholdValueExpression || '').trim() ||
+                      String((node as any).thresholdValue ?? 0);
+                    seed.push({
+                      id: `cond-${Date.now()}-1`,
+                      left: String((node as any).thresholdVariable),
+                      operator: ((node as any).thresholdOperator || '>=') as ConditionOperator,
+                      right: rhs,
+                    });
+                  }
+                  const newClause: DecisionRuleClause = {
+                    id: `cond-${Date.now()}-${seed.length + 1}`,
+                    left: availableVariables[seed.length % Math.max(1, availableVariables.length)]?.name || '',
+                    operator: '>=',
+                    right: '0',
+                    combinator: seed.length > 0 ? 'AND' : undefined,
+                  };
+                  updateClauses([...seed, newClause]);
+                };
+
+                const previewExpr = buildDecisionExpression(clauses);
+                const parenBalance = getDecisionParenBalance(clauses);
+
+                return (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="ds-label !mb-0">Condition rules</label>
+                      {canModify && (
+                        <button
+                          type="button"
+                          onClick={handleAddClause}
+                          className="ds-btn ds-btn-sm"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Add condition</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {clauses.length > 0 ? (
+                      <div className="space-y-2">
+                        {clauses.map((clause, idx) => (
+                          <div key={clause.id} className="space-y-1.5">
+                            {idx > 0 && (
+                              <div className="flex items-center gap-2">
+                                <div className="h-px flex-1 bg-line" />
+                                <div className="inline-flex rounded border border-line overflow-hidden bg-panel">
+                                  {(['AND', 'OR'] as const).map((comb) => {
+                                    const active = (clause.combinator || 'AND') === comb;
+                                    return (
+                                      <button
+                                        key={comb}
+                                        type="button"
+                                        disabled={!canModify}
+                                        onClick={() => {
+                                          const next = [...clauses];
+                                          next[idx] = { ...next[idx], combinator: comb };
+                                          updateClauses(next);
+                                        }}
+                                        className={`px-2 py-0.5 text-[10px] font-mono font-semibold transition-colors ${
+                                          active
+                                            ? 'bg-ink text-white'
+                                            : 'text-muted hover:text-ink hover:bg-subtle'
+                                        }`}
+                                      >
+                                        {comb}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                <div className="h-px flex-1 bg-line" />
+                              </div>
+                            )}
+                            <div className="rounded-md border border-line bg-subtle/60 p-2 space-y-1.5">
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={!canModify}
+                                  title="Add/cycle opening parenthesis (0 → 1 → 2 → 0)"
+                                  onClick={() => {
+                                    const next = [...clauses];
+                                    const cur = Math.max(0, Number(clause.openParens ?? 0));
+                                    next[idx] = {
+                                      ...next[idx],
+                                      openParens: cur >= 2 ? 0 : cur + 1,
+                                    };
+                                    updateClauses(next);
+                                  }}
+                                  className={`h-7 px-1.5 rounded border text-[11px] font-mono font-semibold shrink-0 transition-colors ${
+                                    (clause.openParens ?? 0) > 0
+                                      ? 'bg-ink text-white border-ink'
+                                      : 'bg-panel text-muted border-line hover:text-ink hover:border-line-strong'
+                                  }`}
+                                >
+                                  {(clause.openParens ?? 0) > 0
+                                    ? '('.repeat(clause.openParens!)
+                                    : '('}
+                                </button>
+                                <input
+                                  type="text"
+                                  placeholder="variable or store.field"
+                                  value={clause.left}
+                                  onChange={(e) => {
+                                    const next = [...clauses];
+                                    next[idx] = { ...next[idx], left: e.target.value };
+                                    updateClauses(next);
+                                  }}
+                                  disabled={!canModify}
+                                  className="ds-input ds-input-mono h-7 text-[11.5px] flex-1"
+                                />
+                                {canModify && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = clauses.filter((_, i) => i !== idx);
+                                      if (next[0]?.combinator) {
+                                        next[0] = { ...next[0], combinator: undefined };
+                                      }
+                                      updateClauses(next);
+                                    }}
+                                    title="Remove condition"
+                                    className="ds-icon-btn w-7 h-7 shrink-0 hover:text-danger"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <select
+                                  value={clause.operator}
+                                  onChange={(e) => {
+                                    const next = [...clauses];
+                                    next[idx] = {
+                                      ...next[idx],
+                                      operator: e.target.value as ConditionOperator,
+                                    };
+                                    updateClauses(next);
+                                  }}
+                                  disabled={!canModify}
+                                  className="ds-select ds-input-mono h-7 text-[11.5px] w-[68px] shrink-0"
+                                >
+                                  <option value=">=">&ge;</option>
+                                  <option value="<=">&le;</option>
+                                  <option value=">">&gt;</option>
+                                  <option value="<">&lt;</option>
+                                  <option value="==">==</option>
+                                  <option value="!=">!=</option>
+                                </select>
+                                <input
+                                  type="text"
+                                  placeholder='value, var, or "text"'
+                                  value={clause.right}
+                                  onChange={(e) => {
+                                    const next = [...clauses];
+                                    next[idx] = { ...next[idx], right: e.target.value };
+                                    updateClauses(next);
+                                  }}
+                                  disabled={!canModify}
+                                  className="ds-input ds-input-mono h-7 text-[11.5px] flex-1"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={!canModify}
+                                  title="Add/cycle closing parenthesis (0 → 1 → 2 → 0)"
+                                  onClick={() => {
+                                    const next = [...clauses];
+                                    const cur = Math.max(0, Number(clause.closeParens ?? 0));
+                                    next[idx] = {
+                                      ...next[idx],
+                                      closeParens: cur >= 2 ? 0 : cur + 1,
+                                    };
+                                    updateClauses(next);
+                                  }}
+                                  className={`h-7 px-1.5 rounded border text-[11px] font-mono font-semibold shrink-0 transition-colors ${
+                                    (clause.closeParens ?? 0) > 0
+                                      ? 'bg-ink text-white border-ink'
+                                      : 'bg-panel text-muted border-line hover:text-ink hover:border-line-strong'
+                                  }`}
+                                >
+                                  {(clause.closeParens ?? 0) > 0
+                                    ? ')'.repeat(clause.closeParens!)
+                                    : ')'}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                        {previewExpr && (
+                          <div
+                            className={`rounded border px-2.5 py-1.5 font-mono text-[11px] break-words ${
+                              parenBalance !== 0
+                                ? 'border-[#f2c2be] bg-danger-soft text-danger'
+                                : 'border-line bg-panel text-ink/90'
+                            }`}
+                          >
+                            {previewExpr}
+                          </div>
+                        )}
+                        {parenBalance !== 0 && (
+                          <p className="text-[11px] text-danger leading-snug">
+                            {parenBalance > 0
+                              ? `Unbalanced parentheses: ${parenBalance} unclosed "(". Click ")" on a later rule to close it.`
+                              : 'Unbalanced parentheses: extra ")" found before a matching "(". Click "(" on an earlier rule.'}
+                          </p>
+                        )}
+                        {canModify && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleChange({
+                                conditions: undefined,
+                                conditionExpression: previewExpr || (node as any).conditionExpression,
+                              } as any)
+                            }
+                            className="text-[11px] text-muted hover:text-ink underline underline-offset-2"
+                          >
+                            Edit as raw expression
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div>
+                        <input
+                          type="text"
+                          placeholder="e.g. score >= 680 && ratio <= 0.4"
+                          value={(node as any).conditionExpression || ''}
+                          onChange={(e) =>
+                            handleChange({ conditionExpression: e.target.value } as any)
+                          }
+                          disabled={!canModify}
+                          className="ds-input ds-input-mono"
+                        />
+                        <p className="text-[11px] text-muted mt-1 leading-snug">
+                          Click <strong>Add condition</strong> to combine multiple variables with{' '}
+                          <code>AND</code> / <code>OR</code>, or write a custom expression using{' '}
+                          <code>&amp;&amp;</code>, <code>||</code>, and parentheses.
+                        </p>
+                      </div>
+                    )}
+
+                    <VariableChips variables={availableVariables} />
+                  </div>
+                );
+              })()}
 
             {(node as any).ruleType === 'multi_way' && (
               <div className="space-y-2">
@@ -289,7 +539,9 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
               </div>
             )}
 
-            {(node as any).ruleType === 'threshold' && !(node as any).conditionExpression && (
+            {(node as any).ruleType === 'threshold' &&
+              !(node as any).conditionExpression &&
+              !((node as any).conditions?.length > 0) && (
               <div className="space-y-2">
                 <div>
                   <label className="ds-label">Threshold variable</label>
@@ -467,34 +719,16 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                 <option value="output">Output artifact (receipt, report)</option>
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="ds-label">Value amount</label>
-                <input
-                  type="number"
-                  placeholder="Keep incoming"
-                  value={(node as any).valueAmount ?? ''}
-                  onChange={(e) =>
-                    handleChange({
-                      valueAmount:
-                        e.target.value === '' ? undefined : Number(e.target.value),
-                    } as any)
-                  }
-                  disabled={!canModify}
-                  className="ds-input ds-input-mono"
-                />
-              </div>
-              <div>
-                <label className="ds-label">Unit</label>
-                <input
-                  type="text"
-                  placeholder="$, credits, units"
-                  value={node.unit || (node as any).currency || ''}
-                  onChange={(e) => handleChange({ unit: e.target.value, currency: '' } as any)}
-                  disabled={!canModify}
-                  className="ds-input ds-input-mono"
-                />
-              </div>
+            <div>
+              <label className="ds-label">Unit</label>
+              <input
+                type="text"
+                placeholder="$, credits, units"
+                value={node.unit || (node as any).currency || ''}
+                onChange={(e) => handleChange({ unit: e.target.value, currency: '' } as any)}
+                disabled={!canModify}
+                className="ds-input ds-input-mono"
+              />
             </div>
             <div>
               <label className="ds-label">Value formula (optional)</label>
@@ -533,7 +767,7 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
             )}
             <VariableChips variables={availableVariables} />
             <p className="text-[11px] text-muted leading-snug">
-              Set a value amount or formula to emit a token value. Leave empty to keep the incoming amount.
+              Declare variables below and reference them in the value formula to emit a token value. Leave empty to keep the incoming amount.
             </p>
 
             {/* Variable declarations on Input nodes */}
@@ -694,49 +928,146 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
         )}
 
         {/* Data store */}
-        {(node.type === 'data_store' || node.type === 'entity') && (
-          <div className="space-y-3 pt-4 border-t border-line">
-            <div className="ds-eyebrow">State</div>
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="ds-label">Starting balance</label>
-                <input
-                  type="number"
-                  value={(node as any).state?.balance ?? 0}
-                  onChange={(e) =>
-                    handleChange({
-                      state: { ...(node as any).state, balance: Number(e.target.value) },
-                    } as any)
-                  }
-                  disabled={!canModify}
-                  className="ds-input ds-input-mono"
-                />
+        {(node.type === 'data_store' || node.type === 'entity') && (() => {
+          const stateObj: Record<string, any> = (node as any).state || {};
+          const entries = Object.entries(stateObj).filter(([, val]) =>
+            val === null || val === undefined || ['number', 'string', 'boolean'].includes(typeof val)
+          );
+          const getKind = (val: any): 'number' | 'string' | 'boolean' =>
+            typeof val === 'number' ? 'number' : typeof val === 'boolean' ? 'boolean' : 'string';
+          const defaultFor = (kind: 'number' | 'string' | 'boolean') =>
+            kind === 'number' ? 0 : kind === 'boolean' ? false : '';
+          const setStateObj = (next: Record<string, any>) => handleChange({ state: next } as any);
+
+          return (
+            <div className="space-y-3 pt-4 border-t border-line">
+              <div className="flex items-center justify-between gap-2">
+                <div className="ds-eyebrow">Initial state fields</div>
+                {canModify && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      let i = entries.length + 1;
+                      let key = `field${i}`;
+                      while (Object.prototype.hasOwnProperty.call(stateObj, key)) {
+                        i++;
+                        key = `field${i}`;
+                      }
+                      setStateObj({ ...stateObj, [key]: 0 });
+                    }}
+                    className="ds-btn ds-btn-sm"
+                  >
+                    Add field
+                  </button>
+                )}
               </div>
-              <div>
-                <label className="ds-label">Goal</label>
-                <input
-                  type="number"
-                  value={(node as any).state?.goal ?? ''}
-                  placeholder="optional"
-                  onChange={(e) =>
-                    handleChange({
-                      state: {
-                        ...(node as any).state,
-                        goal: e.target.value ? Number(e.target.value) : undefined,
-                      },
-                    } as any)
-                  }
-                  disabled={!canModify}
-                  className="ds-input ds-input-mono"
-                />
-              </div>
+
+              {entries.length === 0 ? (
+                <p className="text-[11px] text-muted leading-snug">
+                  No initial fields yet. Add any custom field (e.g. <code>count</code>,{' '}
+                  <code>status</code>, <code>capacity</code>) or populate fields via{' '}
+                  <strong>Variable &amp; state updates</strong> below.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {entries.map(([key, val]) => {
+                    const kind = getKind(val);
+                    return (
+                      <div
+                        key={key}
+                        className="space-y-1.5 rounded-md border border-line bg-subtle/60 p-2"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            defaultValue={key}
+                            key={`key-${node.id}-${key}`}
+                            onBlur={(e) => {
+                              const nextKey = e.target.value.trim();
+                              if (!nextKey || nextKey === key) return;
+                              const next: Record<string, any> = {};
+                              Object.entries(stateObj).forEach(([k, v]) => {
+                                next[k === key ? nextKey : k] = v;
+                              });
+                              setStateObj(next);
+                            }}
+                            disabled={!canModify}
+                            placeholder="fieldName"
+                            className="ds-input ds-input-mono h-7 text-[11.5px] flex-1"
+                          />
+                          <select
+                            value={kind}
+                            onChange={(e) => {
+                              const nextKind = e.target.value as 'number' | 'string' | 'boolean';
+                              setStateObj({ ...stateObj, [key]: defaultFor(nextKind) });
+                            }}
+                            disabled={!canModify}
+                            className="ds-select ds-input-mono h-7 text-[11px] w-[72px] shrink-0"
+                          >
+                            <option value="number">num</option>
+                            <option value="string">text</option>
+                            <option value="boolean">bool</option>
+                          </select>
+                          {canModify && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = { ...stateObj };
+                                delete next[key];
+                                setStateObj(next);
+                              }}
+                              title="Remove field"
+                              className="ds-icon-btn w-7 h-7 shrink-0 hover:text-danger"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                        {kind === 'boolean' ? (
+                          <select
+                            value={String(Boolean(val))}
+                            onChange={(e) =>
+                              setStateObj({ ...stateObj, [key]: e.target.value === 'true' })
+                            }
+                            disabled={!canModify}
+                            className="ds-select ds-input-mono h-7 text-[11.5px]"
+                          >
+                            <option value="true">true</option>
+                            <option value="false">false</option>
+                          </select>
+                        ) : (
+                          <input
+                            type={kind === 'number' ? 'number' : 'text'}
+                            value={val ?? ''}
+                            onChange={(e) =>
+                              setStateObj({
+                                ...stateObj,
+                                [key]:
+                                  kind === 'number'
+                                    ? e.target.value === ''
+                                      ? 0
+                                      : Number(e.target.value)
+                                    : e.target.value,
+                              })
+                            }
+                            disabled={!canModify}
+                            placeholder={kind === 'number' ? '0' : 'value'}
+                            className="ds-input ds-input-mono h-7 text-[11.5px]"
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <p className="text-[11px] text-muted leading-snug">
+                Reference fields anywhere as <code>{node.id}.fieldName</code> or update them below
+                via <strong>Variable &amp; state updates</strong>.
+              </p>
             </div>
-            <p className="text-[11px] text-muted leading-snug">
-              Store any variable in a field below via <strong>Variable &amp; state updates</strong>{' '}
-              (for example, target <code>{node.id}.tax</code> with expression <code>tax</code>).
-            </p>
-          </div>
-        )}
+          );
+        })()}
 
         {/* State updates */}
         {node.type !== 'actor' && (

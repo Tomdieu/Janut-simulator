@@ -22,7 +22,10 @@ export const TUTORIAL_SCENE = {
       ioType: 'input',
       resourceType: 'user_entry',
       title: 'Input: Payment',
-      valueAmount: 200,
+      valueExpression: 'paymentAmount',
+      declaredVariables: [
+        { id: 'dv-payment', name: 'paymentAmount', type: 'number', initialValue: 200 },
+      ],
       unit: '$',
       position: { x: 300, y: 140 },
     },

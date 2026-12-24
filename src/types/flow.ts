@@ -82,12 +82,25 @@ export interface ProcessNode extends BaseNode {
   customParameters?: Record<string, any>;
 }
 
+export type ConditionOperator = '>=' | '<=' | '==' | '!=' | '>' | '<';
+
+export interface DecisionRuleClause {
+  id: string;
+  left: string;               // variable name, store.field, or expression
+  operator: ConditionOperator;
+  right: string;              // number, string literal, variable, or expression
+  combinator?: 'AND' | 'OR';  // joins this clause with the previous clause (index > 0)
+  openParens?: number;        // number of "(" placed before this clause
+  closeParens?: number;       // number of ")" placed after this clause
+}
+
 // 3. Decision Node (Conditional Branching)
 export interface DecisionNode extends BaseNode {
   type: 'decision' | 'condition';
   ruleType: 'binary_branch' | 'percentage_split' | 'threshold' | 'multi_way';
-  // Binary branch
-  conditionExpression?: string; // e.g. "Goal Reached?" or "Score >= 80"
+  // Binary branch / combined multi-condition rules
+  conditionExpression?: string; // e.g. "creditScore >= 680 && debtRatio <= 0.4"
+  conditions?: DecisionRuleClause[]; // Optional visual multi-condition builder clauses (AND / OR)
   trueBranchLabel?: string;
   falseBranchLabel?: string;
   // Percentage split
@@ -110,7 +123,6 @@ export interface InputOutputNode extends BaseNode {
   resourceType: 'user_entry' | 'api_payload' | 'document' | 'receipt' | 'sensor_data';
   payloadSchema?: string;
   outputTemplate?: string; // Optional text template with {{varName}} or {{expr}} placeholders
-  valueAmount?: number;
   valueExpression?: string; // Optional formula to compute outgoing token amount from variables/state
   declaredVariables?: VariableDeclaration[]; // Variables declared/initialized when this input runs
 }

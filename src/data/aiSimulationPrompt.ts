@@ -277,20 +277,20 @@ export const AI_EXAMPLE_LOOP_AND_PARALLEL = {
 
 export const AI_PROMPT_EXAMPLES: Array<{ label: string; idea: string }> = [
   {
-    label: 'Order discount',
-    idea: 'Customer places an order with quantity and unit price. Calculate subtotal and 10% tax. If subtotal >= 200 apply a $25 discount. Update the sales ledger and output a receipt.',
+    label: 'Inventory alert',
+    idea: 'Warehouse checks current stock and reorder level. If stock < reorderLevel, place a replenishment order for reorderQty units, update incoming stock, and emit a purchase notice.',
   },
   {
-    label: 'Loan approval',
-    idea: 'Applicant submits income, credit score, and requested loan amount. Compute debt-to-income ratio. Approve if credit score >= 680 and ratio <= 0.4, otherwise reject with a message.',
+    label: 'Patient triage',
+    idea: 'Clinic records patient pain score and temperature. If temperature >= 39 or pain >= 8 route to urgent care, otherwise standard queue, track queue counts, and output a triage ticket.',
+  },
+  {
+    label: 'Order discount',
+    idea: 'Customer places an order with quantity and unit price. Calculate subtotal and 10% tax. If subtotal >= 200 apply a $25 discount. Update the sales store and output a receipt.',
   },
   {
     label: 'Subscription loop',
     idea: 'Bill a subscriber for 6 monthly cycles with a fixed monthly fee and accumulate revenue in a store, then send a summary receipt.',
-  },
-  {
-    label: 'Parallel fulfillment',
-    idea: 'After validating payment, run shipping label creation and warehouse picking in parallel, join when both finish, update order status, and send confirmation.',
   },
 ];
 
@@ -363,20 +363,21 @@ B) actor (role/initiator)
 C) input_output
    - Required: "ioType": "input" | "output"
    - Required: "resourceType": "user_entry" | "api_payload" | "document" | "receipt" | "sensor_data"
+   - NEVER include "valueAmount" on "input_output" nodes — it is removed/ignored.
    - Optional on "input":
-     - "declaredVariables": VariableDeclaration[]  // declares ANY number of variables; earlier items can be used in later items' "expression" (chained formulas!)
-     - "valueAmount": number
-     - "valueExpression": string   // formula setting the outgoing token amount
+     - "declaredVariables": VariableDeclaration[]  // declares ANY number of variables; earlier items can be used in later items' "expression" (chained formulas!).
+     - "valueExpression": string   // optional formula setting the outgoing token amount from declared variables
    - Optional on "output":
      - "outputTemplate": string    // supports {{variableName}} or {{storeId.field}} or {{expression}}
 
 D) process (action/calculation step)
-   - Optional: "valueAmount": number, "valueExpression": string, "unit": string, "assignments": [...]
+   - Optional: "valueExpression": string, "valueAmount": number, "unit": string, "assignments": [...] (prefer "valueExpression" referencing variables)
 
 E) decision (branching)
    - Required: "ruleType": "binary_branch" | "threshold" | "percentage_split" | "multi_way"
    - For "binary_branch":
-     - "conditionExpression": string  (e.g. "score >= 680 && ratio <= 0.4")
+     - Combine ANY number of variables/conditions using "conditions" (structured AND/OR builder) AND/OR "conditionExpression" (e.g. "score >= 680 && ratio <= 0.4 || isVip == true").
+     - Optional structured "conditions": [{ "id": string, "left": string, "operator": ">=" | "<=" | "==" | "!=" | ">" | "<", "right": string, "combinator"?: "AND" | "OR", "openParens"?: number, "closeParens"?: number }]  // combinator joins with the previous clause (ignored on index 0); openParens/closeParens group clauses with "(" and ")" (must stay balanced)
      - "trueBranchLabel"?: string, "falseBranchLabel"?: string
      - Outgoing edge ports: "out_true" and "out_false"
    - For "threshold":
@@ -384,6 +385,7 @@ E) decision (branching)
      - "thresholdOperator": ">=" | "<=" | "==" | ">" | "<"
      - "thresholdValue": number
      - "thresholdValueExpression"?: string  (optional variable/formula to compare against instead of fixed number)
+     - Optional "conditions" array (same shape as above) to combine multiple attributes with AND/OR
      - "trueBranchLabel"?: string, "falseBranchLabel"?: string
      - Outgoing edge ports: "out_true" and "out_false"
    - For "percentage_split":
@@ -411,9 +413,11 @@ G) fork_join (parallel concurrency)
 
 H) data_store (persistent state)
    - Required: "storageType": "relational_db" | "document_store" | "in_memory" | "escrow" | "campaign" | "bank_account" | "platform_treasury"
-   - Required: "state": object (e.g. { "balance": 0, "recordsCount": 0, "currency": "$" } plus any custom primitive fields)
+   - Required: "state": object containing ONLY domain-appropriate initial fields (number, string, or boolean), or {} if populated later.
+     - Do NOT add monetary fields like "balance", "goal", or "currency" unless the user's scenario is actually about money!
+     - Examples: { "stock": 40, "capacity": 100, "status": "ok" } for inventory; { "urgentCount": 0, "standardCount": 0 } for triage; { "passed": 0, "failed": 0 } for QA.
    - IMPORTANT: Connect every data_store node inside the flow with incoming and outgoing edges (no floating/orphan stores).
-   - Optional: "assignments" to update this store when a token visits it (e.g. { "target": "sales_ledger.balance", "expression": "sales_ledger.balance + total" }).
+   - IMPORTANT: Always use explicit "assignments" to update custom state fields when a token visits the store (e.g. { "target": "warehouse.stock", "expression": "warehouse.stock + reorderQty" }). Without assignments, the engine only adds token.amount to "balance".
 
 ========================================
 4. VALID PORTS
@@ -460,8 +464,10 @@ Allowed port strings ONLY: "in", "out", "out_a", "out_b", "out_true", "out_false
 3. Every edge's sourceNodeId and targetNodeId match an existing node id.
 4. Every port string is in the allowed list and matches the source node's type/ruleType.
 5. Every variable referenced in an expression is declared in "variables" or an earlier "declaredVariables" array.
-6. Every store field referenced as "<storeId>.<field>" exists in that data_store node's "state" object.
+6. Every store field referenced as "<storeId>.<field>" exists in that data_store node's "state" object (or is initialized by an assignment before reading).
 7. Subtraction uses spaces ("a - b").
+8. No "input_output" node uses "valueAmount" — all inputs declare variables in "declaredVariables".
+9. Every "data_store" uses domain-appropriate "state" fields (no forced "balance", "goal", or "currency" for non-monetary flows) and explicit "assignments" for updates.
 
 ========================================
 8. VERIFIED EXAMPLE 1 — VARIABLES, FORMULAS, THRESHOLD DECISION, STORE, TEMPLATE & INVARIANTS

@@ -67,6 +67,57 @@ export function coerceVariableValue(
   return raw === undefined || raw === null ? '' : String(raw);
 }
 
+/** Counts unbalanced parentheses across structured decision clauses (0 = balanced, >0 = unclosed "(", <0 = extra ")"). */
+export function getDecisionParenBalance(
+  clauses?: Array<{
+    left?: string;
+    right?: string;
+    openParens?: number;
+    closeParens?: number;
+  }>
+): number {
+  if (!clauses || clauses.length === 0) return 0;
+  let balance = 0;
+  for (const clause of clauses) {
+    if (!String(clause.left ?? '').trim() || !String(clause.right ?? '').trim()) continue;
+    balance += Math.max(0, Math.floor(Number(clause.openParens ?? 0)));
+    balance -= Math.max(0, Math.floor(Number(clause.closeParens ?? 0)));
+    if (balance < 0) return balance;
+  }
+  return balance;
+}
+
+/** Builds a single boolean expression from structured AND/OR decision clauses with optional grouping parentheses. */
+export function buildDecisionExpression(
+  clauses?: Array<{
+    left?: string;
+    operator?: string;
+    right?: string;
+    combinator?: 'AND' | 'OR';
+    openParens?: number;
+    closeParens?: number;
+  }>
+): string {
+  if (!clauses || clauses.length === 0) return '';
+  const parts: string[] = [];
+  clauses.forEach((clause) => {
+    const left = String(clause.left ?? '').trim();
+    const right = String(clause.right ?? '').trim();
+    const op = String(clause.operator ?? '>=').trim() || '>=';
+    if (!left || !right) return;
+    const open = '('.repeat(Math.max(0, Math.floor(Number(clause.openParens ?? 0))));
+    const close = ')'.repeat(Math.max(0, Math.floor(Number(clause.closeParens ?? 0))));
+    const atom = `${open}${left} ${op} ${right}${close}`;
+    if (parts.length === 0) {
+      parts.push(atom);
+    } else {
+      const join = clause.combinator === 'OR' ? '||' : '&&';
+      parts.push(`${join} ${atom}`);
+    }
+  });
+  return parts.join(' ');
+}
+
 export class ExpressionError extends Error {}
 
 interface Tok {
