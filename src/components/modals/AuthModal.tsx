@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { SignIn, SignUp, useAuth } from '@clerk/react';
-import { X, LogIn, UserPlus } from 'lucide-react';
+import { X } from 'lucide-react';
 
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialMode?: 'signin' | 'signup';
-  onSuccess?: () => void;
 }
 
 const CLERK_APPEARANCE = {
@@ -26,7 +25,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
   initialMode = 'signin',
-  onSuccess,
 }) => {
   const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const { isSignedIn } = useAuth();
@@ -44,7 +42,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   // Close the modal as soon as Clerk reports a signed-in user.
   useEffect(() => {
     if (isOpen && isSignedIn) {
-      onSuccess?.();
       onClose();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -52,59 +49,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   if (!isOpen) return null;
 
+  // After sign-in, Clerk returns to the current page. The app then runs the
+  // pending action (open the simulator, or fork the current model).
+  const returnUrl =
+    typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/';
+
   return (
-    <div className="ds-modal-backdrop">
-      <div className="ds-modal max-w-[420px] max-h-[90vh]">
-        {/* Header */}
-        <div className="px-5 h-12 border-b border-line flex items-center justify-between shrink-0">
-          <h3 className="text-[14px] font-semibold">
-            {mode === 'signin' ? 'Sign in to Janut' : 'Create your account'}
-          </h3>
-          <button onClick={onClose} className="ds-icon-btn w-7 h-7" aria-label="Close">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Tabs */}
-        <div className="px-5 pt-4">
-          <div className="ds-tabs w-full">
-            <button
-              type="button"
-              onClick={() => setMode('signin')}
-              data-active={mode === 'signin'}
-              className="ds-tab flex-1 justify-center"
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              <span>Sign in</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('signup')}
-              data-active={mode === 'signup'}
-              className="ds-tab flex-1 justify-center"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Create account</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Clerk form */}
-        <div className="p-4 overflow-y-auto flex justify-center">
-          {mode === 'signin' ? (
-            <SignIn
-              routing="hash"
-              fallbackRedirectUrl="/"
-              appearance={CLERK_APPEARANCE}
-            />
-          ) : (
-            <SignUp
-              routing="hash"
-              fallbackRedirectUrl="/"
-              appearance={CLERK_APPEARANCE}
-            />
-          )}
-        </div>
+    <div className="fixed inset-0 z-[100] bg-black/40 backdrop-blur-sm flex items-start sm:items-center justify-center p-4 overflow-y-auto">
+      <div className="relative my-auto">
+        <button
+          onClick={onClose}
+          className="ds-icon-btn w-8 h-8 absolute -top-3 -right-3 z-10 bg-panel border border-line rounded-full shadow-md"
+          aria-label="Close"
+        >
+          <X className="w-4 h-4" />
+        </button>
+        {mode === 'signin' ? (
+          <SignIn
+            routing="hash"
+            fallbackRedirectUrl={returnUrl}
+            appearance={CLERK_APPEARANCE}
+          />
+        ) : (
+          <SignUp
+            routing="hash"
+            fallbackRedirectUrl={returnUrl}
+            appearance={CLERK_APPEARANCE}
+          />
+        )}
       </div>
     </div>
   );
