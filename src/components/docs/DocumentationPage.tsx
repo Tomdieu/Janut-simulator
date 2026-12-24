@@ -1,924 +1,1036 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
+  ArrowRight,
   BookOpen,
+  Check,
+  ChevronRight,
+  Copy,
+  Home,
   Layers,
   Play,
-  ArrowRight,
-  CheckCircle2,
-  Video,
-  Shield,
-  Share2,
-  FileCode,
-  RotateCcw,
-  Sparkles,
-  Lock,
-  Unlock,
-  GitFork,
-  ChevronRight,
   Search,
-  Copy,
-  Check,
-  ExternalLink,
-  Database,
-  Repeat,
-  Cpu,
-  FolderOpen,
-  HelpCircle,
-  Info,
-  Sliders,
-  Download,
-  Home,
-  User,
-  LogIn,
-  Zap,
-  Terminal,
-  MousePointer,
-  Keyboard,
-  ArrowDownRight,
-  Eye,
+  ShieldCheck,
 } from 'lucide-react';
-import { TEMPLATES } from '../../data/defaultTemplates';
-import { useAuthStore } from '../../store/useAuthStore';
 
-interface DocumentationPageProps {
-  onNavigateHome: () => void;
-  onOpenSimulator: (templateId?: string) => void;
-  onOpenAuthModal: (mode?: 'signin' | 'signup') => void;
-  onOpenSimulationsManager?: () => void;
+/* ------------------------------------------------------------------ */
+/*  Reference data                                                    */
+/* ------------------------------------------------------------------ */
+
+const nodeDocs: { name: string; desc: string; fields: string[] }[] = [
+  {
+    name: 'Start / End',
+    desc: 'Opens or closes the run. A start node can hold a pre-condition. An end node can hold a post-condition.',
+    fields: ['Kind', 'Label', 'State constraint'],
+  },
+  {
+    name: 'Process',
+    desc: 'Does one small piece of work. It can carry an amount and a unit, and it can update state.',
+    fields: ['Value amount', 'Unit', 'Label', 'State updates'],
+  },
+  {
+    name: 'Decision',
+    desc: 'Sends the token down one branch. It can be a binary test, a percentage split, a threshold, or a multi-way choice.',
+    fields: ['Condition', 'Rule type', 'Split %', 'Threshold', 'Label'],
+  },
+  {
+    name: 'Loop',
+    desc: 'Repeats a branch until the exit condition is true or the max iterations is reached.',
+    fields: ['Loop variable', 'Loop condition', 'Max iterations', 'Label'],
+  },
+  {
+    name: 'Fork / Join',
+    desc: 'A fork copies the token to parallel branches. Both branches move one node per step, so the canvas shows both tokens at the same time. A join waits for them and sums them back.',
+    fields: ['Kind (fork or join)', 'Threads', 'Label'],
+  },
+  {
+    name: 'Input / Output',
+    desc: 'Brings an amount into the flow, or records a result going out.',
+    fields: ['Value amount', 'Unit', 'Resource type', 'Label'],
+  },
+  {
+    name: 'Data store',
+    desc: 'Keeps a balance across steps. It adds incoming amounts, or runs state updates on its fields.',
+    fields: ['Balance', 'Label', 'State updates'],
+  },
+  {
+    name: 'Actor',
+    desc: 'Shows who starts or owns a step. Used in swimlanes and data-flow diagrams.',
+    fields: ['Label', 'Role', 'Swimlane'],
+  },
+];
+
+const edgeDocs: { name: string; desc: string }[] = [
+  {
+    name: 'Label',
+    desc: 'Short text that shows on the arrow. Use it to name a branch or a step result.',
+  },
+  {
+    name: 'Condition',
+    desc: 'An expression. The token takes this edge only when the expression is true.',
+  },
+  {
+    name: 'Default edge',
+    desc: 'The fallback route for a multi-way decision. It runs when no other edge matches.',
+  },
+  {
+    name: 'Loop-back edge',
+    desc: 'Marks the edge that sends the token back to the loop node.',
+  },
+];
+
+const functionDocs: { name: string; desc: string }[] = [
+  { name: 'min(a, b)', desc: 'The smaller of two numbers.' },
+  { name: 'max(a, b)', desc: 'The larger of two numbers.' },
+  { name: 'abs(a)', desc: 'The value without a sign.' },
+  { name: 'round(a)', desc: 'The nearest whole number.' },
+  { name: 'floor(a)', desc: 'Round down to a whole number.' },
+  { name: 'ceil(a)', desc: 'Round up to a whole number.' },
+  { name: 'pow(a, b)', desc: 'a raised to the power of b.' },
+];
+
+/* ------------------------------------------------------------------ */
+/*  Small pieces                                                      */
+/* ------------------------------------------------------------------ */
+
+function SectionHeading({
+  index,
+  title,
+  sub,
+}: {
+  index: number;
+  title: string;
+  sub: string;
+}) {
+  return (
+    <>
+      <p className="ds-eyebrow mb-2">Section {String(index + 1).padStart(2, '0')}</p>
+      <h2 className="text-[26px] sm:text-[28px] font-semibold tracking-[-0.025em] text-ink leading-tight">
+        {title}
+      </h2>
+      <p className="mt-2 text-[14px] text-muted leading-relaxed max-w-[60ch]">{sub}</p>
+    </>
+  );
 }
 
-export const DocumentationPage: React.FC<DocumentationPageProps> = ({
-  onNavigateHome,
-  onOpenSimulator,
-  onOpenAuthModal,
-  onOpenSimulationsManager,
-}) => {
-  const { currentUser, isAuthenticated } = useAuthStore();
-  const [activeSection, setActiveSection] = useState<string>('getting-started');
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [copiedSnippet, setCopiedSnippet] = useState<string | null>(null);
+function CodeBlock({ label, code }: { label?: string; code: string }) {
+  const [copied, setCopied] = useState(false);
 
-  const handleCopy = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedSnippet(id);
-    setTimeout(() => {
-      setCopiedSnippet((prev) => (prev === id ? null : prev));
-    }, 2500);
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard can be blocked. The code is still visible to select.
+    }
   };
 
-  const sections = [
-    { id: 'getting-started', title: '1. Getting Started & Philosophy' },
-    { id: 'metamodel-nodes', title: '2. Metamodel & Node Types' },
-    { id: 'invariants-boundaries', title: '3. State Boundaries & Invariants' },
-    { id: 'complete-example', title: '4. Complete Example: Escrow Loop' },
-    { id: 'workspace-guide', title: '5. Workspace Controls & Canvas' },
-    { id: 'video-recording', title: '6. Full HD 1080p Video Recording' },
-    { id: 'access-control', title: '7. Access Rules, Forking & Storage' },
-    { id: 'sharing-export', title: '8. URL Sharing & JSON Specs' },
-    { id: 'faq', title: '9. Frequently Asked Questions' },
-  ];
+  return (
+    <div className="ds-card overflow-hidden bg-subtle">
+      <div className="flex items-center justify-between px-3.5 h-9 border-b border-line">
+        <span className="text-[11px] font-mono text-faint">{label || 'Example'}</span>
+        <button
+          type="button"
+          onClick={handleCopy}
+          className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-ink transition-colors"
+          aria-label="Copy code"
+        >
+          {copied ? (
+            <>
+              <Check className="w-3 h-3 text-ok" />
+              <span>Copied</span>
+            </>
+          ) : (
+            <>
+              <Copy className="w-3 h-3" />
+              <span>Copy</span>
+            </>
+          )}
+        </button>
+      </div>
+      <pre className="px-3.5 py-3 overflow-x-auto font-mono text-[12px] leading-[1.7] text-ink">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}
+
+function Inline({ children }: { children: React.ReactNode }) {
+  return (
+    <code className="mx-0.5 rounded border border-line bg-subtle px-1.5 py-0.5 font-mono text-[11.5px] text-ink">
+      {children}
+    </code>
+  );
+}
+
+function RowList({
+  items,
+}: {
+  items: { term: string; title?: string; desc: string }[];
+}) {
+  return (
+    <div className="ds-card divide-y divide-line overflow-hidden">
+      {items.map((item) => (
+        <div key={item.term} className="flex flex-col sm:flex-row gap-1 sm:gap-5 px-4 py-3.5">
+          <div className="sm:w-[150px] shrink-0">
+            <span className="font-mono text-[11.5px] text-faint">{item.term}</span>
+          </div>
+          <div className="min-w-0">
+            {item.title && (
+              <p className="text-[13.5px] font-medium text-ink mb-0.5">{item.title}</p>
+            )}
+            <p className="text-[13.5px] text-muted leading-relaxed">{item.desc}</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Sections                                                          */
+/* ------------------------------------------------------------------ */
+
+interface DocSection {
+  id: string;
+  title: string;
+  sub: string;
+  keywords: string[];
+  body: React.ReactNode;
+}
+
+export function DocumentationPage({
+  onNavigateHome,
+  onOpenSimulator,
+}: {
+  onNavigateHome?: () => void;
+  onOpenSimulator?: (templateId?: string) => void;
+  onOpenAuthModal?: () => void;
+  onOpenSimulationsManager?: () => void;
+}) {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeSection, setActiveSection] = useState('getting-started');
+
+  const SECTIONS: DocSection[] = useMemo(
+    () => [
+      {
+        id: 'getting-started',
+        title: 'Getting started',
+        sub: 'Open the docs, pick a scene, and run it in a few clicks.',
+        keywords: ['canvas', 'model', 'run', 'share', 'blank', 'start', 'open', 'guide'],
+        body: (
+          <>
+            <p className="text-[14px] leading-[1.7] text-muted mb-5">
+              Janut is a small flowchart simulator. You describe a process as boxes and
+              arrows, give each box a little behavior, and Janut runs the flow step by step.
+              You can watch a token move, split, loop, and settle.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+              {[
+                {
+                  n: '1',
+                  title: 'Open the simulator',
+                  desc: 'From the home screen choose an example, or start from a blank canvas. You can also open a shared model from its link.',
+                },
+                {
+                  n: '2',
+                  title: 'Read the canvas',
+                  desc: 'Each box is a node. The arrows are edges. One token travels the graph at a time. Each node does one small job, then hands the token on.',
+                },
+                {
+                  n: '3',
+                  title: 'Run and watch',
+                  desc: 'Press play. The token advances one node at a time. Open the invariants panel to see balances and checks update as it goes.',
+                },
+              ].map((step) => (
+                <div key={step.n} className="ds-card p-4 bg-panel">
+                  <span className="inline-flex w-6 h-6 items-center justify-center rounded-md bg-ink text-white text-[11px] font-mono mb-3">
+                    {step.n}
+                  </span>
+                  <p className="text-[13.5px] font-medium text-ink mb-1">{step.title}</p>
+                  <p className="text-[12.5px] text-muted leading-relaxed">{step.desc}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="ds-card p-5 bg-subtle flex flex-col sm:flex-row sm:items-center gap-4 justify-between">
+              <div>
+                <p className="text-[14px] font-medium text-ink">Want to try it now?</p>
+                <p className="text-[13px] text-muted mt-1">
+                  Open the payroll example. It shows a 25 / 75 split with two end states.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onOpenSimulator?.()}
+                  className="ds-btn ds-btn-primary ds-btn-sm"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Launch simulator</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenSimulator?.('payroll-tax-dfd')}
+                  className="ds-btn ds-btn-sm"
+                >
+                  <span>Payroll example</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </>
+        ),
+      },
+      {
+        id: 'components',
+        title: 'Components',
+        sub: 'Every box on the canvas is a node. Every arrow is an edge.',
+        keywords: [
+          'start', 'end', 'process', 'decision', 'loop', 'fork', 'join', 'input', 'output',
+          'data store', 'actor', 'edge', 'palette', 'port', 'node', 'field',
+        ],
+        body: (
+          <>
+            <p className="text-[14px] leading-[1.7] text-muted mb-5">
+              Use the palette on the left to add nodes. Drag from an output port to an input
+              port to connect two nodes. Each node type has its own job and its own fields in
+              the inspector on the right.
+            </p>
+
+            <h3 className="text-[15px] font-medium text-ink mb-3">Node types</h3>
+            <div className="ds-card overflow-x-auto mb-7">
+              <table className="w-full min-w-[620px] text-left border-collapse">
+                <thead>
+                  <tr className="bg-subtle">
+                    <th className="px-4 py-2.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.07em] text-faint">
+                      Node
+                    </th>
+                    <th className="px-4 py-2.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.07em] text-faint">
+                      What it does
+                    </th>
+                    <th className="px-4 py-2.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.07em] text-faint">
+                      Fields
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {nodeDocs.map((node) => (
+                    <tr key={node.name} className="border-t border-line align-top">
+                      <td className="px-4 py-3 text-[13px] font-medium text-ink whitespace-nowrap">
+                        {node.name}
+                      </td>
+                      <td className="px-4 py-3 text-[13px] text-muted leading-relaxed">
+                        {node.desc}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[11.5px] text-muted leading-relaxed">
+                        {node.fields.join(' · ')}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <h3 className="text-[15px] font-medium text-ink mb-3">Edge fields</h3>
+            <RowList items={edgeDocs.map((e) => ({ term: e.name, desc: e.desc }))} />
+          </>
+        ),
+      },
+      {
+        id: 'expressions',
+        title: 'Expressions',
+        sub: 'A small, safe language for amounts, labels, and state updates.',
+        keywords: [
+          'expression', 'amount', 'label', 'iteration', 'balance', 'operator', 'function',
+          'update', 'math', 'parser', 'condition',
+        ],
+        body: (
+          <>
+            <p className="text-[14px] leading-[1.7] text-muted mb-5">
+              Several fields accept an expression instead of a fixed number. The expression
+              language is a small, safe parser. It understands math, comparisons, logic, and
+              a few built-in functions. It cannot run code.
+            </p>
+
+            <div className="space-y-6">
+              <div>
+                <h3 className="text-[15px] font-medium text-ink mb-1.5">Names</h3>
+                <p className="text-[13.5px] text-muted leading-relaxed mb-3">
+                  Use a field name to read its value. You can read the token, the loop
+                  iteration, and any store field.
+                </p>
+                <CodeBlock
+                  label="Reading values"
+                  code={`amount            // current token amount
+label             // current token label
+iteration         // current loop iteration
+stock.balance     // field balance of node "stock"
+tax_reserve.balance`}
+                />
+                <p className="text-[13px] text-muted leading-relaxed mt-3">
+                  Node ids can contain hyphens. Subtraction must have spaces on both sides:{' '}
+                  <Inline>a - b</Inline>, not <Inline>a-b</Inline>.
+                </p>
+              </div>
+
+              <div>
+                <h3 className="text-[15px] font-medium text-ink mb-1.5">Operators</h3>
+                <div className="ds-card p-4 bg-panel grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <p className="text-[12px] font-mono text-faint mb-1">Arithmetic</p>
+                    <p className="font-mono text-[13px] text-ink">+ - * / %</p>
+                  </div>
+                  <div>
+                    <p className="text-[12px] font-mono text-faint mb-1">Compare</p>
+                    <p className="font-mono text-[13px] text-ink">== != &lt; &lt;= &gt; &gt;=</p>
+                  </div>
+                  <div>
+                    <p className="text-[12px] font-mono text-faint mb-1">Logic</p>
+                    <p className="font-mono text-[13px] text-ink">&amp;&amp; || !</p>
+                  </div>
+                  <div>
+                    <p className="text-[12px] font-mono text-faint mb-1">Unary minus</p>
+                    <p className="font-mono text-[13px] text-ink">-amount</p>
+                  </div>
+                </div>
+                <p className="text-[13px] text-muted leading-relaxed mt-3">
+                  Compare operators and logic operators need spaces around them.
+                </p>
+              </div>
+
+              <div>
+                <h3 className="text-[15px] font-medium text-ink mb-1.5">Functions</h3>
+                <div className="ds-card overflow-hidden">
+                  {functionDocs.map((fn, i) => (
+                    <div
+                      key={fn.name}
+                      className={`flex items-baseline gap-4 px-4 py-2.5 ${
+                        i > 0 ? 'border-t border-line' : ''
+                      }`}
+                    >
+                      <span className="font-mono text-[12px] text-ink w-[100px] shrink-0">
+                        {fn.name}
+                      </span>
+                      <span className="text-[13px] text-muted">{fn.desc}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <h3 className="text-[15px] font-medium text-ink mb-1.5">Examples</h3>
+                <CodeBlock
+                  label="Decision condition and split"
+                  code={`// Reorder check on the inventory example
+stock.balance < 50
+
+// 5% fee on a payment
+amount * 0.05
+
+// Never go below zero
+max(0, balance - fee)`}
+                />
+              </div>
+
+              <div>
+                <h3 className="text-[15px] font-medium text-ink mb-1.5">State updates</h3>
+                <p className="text-[13.5px] text-muted leading-relaxed mb-3">
+                  A state update sets a target to the value of an expression. A target can be
+                  a store balance or a field on another store. Janut evaluates the expression
+                  in the current context when the node runs.
+                </p>
+                <CodeBlock
+                  label="State update pair"
+                  code={`target:     fee.balance
+expression: amount * 0.05`}
+                />
+              </div>
+
+              <div className="ds-card p-4 bg-subtle flex gap-3">
+                <ShieldCheck className="w-4 h-4 text-muted shrink-0 mt-0.5" />
+                <p className="text-[13px] text-muted leading-relaxed">
+                  If an expression fails to parse or cannot be evaluated, Janut records a note
+                  on the node. The run does not crash.
+                </p>
+              </div>
+            </div>
+          </>
+        ),
+      },
+      {
+        id: 'invariants-boundaries',
+        title: 'Invariants and boundaries',
+        sub: 'Checks that should stay true while the model runs.',
+        keywords: [
+          'invariant', 'post-condition', 'pre-condition', 'check', 'assert', 'warning',
+          'model check', 'state boundary', 'balance',
+        ],
+        body: (
+          <>
+            <p className="text-[14px] leading-[1.7] text-muted mb-5">
+              Invariants are statements you expect to stay true. Pre-conditions are checked
+              before a step. Post-conditions are checked after. Boundaries describe the state
+              you expect the model to stay inside.
+            </p>
+
+            <div className="space-y-6">
+              <RowList
+                items={[
+                  {
+                    term: 'Pre-condition',
+                    title: 'Checked before the node acts',
+                    desc: 'If the condition is false, the step does not run. Start nodes and node state constraints use this check.',
+                  },
+                  {
+                    term: 'Post-condition',
+                    title: 'Checked after the node acts',
+                    desc: 'It describes what must be true once the step is done. End nodes use it to confirm the final state.',
+                  },
+                  {
+                    term: 'Invariant',
+                    title: 'Checked across the run',
+                    desc: 'A statement that must stay true at each step. Janut marks it as passed or failed as the token moves.',
+                  },
+                  {
+                    term: 'Model checks',
+                    title: 'Warnings on the model itself',
+                    desc: 'The model checks panel lists warnings found in the current scene. Each warning jumps to the node or edge it describes. Common checks: a node with no outgoing edge, a loop with no exit, an expression that cannot parse, and a store with no balance field.',
+                  },
+                ]}
+              />
+
+              <div>
+                <h3 className="text-[15px] font-medium text-ink mb-1.5">Invariant examples</h3>
+                <CodeBlock
+                  label="From the preset examples"
+                  code={`deposit_vault.balance >= 0 && balance_vault.balance >= 0
+sales_ledger.balance <= 200
+tax_reserve.balance <= 1000
+net_pay.balance >= 0`}
+                />
+              </div>
+            </div>
+          </>
+        ),
+      },
+      {
+        id: 'tutorial',
+        title: 'Build a flow from blank',
+        sub: 'A short walk from an empty canvas to a small working model.',
+        keywords: ['build', 'step', 'blank', 'canvas', 'split', 'fee', 'net', 'tutorial', 'walk'],
+        body: (
+          <>
+            <p className="text-[14px] leading-[1.7] text-muted mb-5">
+              Start from a blank canvas and build a small model. It takes a payment, splits
+              it into a fee and a net amount, and stores each side.
+            </p>
+
+            <div className="ds-card overflow-hidden mb-6">
+              {[
+                {
+                  n: 'Step 1',
+                  title: 'Add the start node',
+                  desc: 'Drag a Start / End node onto the canvas. The token begins here.',
+                },
+                {
+                  n: 'Step 2',
+                  title: 'Add an input node',
+                  desc: 'Add an Input node and connect it from the start. Set the value amount to 200.',
+                },
+                {
+                  n: 'Step 3',
+                  title: 'Add a decision',
+                  desc: 'Add a Decision node and connect it from the input. Set the rule type to percentage split. Set branch A to 10 and branch B to 90.',
+                },
+                {
+                  n: 'Step 4',
+                  title: 'Add the vaults and an end',
+                  desc: 'Add two Data store nodes for the fee and the net amount. Then add an End node. Connect the decision branches to the stores, then connect both stores to the end.',
+                },
+              ].map((step, i) => (
+                <div
+                  key={step.n}
+                  className={`flex flex-col sm:flex-row gap-1 sm:gap-5 px-4 py-3.5 ${
+                    i > 0 ? 'border-t border-line' : ''
+                  }`}
+                >
+                  <span className="sm:w-[70px] shrink-0 font-mono text-[11.5px] text-faint pt-0.5">
+                    {step.n}
+                  </span>
+                  <div>
+                    <p className="text-[13.5px] font-medium text-ink mb-0.5">{step.title}</p>
+                    <p className="text-[13.5px] text-muted leading-relaxed">{step.desc}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <p className="text-[13px] font-mono text-faint mb-2">The model in one line</p>
+            <div className="ds-card p-4 bg-subtle font-mono text-[12px] leading-relaxed text-ink mb-5 overflow-x-auto">
+              Start → Input 200 → Decision 10 / 90 → Fee vault → Net vault → End
+            </div>
+
+            <p className="text-[13.5px] text-muted leading-relaxed mb-4">
+              When you press play, the token enters with 200. The decision sends 20 to the fee
+              vault and 180 to the net vault. Open the invariants panel to see the balances.
+            </p>
+
+            <button
+              type="button"
+              onClick={() => onOpenSimulator?.()}
+              className="ds-btn ds-btn-sm"
+            >
+              <span>Open a blank canvas</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </>
+        ),
+      },
+      {
+        id: 'workspace-guide',
+        title: 'Workspace guide',
+        sub: 'How the canvas, palette, inspector, and playback work together.',
+        keywords: [
+          'canvas', 'inspector', 'palette', 'playback', 'trace', 'speed', 'step', 'reset',
+          'workspace',
+        ],
+        body: (
+          <>
+            <p className="text-[14px] leading-[1.7] text-muted mb-5">
+              The workspace has five parts. The palette is on the left. The canvas is in the
+              middle. The inspector is on the right. The playback deck is below the canvas.
+              The panels show state, checks, and the trace.
+            </p>
+            <RowList
+              items={[
+                {
+                  term: 'Palette',
+                  title: 'Add nodes',
+                  desc: 'Drag a node type onto the canvas, or click it to add it at the center.',
+                },
+                {
+                  term: 'Canvas',
+                  title: 'Place and connect nodes',
+                  desc: 'Drag a node to move it. Drag from an output port to an input port to make an edge. Select a node or edge to show its fields in the inspector.',
+                },
+                {
+                  term: 'Inspector',
+                  title: 'Edit the selection',
+                  desc: 'Change amounts, conditions, labels, split percentages, and state updates here.',
+                },
+                {
+                  term: 'Playback deck',
+                  title: 'Control the run',
+                  desc: 'Play, pause, step forward, step back, reset, and change the speed.',
+                },
+                {
+                  term: 'Panels',
+                  title: 'See what happened',
+                  desc: 'The invariants panel shows checks. The entity state panel shows store balances. The execution trace shows each step, the branch taken, and every state change.',
+                },
+              ]}
+            />
+          </>
+        ),
+      },
+      {
+        id: 'video-recording',
+        title: 'Video recording',
+        sub: 'Record a run as a short clip.',
+        keywords: ['video', 'record', 'webm', '1080p', 'capture', 'clip'],
+        body: (
+          <>
+            <p className="text-[13.5px] text-muted leading-[1.7] mb-4">
+              The playback deck can record a run as a short video clip in 1080p. Start a
+              recording before you press play, and stop it when the run is done.
+            </p>
+            <p className="text-[13.5px] text-muted leading-[1.7] mb-4">
+              Janut saves the clip in the browser. Play it back to check the animation, or
+              share the file with your model.
+            </p>
+            <div className="ds-card p-4 bg-subtle flex gap-3">
+              <Play className="w-4 h-4 text-muted shrink-0 mt-0.5" />
+              <p className="text-[13px] text-muted leading-relaxed">
+                For a clear clip, set the speed to 1x before you press play.
+              </p>
+            </div>
+          </>
+        ),
+      },
+      {
+        id: 'access-control',
+        title: 'Access control',
+        sub: 'Who can view and who can edit a model.',
+        keywords: ['viewer', 'owner', 'fork', 'sign-in', 'write', 'edit', 'read-only', 'permission'],
+        body: (
+          <>
+            <p className="text-[14px] leading-[1.7] text-muted mb-5">
+              Every model has an owner. A shared model is read-only for other people until
+              they fork it. Sign in to see your own models and the models shared with you.
+            </p>
+            <RowList
+              items={[
+                {
+                  term: 'Viewer',
+                  title: 'Open and run',
+                  desc: 'A viewer can open the model, run it, and record it. A viewer cannot change it. The header shows a read-only badge.',
+                },
+                {
+                  term: 'Owner',
+                  title: 'Edit, share, and delete',
+                  desc: 'The owner can change the model, share it, and delete it. The header shows an editing badge.',
+                },
+                {
+                  term: 'Fork',
+                  title: 'Make your own copy',
+                  desc: 'Fork a shared model into your own library. The copy is yours to edit. The original is not changed.',
+                },
+              ]}
+            />
+          </>
+        ),
+      },
+      {
+        id: 'sharing-export',
+        title: 'Sharing and export',
+        sub: 'Share a model by link, or export it as JSON.',
+        keywords: ['link', 'json', 'share', 'download', 'import', 'export', 'file'],
+        body: (
+          <>
+            <p className="text-[14px] leading-[1.7] text-muted mb-5">
+              You can share a model with a link, or export it as JSON. Import a JSON file to
+              load a model back into the canvas.
+            </p>
+            <RowList
+              items={[
+                {
+                  term: 'Share link',
+                  title: 'Send a model to someone',
+                  desc: 'Copy the model link and send it. The link opens the model in Janut with the same nodes and edges.',
+                },
+                {
+                  term: 'Export JSON',
+                  title: 'Save a copy',
+                  desc: 'Download the model as a JSON file. Use it for backups, or to move a model between devices.',
+                },
+                {
+                  term: 'Import JSON',
+                  title: 'Load a saved file',
+                  desc: 'Upload a JSON file to load a model. The canvas replaces its current content with the imported model.',
+                },
+              ]}
+            />
+          </>
+        ),
+      },
+      {
+        id: 'faq',
+        title: 'FAQ',
+        sub: 'A few common questions.',
+        keywords: ['account', 'localstorage', 'delete', 'move', 'reset', 'save', 'question', 'help'],
+        body: (
+          <>
+            <div className="space-y-3">
+              {[
+                {
+                  q: 'Where are my models saved?',
+                  a: 'When you are signed in, models are saved to your account in Supabase, so you can open them from any device. When you are signed out, models stay in your browser local storage only.',
+                },
+                {
+                  q: 'How do I delete a model?',
+                  a: 'Open your library from the simulator header. Use the delete action on the model. You can also reset the canvas to start over.',
+                },
+                {
+                  q: 'Can I move a node?',
+                  a: 'Yes. Drag a node to a new position on the canvas. Edges follow their connected ports.',
+                },
+                {
+                  q: 'What if an expression fails?',
+                  a: 'A failed expression is recorded as a note on the node. The run keeps going, and the note explains what went wrong.',
+                },
+                {
+                  q: 'Why does a node not run?',
+                  a: 'Check the pre-condition, and check that the token reaches the node. The execution trace shows the path that the token took.',
+                },
+              ].map((item) => (
+                <div key={item.q} className="ds-card p-4">
+                  <p className="text-[13.5px] font-medium text-ink mb-1">{item.q}</p>
+                  <p className="text-[13.5px] text-muted leading-relaxed">{item.a}</p>
+                </div>
+              ))}
+            </div>
+          </>
+        ),
+      },
+    ],
+    [onOpenSimulator]
+  );
 
   const filteredSections = useMemo(() => {
-    if (!searchQuery.trim()) return sections;
-    const q = searchQuery.toLowerCase();
-    return sections.filter((s) => s.title.toLowerCase().includes(q));
-  }, [searchQuery]);
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return SECTIONS;
+    return SECTIONS.filter(
+      (s) =>
+        s.title.toLowerCase().includes(q) ||
+        s.sub.toLowerCase().includes(q) ||
+        s.keywords.some((k) => k.toLowerCase().includes(q))
+    );
+  }, [SECTIONS, searchQuery]);
 
-  const canonicalExampleJson = JSON.stringify(TEMPLATES[0], null, 2);
+  useEffect(() => {
+    const ids = filteredSections.map((s) => s.id);
+    if (ids.length === 0) return;
+    setActiveSection((current) => (ids.includes(current) ? current : ids[0]));
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]?.target.id) {
+          setActiveSection(visible[0].target.id);
+        }
+      },
+      { rootMargin: '-80px 0px -68% 0px', threshold: 0 }
+    );
+
+    ids.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    });
+    return () => observer.disconnect();
+  }, [filteredSections]);
+
+  const handleJump = (id: string) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    setActiveSection(id);
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-sky-500/30 selection:text-sky-200">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-40 bg-slate-950/85 backdrop-blur-md border-b border-slate-800/80 px-4 sm:px-8 h-16 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={onNavigateHome}
-            title="Return to Janut Simulator Home"
-            className="flex items-center gap-2.5 px-2 py-1 rounded-lg hover:bg-slate-900 border border-transparent hover:border-slate-800 transition-all text-left group cursor-pointer"
-          >
-            <div className="w-8 h-8 rounded-lg bg-sky-500/10 border border-sky-500/30 flex items-center justify-center text-sky-400 group-hover:scale-105 transition-transform">
-              <Layers className="w-4 h-4" />
-            </div>
-            <div>
-              <span className="font-bold text-sm sm:text-base tracking-tight text-white group-hover:text-sky-300 transition-colors flex items-center gap-1.5">
-                Janut Simulator
-                <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800 font-semibold">
-                  DOCS
-                </span>
-              </span>
-            </div>
-          </button>
-        </div>
+    <div className="min-h-screen bg-panel text-ink flex flex-col font-sans">
+      {/* Navbar */}
+      <header className="sticky top-0 z-40 bg-panel/90 backdrop-blur-md border-b border-line">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
+          <Link to="/" className="flex items-center gap-2.5 text-left shrink-0">
+            <span className="w-6 h-6 rounded-[6px] bg-ink text-white flex items-center justify-center">
+              <svg width="14" height="14" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <rect x="1" y="1.5" width="4" height="4" rx="0.75" fill="currentColor" />
+                <rect x="7" y="1.5" width="4" height="4" rx="0.75" stroke="currentColor" strokeWidth="1.1" />
+                <rect x="4" y="7" width="4" height="3.5" rx="0.75" stroke="currentColor" strokeWidth="1.1" />
+              </svg>
+            </span>
+            <span className="text-[15px] font-semibold tracking-tight">Janut</span>
+            <span className="text-[10px] font-mono text-faint border border-line rounded px-1.5 py-0.5 leading-none">
+              Docs
+            </span>
+          </Link>
 
-        {/* Global Search within Documentation */}
-        <div className="hidden md:flex items-center relative w-72">
-          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search guides, nodes, examples..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-slate-900/90 border border-slate-800 text-xs text-slate-200 pl-8 pr-3 py-1.5 rounded-lg focus:outline-none focus:border-sky-500 transition-colors placeholder:text-slate-500"
-          />
-        </div>
-
-        {/* Action Controls */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          <button
-            onClick={onNavigateHome}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-300 hover:text-white hover:bg-slate-900 rounded-lg transition-colors border border-slate-800"
-          >
-            <Home className="w-3.5 h-3.5 text-sky-400" />
-            <span className="hidden sm:inline">Landing Page</span>
-          </button>
-
-          <button
-            onClick={() => onOpenSimulator()}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs rounded-lg shadow-sm transition-all cursor-pointer"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            <span>Launch Simulator</span>
-          </button>
-
-          {isAuthenticated && currentUser ? (
-            <div
-              className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shadow-sm ml-1"
-              style={{ backgroundColor: currentUser.avatarColor }}
-              title={currentUser.name}
-            >
-              {currentUser.name[0]}
-            </div>
-          ) : (
-            <button
-              onClick={() => onOpenAuthModal('signin')}
-              className="hidden sm:flex items-center gap-1 px-3 py-1.5 text-xs text-slate-300 hover:text-white bg-slate-900 border border-slate-800 rounded-lg transition-colors"
-            >
-              <LogIn className="w-3.5 h-3.5 text-sky-400" />
-              <span>Sign In</span>
+          <nav className="hidden md:flex items-center gap-6 text-[13px] text-muted">
+            <button onClick={() => handleJump('getting-started')} className="hover:text-ink transition-colors">
+              Guide
             </button>
-          )}
+            <button onClick={() => handleJump('components')} className="hover:text-ink transition-colors">
+              Components
+            </button>
+            <button onClick={() => handleJump('expressions')} className="hover:text-ink transition-colors">
+              Expressions
+            </button>
+            <button onClick={() => handleJump('tutorial')} className="hover:text-ink transition-colors">
+              Tutorial
+            </button>
+            <button onClick={() => handleJump('faq')} className="hover:text-ink transition-colors">
+              FAQ
+            </button>
+          </nav>
+
+          <div className="flex items-center gap-2">
+            <div className="hidden sm:flex items-center relative w-48 lg:w-56">
+              <Search className="w-3.5 h-3.5 text-faint absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search the guide"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="ds-input h-8 pl-8 text-[12px]"
+              />
+            </div>
+            <button onClick={onNavigateHome} className="ds-btn ds-btn-ghost ds-btn-sm">
+              <Home className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Home</span>
+            </button>
+            <button
+              onClick={() => onOpenSimulator?.()}
+              className="ds-btn ds-btn-primary ds-btn-sm"
+            >
+              <span>Open simulator</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* Docs Header Banner */}
-      <section className="bg-gradient-to-b from-sky-950/30 to-slate-950 border-b border-slate-800/80 py-12 px-6">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-950/80 border border-sky-800/60 text-sky-300 text-xs font-mono">
-              <BookOpen className="w-3.5 h-3.5 text-sky-400" />
-              <span>OFFICIAL SYSTEM MANUAL & ARCHITECTURE SPECIFICATION</span>
-            </div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-              Janut Simulator Documentation
-            </h1>
-            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              Complete guide to visual discrete-event system simulation, flowchart execution, multi-axis 2D canvas modeling, state invariants, and video rendering.
-            </p>
+      {/* Hero */}
+      <section className="border-b border-line">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 pt-12 pb-10 sm:pt-16 sm:pb-12">
+          <p className="ds-eyebrow mb-4 flex items-center gap-2">
+            <BookOpen className="w-3.5 h-3.5" />
+            Documentation
+          </p>
+          <h1 className="text-[34px] sm:text-[44px] font-semibold tracking-[-0.035em] leading-[1.05] text-ink max-w-[18ch]">
+            The Janut user guide.
+          </h1>
+          <p className="mt-4 text-[15px] sm:text-[16px] text-muted leading-relaxed max-w-[58ch]">
+            Everything you need to build, run, check, and share a flowchart model. Start
+            with the basics, then look up a node type or an expression when you need it.
+          </p>
+
+          <div className="mt-7 flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={() => handleJump('getting-started')}
+              className="ds-btn ds-btn-primary"
+            >
+              <span>Read the guide</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => handleJump('tutorial')}
+              className="ds-btn"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Build a flow from blank</span>
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              onClick={() => {
-                const el = document.getElementById('complete-example');
-                el?.scrollIntoView({ behavior: 'smooth' });
-                setActiveSection('complete-example');
-              }}
-              className="flex items-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 border border-sky-500/40 text-sky-300 font-semibold text-xs rounded-xl transition-all shadow-sm cursor-pointer"
-            >
-              <Sparkles className="w-4 h-4 text-sky-400" />
-              <span>Jump to Complete Example</span>
-            </button>
-            <button
-              onClick={() => onOpenSimulator('gofundme-canonical')}
-              className="flex items-center gap-2 px-4 py-2.5 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs rounded-xl transition-all shadow-md cursor-pointer"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              <span>Run Live Example</span>
-            </button>
-          </div>
+          <dl className="mt-9 pt-6 border-t border-line grid grid-cols-3 gap-5 max-w-md">
+            {[
+              [String(SECTIONS.length), 'Sections'],
+              [String(nodeDocs.length), 'Node types'],
+              ['7', 'Built-in functions'],
+            ].map(([value, label]) => (
+              <div key={label}>
+                <dd className="text-[22px] font-semibold tracking-tight leading-none">{value}</dd>
+                <dd className="mt-1.5 text-[12px] text-muted">{label}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </section>
 
-      {/* Main Content Area */}
-      <div className="max-w-7xl mx-auto w-full px-4 sm:px-8 py-10 flex flex-col lg:flex-row gap-8 flex-1">
-        {/* Left Sticky Sidebar Navigation */}
-        <aside className="lg:w-64 shrink-0">
-          <div className="sticky top-24 space-y-4">
-            <div className="text-xs font-mono uppercase font-bold text-slate-400 tracking-wider px-2">
-              Documentation Index
-            </div>
-            <nav className="space-y-1">
-              {filteredSections.map((sec) => (
-                <button
-                  key={sec.id}
-                  onClick={() => {
-                    setActiveSection(sec.id);
-                    const el = document.getElementById(sec.id);
-                    el?.scrollIntoView({ behavior: 'smooth' });
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-all flex items-center justify-between group cursor-pointer ${
-                    activeSection === sec.id
-                      ? 'bg-sky-500/10 text-sky-300 border border-sky-500/30 font-semibold'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-900/60'
-                  }`}
-                >
-                  <span className="truncate">{sec.title}</span>
-                  <ChevronRight
-                    className={`w-3.5 h-3.5 shrink-0 transition-transform ${
-                      activeSection === sec.id
-                        ? 'text-sky-400 translate-x-0.5'
-                        : 'text-slate-600 group-hover:text-slate-400'
-                    }`}
-                  />
-                </button>
-              ))}
-            </nav>
-
-            {/* Quick Helper Box */}
-            <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-xs space-y-2 mt-6">
-              <div className="flex items-center gap-1.5 text-sky-400 font-semibold">
-                <Info className="w-3.5 h-3.5" />
-                <span>Need immediate practice?</span>
-              </div>
-              <p className="text-slate-400 text-[11px] leading-relaxed">
-                Launch any of the 4 canonical models directly into the canvas with pre-wired nodes and test cases.
+      {/* Body */}
+      <div className="flex-1">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-12 grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] gap-10 lg:gap-14">
+          {/* Sidebar */}
+          <aside className="hidden lg:block">
+            <div className="sticky top-20">
+              <p className="font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-faint mb-3">
+                On this page
               </p>
-              <button
-                onClick={() => onOpenSimulator('gofundme-canonical')}
-                className="w-full mt-2 py-1.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 text-center rounded-lg text-[11px] font-semibold transition-colors border border-slate-700 block cursor-pointer"
-              >
-                Open GoFundMe Workspace
-              </button>
-            </div>
-          </div>
-        </aside>
+              <nav className="flex flex-col gap-0.5 border-l border-line">
+                {SECTIONS.map((section, index) => {
+                  const isVisible = filteredSections.some((s) => s.id === section.id);
+                  const isActive = activeSection === section.id && isVisible;
+                  return (
+                    <button
+                      key={section.id}
+                      type="button"
+                      onClick={() => handleJump(section.id)}
+                      className={`-ml-px flex items-baseline gap-2.5 pl-3 pr-2 py-1.5 border-l text-left text-[13px] transition-colors ${
+                        isActive
+                          ? 'border-ink text-ink font-medium'
+                          : 'border-transparent text-muted hover:text-ink'
+                      } ${isVisible ? '' : 'opacity-35'}`}
+                    >
+                      <span className="font-mono text-[10.5px] text-faint w-4 shrink-0">
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+                      <span>{section.title}</span>
+                    </button>
+                  );
+                })}
+              </nav>
 
-        {/* Right Article Body */}
-        <main className="flex-1 space-y-16 max-w-4xl">
-          {/* Section 1: Getting Started */}
-          <section id="getting-started" className="scroll-mt-24 space-y-5">
-            <div className="flex items-center gap-2 text-xs font-mono text-sky-400 font-semibold uppercase">
-              <span>Section 1</span>
-              <span>•</span>
-              <span>System Concept</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-              1. Getting Started & Simulation Philosophy
-            </h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Standard diagrams are usually static pictures: an image or SVG file that sits in documentation and provides zero guarantees that the underlying logic is valid.
-            </p>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              <strong>Janut Simulator</strong> transforms diagrams into an executable mathematical model. Every flowchart, swimlane, or data-flow diagram is parsed by our discrete-event compiler into a sequence of execution steps with real-time state mutation logs, active token animations, state boundary verifications, and conservation invariants.
-            </p>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-              <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
-                <div className="w-7 h-7 rounded-lg bg-sky-500/10 text-sky-400 flex items-center justify-center font-bold text-xs border border-sky-500/20">
-                  1
-                </div>
-                <h4 className="text-xs font-bold text-white">Visual Modeling</h4>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Compose nodes, wire directional edges, drag freely on multi-axes, and define parameters without constraint.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
-                <div className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold text-xs border border-emerald-500/20">
-                  2
-                </div>
-                <h4 className="text-xs font-bold text-white">Event Simulation</h4>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Step forward, step back, adjust playback speed, and watch state properties update in the live ledger.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
-                <div className="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center font-bold text-xs border border-indigo-500/20">
-                  3
-                </div>
-                <h4 className="text-xs font-bold text-white">Record & Share</h4>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Export 1080p full-framerate `.webm` videos or generate state-preserving URLs for instant peer review.
+              <div className="mt-6 pt-5 border-t border-line">
+                <p className="text-[12px] text-muted leading-relaxed">
+                  Missing something? Open the simulator and try the step. Each example is a
+                  live model you can edit.
                 </p>
               </div>
             </div>
-          </section>
+          </aside>
 
-          {/* Section 2: Metamodel & Node Types */}
-          <section id="metamodel-nodes" className="scroll-mt-24 space-y-6 pt-4 border-t border-slate-800/80">
-            <div className="flex items-center gap-2 text-xs font-mono text-sky-400 font-semibold uppercase">
-              <span>Section 2</span>
-              <span>•</span>
-              <span>Grammar of Systems</span>
+          {/* Content */}
+          <div className="min-w-0 max-w-[780px]">
+            {/* Mobile search */}
+            <div className="sm:hidden mb-6 flex items-center relative">
+              <Search className="w-3.5 h-3.5 text-faint absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search the guide"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="ds-input h-9 pl-8 text-[13px]"
+              />
             </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-              2. Metamodel & Supported Node Types
-            </h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Janut implements the universal flowchart and system dynamics metamodel. Every node contains specific operational semantics:
-            </p>
 
-            <div className="space-y-4">
-              {/* Node Type 1: Start / End Boundaries */}
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row gap-4">
-                <div className="w-12 h-12 rounded-xl bg-slate-950 border border-slate-700 flex items-center justify-center text-sky-400 shrink-0">
-                  <span className="w-6 h-3 rounded-full border-2 border-sky-400" />
-                </div>
-                <div className="space-y-1 flex-1">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-bold text-white">Start / End Boundaries (Terminators)</h4>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800">
-                      start_end
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Defines the lifecycle perimeter of a flow. Start nodes encode <strong>pre-conditions</strong> (e.g. <code>KYC Verified == true</code>) that must hold before entry. End nodes assert <strong>post-conditions</strong> (e.g. <code>Escrow Balance == $0.00</code>) that must hold upon termination.
-                  </p>
-                </div>
-              </div>
-
-              {/* Node Type 2: Process / Action */}
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row gap-4">
-                <div className="w-12 h-12 rounded-xl bg-slate-950 border border-blue-500/50 flex items-center justify-center text-blue-400 shrink-0">
-                  <div className="w-6 h-4 border-2 border-blue-400 rounded-sm" />
-                </div>
-                <div className="space-y-1 flex-1">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-bold text-white">Process / Action (Tasks)</h4>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800">
-                      process
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Standard rectangular computational or operational step. Modifies numerical value payloads (e.g. <code>$100.00</code> transfer), invokes third-party services, or computes transformations.
-                  </p>
-                </div>
-              </div>
-
-              {/* Node Type 3: Decision Gateway */}
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row gap-4">
-                <div className="w-12 h-12 rounded-xl bg-slate-950 border border-amber-500/50 flex items-center justify-center text-amber-400 shrink-0">
-                  <div className="w-4 h-4 border-2 border-amber-400 rotate-45" />
-                </div>
-                <div className="space-y-1 flex-1">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-bold text-white">Decision Gateway (Diamonds)</h4>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800">
-                      decision
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Evaluates runtime conditions. Supports <strong>Binary (True/False)</strong> branching, <strong>Threshold</strong> gating (e.g. <code>balance &gt;= goal</code>), and <strong>Proportional Splitting</strong> (e.g. 10% platform fee vs 90% campaign fund).
-                  </p>
-                </div>
-              </div>
-
-              {/* Node Type 4: Data Store */}
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row gap-4">
-                <div className="w-12 h-12 rounded-xl bg-slate-950 border border-purple-500/50 flex items-center justify-center text-purple-400 shrink-0">
-                  <Database className="w-5 h-5 text-purple-400" />
-                </div>
-                <div className="space-y-1 flex-1">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-bold text-white">Data Store & Persistent Ledgers</h4>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-800">
-                      data_store
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Stateful persistent storage (Database, Escrow Smart Contract, In-Memory Cache, Platform Treasury). Maintains balance, recordsCount, and status across simulation steps.
-                  </p>
-                </div>
-              </div>
-
-              {/* Node Type 5: Looping Controller */}
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row gap-4">
-                <div className="w-12 h-12 rounded-xl bg-slate-950 border border-cyan-500/50 flex items-center justify-center text-cyan-400 shrink-0">
-                  <Repeat className="w-5 h-5 text-cyan-400" />
-                </div>
-                <div className="space-y-1 flex-1">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-bold text-white">Loop & Iteration Controller</h4>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800">
-                      loop
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Controls repetitive execution cycles with feedback paths (e.g. simulating multiple donor pledges). Emits iteration packets until maximum threshold is satisfied, then routes to exit port.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Section 3: State Boundaries & Invariants */}
-          <section id="invariants-boundaries" className="scroll-mt-24 space-y-6 pt-4 border-t border-slate-800/80">
-            <div className="flex items-center gap-2 text-xs font-mono text-sky-400 font-semibold uppercase">
-              <span>Section 3</span>
-              <span>•</span>
-              <span>Formal Verification</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-              3. State Boundaries & Mathematical Invariants
-            </h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              How do you know an architecture is correct? In Janut, every scene defines <strong>pre-conditions</strong>, <strong>post-conditions</strong>, and <strong>mathematical invariants</strong> that are continuously evaluated.
-            </p>
-
-            <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
-              <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                <Shield className="w-4 h-4 text-emerald-400" />
-                <span>Example: Escrow Fund Conservation Law</span>
-              </h4>
-              <div className="bg-slate-950 p-4 rounded-xl font-mono text-xs text-emerald-300 border border-slate-800 space-y-1">
-                <div>// Mathematical Invariant #1: Conservation of Money</div>
-                <div className="text-white font-bold">
-                  Inflow($200) == Platform Treasury($20) + Bank ACH Disbursement($180)
-                </div>
-                <div className="text-slate-400 text-[11px] pt-1">
-                  Evaluation: <span className="text-emerald-400 font-bold">PASS (Invariant satisfied across all 9 execution steps)</span>
-                </div>
-              </div>
-
-              <p className="text-xs text-slate-400 leading-relaxed">
-                If an edge drops funds or an accumulator produces roundoff leakage, the invariant monitor displays a warning, pinpointing the exact step where conservation failed.
+            {searchQuery.trim() && (
+              <p className="text-[12.5px] text-muted mb-6">
+                {filteredSections.length === 0
+                  ? 'No section matches your search.'
+                  : `${filteredSections.length} ${
+                      filteredSections.length === 1 ? 'section matches' : 'sections match'
+                    } “${searchQuery.trim()}”.`}
               </p>
-            </div>
-          </section>
+            )}
 
-          {/* Section 4: Complete Example Walkthrough */}
-          <section id="complete-example" className="scroll-mt-24 space-y-6 pt-4 border-t border-slate-800/80">
-            <div className="flex items-center gap-2 text-xs font-mono text-sky-400 font-semibold uppercase">
-              <span>Section 4</span>
-              <span>•</span>
-              <span>Step-by-Step Tutorial</span>
-            </div>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-                  4. Complete Example: GoFundMe Escrow & Donor Loop
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Full step-by-step trace of donor pledge looping, platform split, and final bank settlement.
-                </p>
-              </div>
-
-              <button
-                onClick={() => onOpenSimulator('gofundme-canonical')}
-                className="flex items-center gap-2 px-4 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs rounded-xl shadow-md transition-all shrink-0 cursor-pointer"
-              >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span>Open in Workspace</span>
-                <ExternalLink className="w-3 h-3" />
-              </button>
-            </div>
-
-            {/* Step-by-Step Trace Timeline */}
-            <div className="space-y-4">
-              <div className="relative pl-6 border-l-2 border-sky-500/40 space-y-6">
-                {/* Step 1 */}
-                <div className="relative group">
-                  <div className="absolute -left-[31px] top-0 w-4 h-4 rounded-full bg-sky-500 ring-4 ring-slate-950 flex items-center justify-center text-[10px] font-bold text-slate-950" />
-                  <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-sky-300">
-                        Step 1: Start Terminator & KYC Pre-Condition Check
-                      </span>
-                      <span className="text-[10px] font-mono text-slate-500">Node: start-node</span>
-                    </div>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      Verifies that the campaign creator identity has passed KYC compliance checks before capital solicitation can commence.
-                    </p>
-                    <div className="font-mono text-[11px] text-emerald-400 bg-slate-950 px-2.5 py-1 rounded border border-slate-800 inline-block">
-                      Pre-Condition: KYC Verified == true [OK]
-                    </div>
-                  </div>
-                </div>
-
-                {/* Step 2 */}
-                <div className="relative group">
-                  <div className="absolute -left-[31px] top-0 w-4 h-4 rounded-full bg-sky-500 ring-4 ring-slate-950 flex items-center justify-center text-[10px] font-bold text-slate-950" />
-                  <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-sky-300">
-                        Step 2: Input / Output Campaign Goal Registration
-                      </span>
-                      <span className="text-[10px] font-mono text-slate-500">Node: io-campaign-input</span>
-                    </div>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      Creator specifies campaign target goal: <code>$500.00</code>. An input packet is issued through port <code>out</code>.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Step 3 */}
-                <div className="relative group">
-                  <div className="absolute -left-[31px] top-0 w-4 h-4 rounded-full bg-sky-500 ring-4 ring-slate-950 flex items-center justify-center text-[10px] font-bold text-slate-950" />
-                  <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-sky-300">
-                        Step 3: Escrow Smart Account Deployment
-                      </span>
-                      <span className="text-[10px] font-mono text-slate-500">Node: store-campaign-fund</span>
-                    </div>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      Allocates isolated ledger <code>Campaign Escrow</code> with initial balance <code>$0.00</code> and status <code>"Open for Donations"</code>.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Step 4 */}
-                <div className="relative group">
-                  <div className="absolute -left-[31px] top-0 w-4 h-4 rounded-full bg-cyan-400 ring-4 ring-slate-950 flex items-center justify-center text-[10px] font-bold text-slate-950" />
-                  <div className="p-4 rounded-xl bg-slate-900 border border-cyan-800/60 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-cyan-300">
-                        Step 4: Iterative Donor Loop (Iteration #1 & #2)
-                      </span>
-                      <span className="text-[10px] font-mono text-cyan-400">Node: loop-donations</span>
-                    </div>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      Loop triggers donor pledges of <code>$100.00</code> each. Every pledge routes to the Decision Split node:
-                    </p>
-                    <ul className="text-xs font-mono space-y-1 text-slate-300 pl-2">
-                      <li>• <strong>Branch A (10%):</strong> Transferred to <code>Platform Treasury ($10.00)</code></li>
-                      <li>• <strong>Branch B (90%):</strong> Transferred to <code>Campaign Escrow ($90.00)</code></li>
-                      <li>• Feedback edge repeats until iteration cap (2 donors = $200 gross)</li>
-                    </ul>
-                  </div>
-                </div>
-
-                {/* Step 5 */}
-                <div className="relative group">
-                  <div className="absolute -left-[31px] top-0 w-4 h-4 rounded-full bg-emerald-400 ring-4 ring-slate-950 flex items-center justify-center text-[10px] font-bold text-slate-950" />
-                  <div className="p-4 rounded-xl bg-slate-900 border border-emerald-800/60 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-emerald-300">
-                        Step 5: ACH Disbursement & Post-Condition Audit
-                      </span>
-                      <span className="text-[10px] font-mono text-emerald-400">Node: end-node</span>
-                    </div>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      Escrow fund releases accumulated <code>$180.00</code> to Owner Bank Account via ACH transfer.
-                    </p>
-                    <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800 font-mono text-[11px] text-slate-300 space-y-1">
-                      <div>Final Escrow Balance: <strong className="text-emerald-400">$0.00</strong> (Drained)</div>
-                      <div>Bank ACH Received: <strong className="text-emerald-400">$180.00</strong></div>
-                      <div>Platform Retained: <strong className="text-sky-400">$20.00</strong></div>
-                      <div>Invariant Proof: <strong className="text-emerald-400">$20 + $180 == $200 (MATCH)</strong></div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Copyable Raw Specification */}
-            <div className="mt-6 p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-white flex items-center gap-2">
-                  <FileCode className="w-4 h-4 text-sky-400" />
-                  <span>Canonical JSON Metamodel Representation</span>
-                </span>
-                <button
-                  onClick={() => handleCopy(canonicalExampleJson, 'json-spec')}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition-colors border border-slate-700 cursor-pointer"
+            {filteredSections.map((section) => {
+              const index = SECTIONS.findIndex((s) => s.id === section.id);
+              return (
+                <section
+                  key={section.id}
+                  id={section.id}
+                  className="scroll-mt-20 pb-12 mb-12 border-b border-line last:border-b-0 last:mb-0 last:pb-0"
                 >
-                  {copiedSnippet === 'json-spec' ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      <span className="text-emerald-400 font-semibold">Copied!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy JSON</span>
-                    </>
-                  )}
+                  <SectionHeading index={index} title={section.title} sub={section.sub} />
+                  <div className="mt-6">{section.body}</div>
+                </section>
+              );
+            })}
+
+            {filteredSections.length === 0 && (
+              <div className="ds-card p-6 bg-subtle text-center">
+                <p className="text-[14px] font-medium text-ink mb-1">No results</p>
+                <p className="text-[13px] text-muted mb-4">
+                  Try “decision”, “loop”, “invariant”, “JSON”, or “share”.
+                </p>
+                <button onClick={() => setSearchQuery('')} className="ds-btn ds-btn-sm">
+                  Clear search
                 </button>
               </div>
-
-              <div className="bg-slate-950 p-3 rounded-lg border border-slate-800 max-h-48 overflow-y-auto text-[11px] font-mono text-slate-400">
-                <pre>{canonicalExampleJson.slice(0, 1200)}... (truncated for preview)</pre>
-              </div>
-            </div>
-          </section>
-
-          {/* Section 5: Workspace Guide */}
-          <section id="workspace-guide" className="scroll-mt-24 space-y-6 pt-4 border-t border-slate-800/80">
-            <div className="flex items-center gap-2 text-xs font-mono text-sky-400 font-semibold uppercase">
-              <span>Section 5</span>
-              <span>•</span>
-              <span>User Interface</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-              5. Workspace Controls & Multi-Axis Canvas
-            </h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              The Janut Simulator interface is divided into 4 primary functional zones designed for precision flow engineering:
-            </p>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-                <h4 className="text-xs font-bold text-white flex items-center gap-2">
-                  <MousePointer className="w-4 h-4 text-sky-400" />
-                  <span>Multi-Axis 2D Canvas (Center Stage)</span>
-                </h4>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Drag any node freely on the X and Y axes at 120 FPS. Directional connection lines auto-route dynamically. Click any output port (e.g. <code>out</code>, <code>loop_continue</code>) and connect it to a target input port.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-                <h4 className="text-xs font-bold text-white flex items-center gap-2">
-                  <Sliders className="w-4 h-4 text-emerald-400" />
-                  <span>Right Inspector & State Panel</span>
-                </h4>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Select any node to view and configure thresholds, titles, mathematical rules, and split percentages. Live entities table shows real-time balances for every data store in the system.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-                <h4 className="text-xs font-bold text-white flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-indigo-400" />
-                  <span>Left Palette Toolbar</span>
-                </h4>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Click or drag from the palette to inject new Terminators, Tasks, Decision Diamonds, Ledgers, Parallel Branches, or Iteration Controllers into your workflow.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-                <h4 className="text-xs font-bold text-white flex items-center gap-2">
-                  <Play className="w-4 h-4 text-amber-400" />
-                  <span>Bottom Playback Control Deck</span>
-                </h4>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Play, Pause, Step Forward, and Step Back through the compiled discrete steps. Toggle simulation speeds (0.5x, 1x, 2x, 4x) or initiate video recording.
-                </p>
-              </div>
-            </div>
-
-            {/* Keyboard Shortcuts Table */}
-            <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
-              <h4 className="text-xs font-bold text-white flex items-center gap-2">
-                <Keyboard className="w-4 h-4 text-sky-400" />
-                <span>Keyboard Shortcuts Reference</span>
-              </h4>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
-                <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
-                  <div className="text-slate-400 text-[10px] uppercase">Spacebar</div>
-                  <div className="font-bold text-sky-300">Play / Pause</div>
-                </div>
-                <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
-                  <div className="text-slate-400 text-[10px] uppercase">Right Arrow →</div>
-                  <div className="font-bold text-sky-300">Step Forward</div>
-                </div>
-                <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
-                  <div className="text-slate-400 text-[10px] uppercase">Left Arrow ←</div>
-                  <div className="font-bold text-sky-300">Step Backward</div>
-                </div>
-                <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
-                  <div className="text-slate-400 text-[10px] uppercase">Escape (Esc)</div>
-                  <div className="font-bold text-sky-300">Deselect Element</div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Section 6: Video Recording */}
-          <section id="video-recording" className="scroll-mt-24 space-y-6 pt-4 border-t border-slate-800/80">
-            <div className="flex items-center gap-2 text-xs font-mono text-sky-400 font-semibold uppercase">
-              <span>Section 6</span>
-              <span>•</span>
-              <span>Full HD Capture</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-              6. Full HD 1080p Canvas Video Recording
-            </h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Anyone with access—including unauthenticated public viewers—can generate high-definition video walkthroughs of any simulation directly inside their browser:
-            </p>
-
-            <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400">
-                  <Video className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-white">Automated Capture Engine</h4>
-                  <p className="text-xs text-slate-400">Zero external dependencies or server screen-capture needed</p>
-                </div>
-              </div>
-
-              <ol className="text-xs text-slate-300 space-y-2.5 pl-4 list-decimal leading-relaxed">
-                <li>
-                  Click the <strong>Record</strong> button in either the top workspace header or the bottom playback deck.
-                </li>
-                <li>
-                  The engine resets to Step 0 and renders all frames smoothly onto an offscreen canvas at 1920x1080 resolution.
-                </li>
-                <li>
-                  During capture, active edges glow, tokens glide along bezier trajectories, and entity state tables update on the HUD.
-                </li>
-                <li>
-                  Upon simulation completion, the video encoder compiles a standard <code>.webm</code> file with instant preview and download options.
-                </li>
-              </ol>
-            </div>
-          </section>
-
-          {/* Section 7: Access Control & Forking */}
-          <section id="access-control" className="scroll-mt-24 space-y-6 pt-4 border-t border-slate-800/80">
-            <div className="flex items-center gap-2 text-xs font-mono text-sky-400 font-semibold uppercase">
-              <span>Section 7</span>
-              <span>•</span>
-              <span>Security & Roles</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-              7. Access Rules, Forking & Storage Persistence
-            </h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Janut Simulator implements non-destructive read-only public sharing alongside verified author ownership:
-            </p>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
-                <div className="flex items-center gap-2">
-                  <Lock className="w-4 h-4 text-amber-400" />
-                  <h4 className="text-sm font-bold text-white">Public Viewer Mode</h4>
-                </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Active when viewing someone else's simulation or canonical template.
-                </p>
-                <ul className="text-xs text-slate-300 font-mono space-y-1.5 pl-2">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Run simulation, pause, step through</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Inspect live entity balances & invariants</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Record 1080p canvas video</span>
-                  </li>
-                  <li className="flex items-center gap-2 text-rose-300">
-                    <Lock className="w-3.5 h-3.5 text-rose-400" />
-                    <span>Node dragging & palette locked</span>
-                  </li>
-                </ul>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-slate-900/80 border border-sky-800/50 space-y-3">
-                <div className="flex items-center gap-2">
-                  <Unlock className="w-4 h-4 text-emerald-400" />
-                  <h4 className="text-sm font-bold text-white">Author / Owner Mode</h4>
-                </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Active when signed in to your account for models you created or forked.
-                </p>
-                <ul className="text-xs text-slate-300 font-mono space-y-1.5 pl-2">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Full multi-axis 2D drag freedom</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Add, rewire, and delete nodes & edges</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Modify thresholds, rules & splits</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Delete simulation with confirmation</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <h5 className="text-xs font-bold text-white flex items-center gap-2">
-                  <GitFork className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>The 1-Click "Fork to Modify" Pattern</span>
-                </h5>
-                <p className="text-[11px] text-slate-400">
-                  When a viewer wants to customize a read-only model, clicking "Fork to Edit" clones the model into their personal library in 1 click.
-                </p>
-              </div>
-              <button
-                onClick={() => onOpenSimulator('gofundme-canonical')}
-                className="px-3 py-1.5 bg-indigo-500/20 hover:bg-indigo-500 text-indigo-300 hover:text-slate-950 font-semibold text-xs rounded-lg transition-colors border border-indigo-500/40 shrink-0 cursor-pointer"
-              >
-                Try Forking
-              </button>
-            </div>
-          </section>
-
-          {/* Section 8: Sharing & Export */}
-          <section id="sharing-export" className="scroll-mt-24 space-y-6 pt-4 border-t border-slate-800/80">
-            <div className="flex items-center gap-2 text-xs font-mono text-sky-400 font-semibold uppercase">
-              <span>Section 8</span>
-              <span>•</span>
-              <span>Collaboration</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-              8. Zero-Config URL Sharing & JSON Export
-            </h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Share any simulation model instantly without setting up databases or cloud storage accounts:
-            </p>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-                <h4 className="text-xs font-bold text-white flex items-center gap-2">
-                  <Share2 className="w-4 h-4 text-sky-400" />
-                  <span>URL-Safe LZ Compression</span>
-                </h4>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Click the <strong>Share</strong> button in the workspace header to generate a compressed link encoding the entire node topology and optional step bookmark (e.g. <code>#flow=...&step=4</code>).
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-                <h4 className="text-xs font-bold text-white flex items-center gap-2">
-                  <FileCode className="w-4 h-4 text-emerald-400" />
-                  <span>JSON File Import & Export</span>
-                </h4>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Click <strong>JSON</strong> in the header to download the full scene schema as a formatted <code>.json</code> file or paste an external configuration to instantly render it.
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {/* Section 9: FAQ */}
-          <section id="faq" className="scroll-mt-24 space-y-6 pt-4 border-t border-slate-800/80">
-            <div className="flex items-center gap-2 text-xs font-mono text-sky-400 font-semibold uppercase">
-              <span>Section 9</span>
-              <span>•</span>
-              <span>Questions & Answers</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-              9. Frequently Asked Questions
-            </h2>
-
-            <div className="space-y-3">
-              <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1">
-                <h4 className="text-xs font-bold text-white">Do I need to sign up to view and run simulations?</h4>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  No. Anyone can open simulation examples or shared links, step through the entire model, view live ledger mutations, and record 1080p video without creating an account.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1">
-                <h4 className="text-xs font-bold text-white">Where are my saved simulations stored?</h4>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  All created and forked simulations are securely stored in your browser's persistent <code>localStorage</code> under <code>janut_user_simulations</code>, managed reactively with Zustand.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1">
-                <h4 className="text-xs font-bold text-white">How do I delete a simulation I no longer need?</h4>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Go to <strong>My Simulations</strong> in the header or landing page, click the red trash icon on your simulation, and confirm the deletion. You can only delete simulations that you own.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1">
-                <h4 className="text-xs font-bold text-white">Does node dragging reset my simulation playback?</h4>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  No! Janut separates visual layout coordinates from logical graph topology. You can move nodes on all axes at 120 FPS without interrupting or resetting active step execution.
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {/* Bottom Action Footer in Docs */}
-          <div className="pt-10 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <button
-              onClick={onNavigateHome}
-              className="text-xs text-slate-400 hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Home className="w-3.5 h-3.5 text-sky-400" />
-              <span>Return to Janut Landing Page</span>
-            </button>
-
-            <button
-              onClick={() => onOpenSimulator()}
-              className="flex items-center gap-2 px-5 py-2.5 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs rounded-xl shadow-lg shadow-sky-500/20 transition-all cursor-pointer"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              <span>Launch Workspace Now</span>
-            </button>
+            )}
           </div>
-        </main>
+        </div>
       </div>
+
+      {/* Footer */}
+      <footer className="border-t border-line">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <p className="text-[12px] text-muted">Janut Simulator documentation.</p>
+          <div className="flex items-center gap-4">
+            <Link to="/" className="text-[12px] text-ink hover:underline">
+              Back to home
+            </Link>
+            <span className="text-[11px] text-muted">|</span>
+            <Link to="/simulator" className="text-[12px] text-ink hover:underline">
+              Open simulator
+            </Link>
+          </div>
+        </div>
+      </footer>
     </div>
   );
-};
+}
