@@ -10,6 +10,7 @@ import { PlaybackDeck } from './components/panels/PlaybackDeck';
 import { SidebarRight } from './components/panels/SidebarRight';
 import { JsonModal } from './components/modals/JsonModal';
 import { ShareModal } from './components/modals/ShareModal';
+import { AiGenerateModal } from './components/modals/AiGenerateModal';
 import { SaveVideoModal } from './components/modals/SaveVideoModal';
 import { AuthModal } from './components/modals/AuthModal';
 import { SimulationsManagerModal } from './components/modals/SimulationsManagerModal';
@@ -223,6 +224,7 @@ export default function App() {
 
   // Modals
   const [isJsonModalOpen, setIsJsonModalOpen] = useState<boolean>(false);
+  const [isAiGenerateModalOpen, setIsAiGenerateModalOpen] = useState<boolean>(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState<boolean>(false);
   const [isSaveVideoModalOpen, setIsSaveVideoModalOpen] = useState<boolean>(false);
 
@@ -1141,6 +1143,7 @@ export default function App() {
         canModify={canModify}
         onSelectScene={handleSelectTemplate}
         onOpenJsonModal={() => setIsJsonModalOpen(true)}
+        onOpenAiGenerateModal={() => setIsAiGenerateModalOpen(true)}
         onOpenShareModal={() => setIsShareModalOpen(true)}
         onOpenSimulationsManager={() => setIsSimulationsManagerOpen(true)}
         onStartRecording={handleStartRecording}
@@ -1286,6 +1289,18 @@ export default function App() {
         onChangeSpeed={setSpeedMultiplier}
         onStartRecording={handleStartRecording}
         onStopRecording={handleStopRecording}
+      />
+
+      {/* Generate with AI Modal */}
+      <AiGenerateModal
+        isOpen={isAiGenerateModalOpen}
+        onClose={() => setIsAiGenerateModalOpen(false)}
+        onLoadScene={(loaded) => {
+          handlePause();
+          setScene(loaded);
+          setSelectedNodeId(null);
+          setSelectedEdgeId(null);
+        }}
       />
 
       {/* Save / Load JSON Modal */}
