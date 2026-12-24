@@ -28,8 +28,10 @@ import { TokenPacket } from './TokenPacket';
 interface FlowCanvasProps {
   scene: Scene;
   activeNodeId: string | null;
+  activeNodeIds?: string[];
   activeEdgeId: string | null;
   activeToken: TokenPacketData | null;
+  parallelTokens?: TokenPacketData[];
   liveEntitiesState: Record<string, Record<string, any>>;
   selectedNodeId: string | null;
   selectedEdgeId: string | null;
@@ -48,8 +50,10 @@ interface FlowCanvasProps {
 export const FlowCanvas: React.FC<FlowCanvasProps> = ({
   scene,
   activeNodeId,
+  activeNodeIds,
   activeEdgeId,
   activeToken,
+  parallelTokens,
   liveEntitiesState,
   selectedNodeId,
   selectedEdgeId,
@@ -74,6 +78,15 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
   });
 
   const [snapToGrid, setSnapToGrid] = useState<boolean>(false);
+
+  // Auto-follow camera: keeps the active node(s) in view while the run plays,
+  // so a large diagram stays easy to follow without manual panning.
+  const transformRef = useRef(transform);
+  useEffect(() => {
+    transformRef.current = transform;
+  }, [transform]);
+  const followRafRef = useRef<number | null>(null);
+  const lastFollowKeyRef = useRef<string>('');
 
   // Dragging Canvas (Panning)
   const [isPanning, setIsPanning] = useState<boolean>(false);
@@ -102,8 +115,10 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
   // Animated Token Progress along active edge
   const [tokenProgress, setTokenProgress] = useState<number>(0);
 
+  const hasParallelTokens = Boolean(parallelTokens && parallelTokens.length > 0);
+
   useEffect(() => {
-    if (!activeToken || !activeEdgeId) {
+    if ((!activeToken || !activeEdgeId) && !hasParallelTokens) {
       setTokenProgress(0);
       return;
     }
@@ -126,26 +141,36 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
 
     animationFrameId = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(animationFrameId);
-  }, [activeToken, activeEdgeId]);
+  }, [activeToken, activeEdgeId, parallelTokens, hasParallelTokens]);
 
-  // Handle Zoom with mouse wheel
-  const handleWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    const zoomFactor = 1.1;
-    let newZoom = e.deltaY < 0 ? transform.zoom * zoomFactor : transform.zoom / zoomFactor;
-    newZoom = Math.min(2.5, Math.max(0.3, newZoom));
+  // Handle Zoom with mouse wheel. Use a non-passive listener so the page does not scroll.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
 
-    if (containerRef.current) {
-      const rect = containerRef.current.getBoundingClientRect();
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const zoomFactor = 1.1;
+      const rect = el.getBoundingClientRect();
       const mouseX = e.clientX - rect.left;
       const mouseY = e.clientY - rect.top;
 
-      const newX = mouseX - ((mouseX - transform.x) * newZoom) / transform.zoom;
-      const newY = mouseY - ((mouseY - transform.y) * newZoom) / transform.zoom;
+      setTransform((prev) => {
+        let newZoom = e.deltaY < 0 ? prev.zoom * zoomFactor : prev.zoom / zoomFactor;
+        newZoom = Math.min(2.5, Math.max(0.3, newZoom));
+        return {
+          x: mouseX - ((mouseX - prev.x) * newZoom) / prev.zoom,
+          y: mouseY - ((mouseY - prev.y) * newZoom) / prev.zoom,
+          zoom: newZoom,
+        };
+      });
+    };
 
-      setTransform({ x: newX, y: newY, zoom: newZoom });
-    }
-  };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
 
   // Canvas Mouse Down: Start Pan or deselect
   const handleCanvasMouseDown = (e: React.MouseEvent) => {
@@ -165,6 +190,10 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
   // Node Mouse Down: Start Node Drag with accurate canvas world coordinates
   const handleNodeMouseDown = (nodeId: string, e: React.MouseEvent) => {
     e.stopPropagation();
+
+    // Pressing a connector starts a wire or does nothing. It must never drag the node.
+    if ((e.target as HTMLElement).closest('[data-port]')) return;
+
     onSelectNode(nodeId);
     onSelectEdge(null);
 
@@ -231,21 +260,46 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
       }
     };
 
+    // Always clear every drag mode. A single missed mouseup must not leave a node or
+    // a connector wire stuck to the pointer.
     const handleWindowMouseUp = () => {
       setIsPanning(false);
       setDraggingNodeId(null);
-      if (connectingState) {
-        setConnectingState(null);
-      }
+      setConnectingState(null);
+    };
+
+    const handleWindowBlur = () => {
+      setIsPanning(false);
+      setDraggingNodeId(null);
+      setConnectingState(null);
     };
 
     window.addEventListener('mousemove', handleWindowMouseMove);
     window.addEventListener('mouseup', handleWindowMouseUp);
+    window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('dragend', handleWindowMouseUp);
     return () => {
       window.removeEventListener('mousemove', handleWindowMouseMove);
       window.removeEventListener('mouseup', handleWindowMouseUp);
+      window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('dragend', handleWindowMouseUp);
     };
   }, [isPanning, draggingNodeId, connectingState, transform, snapToGrid, onUpdateNodePosition]);
+
+  // Double-click or Escape always cancels an active connection wire.
+  const cancelConnection = useCallback(() => {
+    setConnectingState(null);
+    setDraggingNodeId(null);
+    setIsPanning(false);
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cancelConnection();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [cancelConnection]);
 
   // Start Connection from Port
   const handleStartConnection = (nodeId: string, port: FlowPort, e: React.MouseEvent) => {
@@ -369,6 +423,112 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
     return () => clearTimeout(timer);
   }, []);
 
+  // Reset the follow memory when the scene changes, so the first step of the
+  // new scene can move the camera again.
+  useEffect(() => {
+    lastFollowKeyRef.current = '';
+  }, [scene.id]);
+
+  // Follow the active node(s): pan the canvas to bring the active box into view.
+  // The pan moves along X and/or Y, whichever axis the flow uses.
+  useEffect(() => {
+    const activeIds =
+      activeNodeIds && activeNodeIds.length > 0
+        ? activeNodeIds
+        : activeNodeId
+        ? [activeNodeId]
+        : [];
+    if (activeIds.length === 0) return;
+
+    const key = activeIds.join('|');
+    if (key === lastFollowKeyRef.current) return;
+    lastFollowKeyRef.current = key;
+
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    const activeNodes = scene.nodes.filter((n) => activeIds.includes(n.id));
+    if (activeNodes.length === 0) return;
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    activeNodes.forEach((n) => {
+      minX = Math.min(minX, n.position.x);
+      minY = Math.min(minY, n.position.y);
+      maxX = Math.max(maxX, n.position.x + 240);
+      maxY = Math.max(maxY, n.position.y + 160);
+    });
+
+    const current = transformRef.current;
+    const margin = 56;
+    const safeLeft = margin;
+    const safeRight = rect.width - margin;
+    const safeTop = margin;
+    const safeBottom = rect.height - margin;
+
+    const screenLeft = minX * current.zoom + current.x;
+    const screenTop = minY * current.zoom + current.y;
+    const screenRight = maxX * current.zoom + current.x;
+    const screenBottom = maxY * current.zoom + current.y;
+
+    let dx = 0;
+    let dy = 0;
+    if (screenRight - screenLeft > safeRight - safeLeft) {
+      dx = rect.width / 2 - (screenLeft + screenRight) / 2;
+    } else if (screenLeft < safeLeft) {
+      dx = safeLeft - screenLeft;
+    } else if (screenRight > safeRight) {
+      dx = safeRight - screenRight;
+    }
+    if (screenBottom - screenTop > safeBottom - safeTop) {
+      dy = rect.height / 2 - (screenTop + screenBottom) / 2;
+    } else if (screenTop < safeTop) {
+      dy = safeTop - screenTop;
+    } else if (screenBottom > safeBottom) {
+      dy = safeBottom - screenBottom;
+    }
+
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+
+    const from = { x: current.x, y: current.y };
+    const target = { x: current.x + dx, y: current.y + dy };
+    const startedAt = performance.now();
+    const duration = 450;
+
+    if (followRafRef.current !== null) {
+      cancelAnimationFrame(followRafRef.current);
+    }
+
+    const step = (now: number) => {
+      const p = Math.min(1, (now - startedAt) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setTransform((prev) => ({
+        ...prev,
+        x: from.x + (target.x - from.x) * eased,
+        y: from.y + (target.y - from.y) * eased,
+      }));
+      if (p < 1) {
+        followRafRef.current = requestAnimationFrame(step);
+      } else {
+        followRafRef.current = null;
+      }
+    };
+    followRafRef.current = requestAnimationFrame(step);
+  }, [activeNodeId, activeNodeIds, scene.nodes]);
+
+  // Stop the follow animation on unmount.
+  useEffect(() => {
+    return () => {
+      if (followRafRef.current !== null) {
+        cancelAnimationFrame(followRafRef.current);
+      }
+    };
+  }, []);
+
   // Smart 2D Auto-Distribute: organizes nodes on both X & Y axes with generous room
   const handleAutoDistribute = () => {
     if (scene.nodes.length === 0) return;
@@ -436,6 +596,40 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
     activeEdgePathD = calculateBezierPath(sPos, tPos, isLoop).d;
   }
 
+  // Tokens that fly at the same time for a parallel step (for example, the two
+  // fork branches of a bank transfer).
+  const parallelRenderTokens: { token: TokenPacketData; pathD: string }[] = [];
+  if (hasParallelTokens && parallelTokens) {
+    parallelTokens.forEach((token) => {
+      if (!token.edgeId) return;
+      const edge = scene.edges.find((e) => e.id === token.edgeId);
+      if (!edge) return;
+      const sourceNode = scene.nodes.find((n) => n.id === edge.sourceNodeId);
+      const targetNode = scene.nodes.find((n) => n.id === edge.targetNodeId);
+      if (!sourceNode || !targetNode) return;
+      const sPos = getNodePortCoords(sourceNode, edge.sourcePort);
+      const tPos = getNodePortCoords(targetNode, edge.targetPort);
+      const isLoop = edge.isLoopBack || tPos.x < sPos.x;
+      parallelRenderTokens.push({
+        token,
+        pathD: calculateBezierPath(sPos, tPos, isLoop).d,
+      });
+    });
+  }
+
+  const activeNodeSet = new Set<string>(
+    activeNodeIds && activeNodeIds.length > 0
+      ? activeNodeIds
+      : activeNodeId
+      ? [activeNodeId]
+      : []
+  );
+  const activeEdgeSet = new Set<string>();
+  if (activeEdgeId) activeEdgeSet.add(activeEdgeId);
+  parallelRenderTokens.forEach((item) => {
+    if (item.token.edgeId) activeEdgeSet.add(item.token.edgeId);
+  });
+
   // Temporary wire path when dragging from port
   let tempWirePathD = '';
   if (connectingState) {
@@ -457,9 +651,9 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
   return (
     <div
       ref={containerRef}
-      className="relative w-full h-full overflow-hidden select-none bg-slate-950 cursor-default"
-      onWheel={handleWheel}
+      className="relative w-full h-full overflow-hidden select-none bg-canvas cursor-default"
       onMouseDown={handleCanvasMouseDown}
+      onDoubleClick={cancelConnection}
     >
       {/* Background SVG Grid Pattern */}
       <svg className="absolute inset-0 w-full h-full pointer-events-none">
@@ -471,7 +665,7 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
             patternUnits="userSpaceOnUse"
             patternTransform={`translate(${transform.x}, ${transform.y})`}
           >
-            <circle cx="1" cy="1" r="1" fill="#334155" opacity="0.4" />
+            <circle cx="1" cy="1" r="1" fill="#c9c9cf" opacity="0.9" />
           </pattern>
         </defs>
         <rect width="100%" height="100%" fill="url(#canvas-grid)" />
@@ -500,21 +694,14 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
                 }}
                 className={`absolute border-y transition-colors duration-300 ${
                   isLaneActive
-                    ? 'bg-slate-900/50 border-sky-500/60 shadow-inner'
-                    : 'bg-slate-950/40 border-slate-800/60'
+                    ? 'bg-accent-soft/50 border-accent/40'
+                    : 'bg-panel/50 border-line'
                 }`}
               >
-                <div
-                  className="sticky left-4 top-2 inline-flex items-center gap-2 px-3 py-1 rounded-md text-xs font-semibold backdrop-blur-md border shadow-md"
-                  style={{
-                    backgroundColor: `${lane.color}20`,
-                    borderColor: `${lane.color}70`,
-                    color: lane.color,
-                  }}
-                >
-                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: lane.color }} />
+                <div className="sticky left-4 top-2 inline-flex items-center gap-2 px-2.5 h-7 rounded-md text-[11.5px] font-medium bg-panel border border-line text-ink shadow-sm">
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: lane.color }} />
                   <span>{lane.name}</span>
-                  <span className="text-[10px] text-slate-400 font-normal">({lane.role})</span>
+                  <span className="text-[10.5px] text-muted font-normal">{lane.role}</span>
                 </div>
               </div>
             );
@@ -533,7 +720,7 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
         {scene.edges.map((edge) => {
           const sourceNode = scene.nodes.find((n) => n.id === edge.sourceNodeId);
           const targetNode = scene.nodes.find((n) => n.id === edge.targetNodeId);
-          const isEdgeActive = edge.id === activeEdgeId;
+          const isEdgeActive = activeEdgeSet.has(edge.id);
           const isEdgeSelected = edge.id === selectedEdgeId;
 
           return (
@@ -554,20 +741,29 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
           <path
             d={tempWirePathD}
             fill="none"
-            stroke="#38BDF8"
-            strokeWidth="2.5"
+            stroke="#0b6cf0"
+            strokeWidth="2"
             strokeDasharray="4 4"
-            className="animate-pulse"
           />
         )}
 
-        {activeToken && activeEdgePathD && (
-          <TokenPacket
-            token={activeToken}
-            pathD={activeEdgePathD}
-            progress={tokenProgress}
-          />
-        )}
+        {parallelRenderTokens.length > 0
+          ? parallelRenderTokens.map((item, index) => (
+              <TokenPacket
+                key={`${item.token.edgeId}-${index}`}
+                token={item.token}
+                pathD={item.pathD}
+                progress={tokenProgress}
+              />
+            ))
+          : activeToken &&
+            activeEdgePathD && (
+              <TokenPacket
+                token={activeToken}
+                pathD={activeEdgePathD}
+                progress={tokenProgress}
+              />
+            )}
       </svg>
 
       {/* HTML Layer for Flow Nodes (Movable across all axes freely!) */}
@@ -580,7 +776,7 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
       >
         <div className="relative pointer-events-auto">
           {scene.nodes.map((node) => {
-            const isNodeActive = node.id === activeNodeId;
+            const isNodeActive = activeNodeSet.has(node.id);
             const isNodeSelected = node.id === selectedNodeId;
             const liveState = liveEntitiesState[node.id];
 
@@ -605,7 +801,7 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
       </div>
 
       {/* Floating Canvas Controls (Bottom Left) */}
-      <div className="absolute bottom-5 left-5 z-20 flex items-center gap-1.5 p-1.5 bg-slate-900/90 border border-slate-800 rounded-lg shadow-xl backdrop-blur-md">
+      <div className="absolute bottom-4 left-4 z-20 flex items-center gap-0.5 p-1 bg-panel border border-line rounded-lg shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_20px_-8px_rgba(0,0,0,0.12)]">
         <button
           title="Zoom In"
           onClick={() =>
@@ -614,9 +810,9 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
               zoom: Math.min(2.5, prev.zoom * 1.15),
             }))
           }
-          className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors"
+          className="ds-icon-btn w-7 h-7"
         >
-          <ZoomIn className="w-4 h-4" />
+          <ZoomIn className="w-3.5 h-3.5" />
         </button>
         <button
           title="Zoom Out"
@@ -626,96 +822,91 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
               zoom: Math.max(0.3, prev.zoom / 1.15),
             }))
           }
-          className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors"
+          className="ds-icon-btn w-7 h-7"
         >
-          <ZoomOut className="w-4 h-4" />
+          <ZoomOut className="w-3.5 h-3.5" />
         </button>
         <button
           title="Fit All in View"
           onClick={handleFitView}
-          className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors"
+          className="ds-icon-btn w-7 h-7"
         >
-          <Maximize2 className="w-4 h-4" />
+          <Maximize2 className="w-3.5 h-3.5" />
         </button>
         <button
           title="Reset View"
           onClick={handleResetZoom}
-          className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors"
+          className="ds-icon-btn w-7 h-7"
         >
-          <RotateCcw className="w-4 h-4" />
+          <RotateCcw className="w-3.5 h-3.5" />
         </button>
 
-        <div className="w-px h-4 bg-slate-700 mx-1" />
+        <div className="w-px h-4 bg-line mx-1" />
 
-        {/* Auto-distribute & 2D space nodes cleanly */}
         <button
-          title="Auto-Arrange 2D Layout (Spread across all axes)"
+          title="Auto-arrange 2D layout"
           onClick={handleAutoDistribute}
-          className="p-1.5 text-slate-300 hover:text-sky-300 hover:bg-slate-800 rounded transition-colors flex items-center gap-1"
+          className="ds-icon-btn w-7 h-7"
         >
-          <LayoutGrid className="w-4 h-4" />
+          <LayoutGrid className="w-3.5 h-3.5" />
         </button>
 
-        {/* 2D Spacing Controls */}
         <button
-          title="Expand 2D Spacing (+Space on both X & Y)"
+          title="Expand spacing on both axes"
           onClick={() => handleExpandSpacing(1.25, 1.25)}
-          className="px-2 py-1 text-[10px] font-mono text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors"
+          className="px-1.5 h-7 text-[10.5px] font-mono text-muted hover:text-ink hover:bg-inset rounded-md transition-colors"
         >
           +Space
         </button>
 
         <button
-          title="Expand Horizontal Spacing (+X)"
+          title="Expand horizontal spacing"
           onClick={() => handleExpandSpacing(1.3, 1.0)}
-          className="px-2 py-1 text-[10px] font-mono text-slate-300 hover:text-sky-300 hover:bg-slate-800 rounded transition-colors"
+          className="px-1.5 h-7 text-[10.5px] font-mono text-muted hover:text-ink hover:bg-inset rounded-md transition-colors"
         >
           +X
         </button>
 
         <button
-          title="Expand Vertical Spacing (+Y)"
+          title="Expand vertical spacing"
           onClick={() => handleExpandSpacing(1.0, 1.3)}
-          className="px-2 py-1 text-[10px] font-mono text-slate-300 hover:text-sky-300 hover:bg-slate-800 rounded transition-colors"
+          className="px-1.5 h-7 text-[10.5px] font-mono text-muted hover:text-ink hover:bg-inset rounded-md transition-colors"
         >
           +Y
         </button>
 
         <button
-          title="Compact Spacing (-Space)"
+          title="Compact spacing"
           onClick={() => handleExpandSpacing(0.85, 0.85)}
-          className="px-2 py-1 text-[10px] font-mono text-slate-400 hover:text-white hover:bg-slate-800 rounded transition-colors"
+          className="px-1.5 h-7 text-[10.5px] font-mono text-muted hover:text-ink hover:bg-inset rounded-md transition-colors"
         >
           -Space
         </button>
 
-        <div className="w-px h-4 bg-slate-700 mx-1" />
+        <div className="w-px h-4 bg-line mx-1" />
 
         <button
-          title={snapToGrid ? 'Snap to Grid: ON' : 'Snap to Grid: OFF'}
+          title={snapToGrid ? 'Snap to grid: on' : 'Snap to grid: off'}
           onClick={() => setSnapToGrid(!snapToGrid)}
-          className={`p-1.5 rounded transition-colors ${
-            snapToGrid
-              ? 'text-sky-400 bg-sky-950/60 border border-sky-800/60'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
-          }`}
+          data-active={snapToGrid}
+          className="ds-icon-btn w-7 h-7"
         >
-          <Grid className="w-4 h-4" />
+          <Grid className="w-3.5 h-3.5" />
         </button>
 
-        <span className="text-[11px] font-mono text-slate-400 px-2 tabular-nums">
+        <span className="text-[11px] font-mono text-muted px-2 tabular-nums">
           {Math.round(transform.zoom * 100)}%
         </span>
 
         {onOpenShareModal && (
           <>
-            <div className="w-px h-4 bg-slate-700 mx-1" />
+            <div className="w-px h-4 bg-line mx-1" />
             <button
-              title="Share Simulation Link"
+              title="Share simulation link"
               onClick={onOpenShareModal}
-              className="p-1.5 text-sky-400 hover:text-sky-200 hover:bg-sky-950/70 border border-sky-800/50 rounded transition-colors flex items-center gap-1"
+              className="ds-icon-btn w-7 h-7"
             >
-              <Share2 className="w-4 h-4" />
+              <Share2 className="w-3.5 h-3.5" />
             </button>
           </>
         )}
