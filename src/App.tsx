@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Scene, FlowNode, FlowEdge, FlowNodeType, SimulationStepRecord, TokenPacketData } from './types/flow';
 import { TEMPLATES } from './data/defaultTemplates';
 import { SimulationCompiler } from './engine/simulationEngine';
@@ -17,40 +18,121 @@ import { DocumentationPage } from './components/docs/DocumentationPage';
 import { SimulationVideoRecorder } from './engine/videoRecorder';
 import { parseSharedSceneFromLocation } from './utils/shareUtils';
 import { useAuthStore } from './store/useAuthStore';
-import { useSimulationsStore } from './store/useSimulationsStore';
+import { useSimulationsStore, fetchPublicSimulationBySlug } from './store/useSimulationsStore';
 import { CheckCircle2, Sparkles, X, Lock, GitFork, ArrowLeft } from 'lucide-react';
+
+function tokensForStep(step?: SimulationStepRecord): TokenPacketData[] {
+  return (step?.parallelSteps || []) // one token per parallel branch in the same step
+    .map((visit) => visit.token)
+    .filter((token): token is TokenPacketData => Boolean(token));
+}
+
+function getShareSlugFromLocation(): string | null {
+  if (typeof window === 'undefined') return null;
+  const slug = new URLSearchParams(window.location.search).get('share');
+  return slug && slug.trim() ? slug.trim() : null;
+}
+
+function createBlankScene(owner?: { id?: string; name?: string }): Scene {
+  return {
+    id: `custom-${owner?.id ? owner.id.slice(0, 8) + '-' : ''}${Date.now()}`,
+    title: 'Custom Flowchart',
+    subtitle: 'Free 2D Workspace',
+    description: 'Build your own flow model from scratch.',
+    category: 'Custom',
+    flowchartType: 'process',
+    ownerId: owner?.id,
+    ownerName: owner?.name,
+    isPublicTemplate: false,
+    nodes: [],
+    edges: [],
+  };
+}
 
 export default function App() {
   const { currentUser, isAuthenticated, canModifySimulation } = useAuthStore();
   const { getSimulationById, saveSimulation } = useSimulationsStore();
+  const location = useLocation();
+  const navigate = useNavigate();
 
-  // Landing Page vs. Simulator Workspace vs. Documentation view state
-  const [currentView, setCurrentView] = useState<'landing' | 'simulator' | 'docs'>(() => {
-    // 1. If opened via shareable URL (?flow=... or #flow=...), directly open simulator instance
-    const shared = parseSharedSceneFromLocation();
-    if (shared) return 'simulator';
+  const pathname = location.pathname;
+  const isDocsRoute = pathname === '/docs' || pathname.startsWith('/docs/');
+  const isSimulatorRoute = pathname === '/simulator' || pathname.startsWith('/simulator/');
+  const routeSceneId =
+    isSimulatorRoute && pathname.length > '/simulator'.length
+      ? decodeURIComponent(pathname.slice('/simulator/'.length))
+      : null;
 
-    // 2. Check query or hash for documentation or specific simulation instance
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('docs') === 'true' || window.location.hash.includes('docs')) {
-        return 'docs';
-      }
-      if (params.get('sim') || params.get('flow') || window.location.hash.includes('sim=')) {
-        return 'simulator';
-      }
+  // Views are driven by the URL:
+  //   /            -> landing page
+  //   /docs        -> documentation
+  //   /simulator   -> workspace (current scene)
+  //   /simulator/:sceneId -> workspace with that simulation loaded
+  // Old links (?flow=..., ?sim=..., ?docs=true, #flow=...) still work and redirect.
+  let currentView: 'landing' | 'docs' | 'simulator' = 'landing';
+  if (isDocsRoute) {
+    currentView = 'docs';
+  } else if (isSimulatorRoute) {
+    currentView = 'simulator';
+  } else if (pathname === '/') {
+    const params = new URLSearchParams(location.search);
+    const legacySim =
+      params.get('flow') ||
+      params.get('scene') ||
+      params.get('sim') ||
+      params.get('share') ||
+      location.hash.includes('flow=') ||
+      location.hash.includes('sim=');
+    if (legacySim) currentView = 'simulator';
+    else if (params.get('docs') === 'true' || location.hash.includes('docs')) {
+      currentView = 'docs';
     }
+  }
 
-    // 3. User requirement: start on landing page so users must create account & sign in
-    // to access the simulator workspace, while showcase examples can be opened directly as instances!
-    return 'landing';
-  });
+  // Redirect legacy URLs and unknown paths to their canonical route
+  useEffect(() => {
+    if (isDocsRoute || isSimulatorRoute) return;
+    if (pathname !== '/') {
+      navigate('/', { replace: true });
+      return;
+    }
+    const params = new URLSearchParams(location.search);
+    const hash = location.hash;
+    if (parseSharedSceneFromLocation() || params.get('flow') || params.get('scene') || params.get('share')) {
+      navigate(`/simulator${location.search}${hash}`, { replace: true });
+      return;
+    }
+    if (params.get('docs') === 'true' || hash.includes('docs')) {
+      navigate('/docs', { replace: true });
+      return;
+    }
+    const simId =
+      params.get('sim') || (hash.startsWith('#sim=') ? hash.slice(1).split('&')[0].slice(4) : null);
+    if (simId) {
+      navigate(`/simulator/${encodeURIComponent(simId)}`, { replace: true });
+    }
+  }, [location, pathname, isDocsRoute, isSimulatorRoute, navigate]);
+
+  // Scroll to top on route change
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+
+  // Restore the Supabase login session on first load
+  useEffect(() => {
+    void useAuthStore.getState().initialize();
+  }, []);
 
   // Shared simulation detected in URL on startup
   const [sharedLoadedNotice, setSharedLoadedNotice] = useState<string | null>(() => {
     const shared = parseSharedSceneFromLocation();
     return shared ? shared.scene.title : null;
   });
+
+  // Short public share link (?share=<slug>) read from Supabase
+  const [pendingShareSlug, setPendingShareSlug] = useState<string | null>(() =>
+    getShareSlugFromLocation()
+  );
 
   // Fork success notification banner
   const [forkNotice, setForkNotice] = useState<string | null>(null);
@@ -80,7 +162,9 @@ export default function App() {
     } catch {
       // fallback
     }
-    return TEMPLATES[0]; // GoFundMe canonical
+    return TEMPLATES[0]
+      ? JSON.parse(JSON.stringify(TEMPLATES[0]))
+      : createBlankScene(currentUser ? { id: currentUser.id, name: currentUser.name } : undefined);
   });
 
   // Authorization check for the current user against this simulation scene
@@ -101,6 +185,7 @@ export default function App() {
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
   const [activeEdgeId, setActiveEdgeId] = useState<string | null>(null);
   const [activeToken, setActiveToken] = useState<TokenPacketData | null>(null);
+  const [parallelTokens, setParallelTokens] = useState<TokenPacketData[]>([]);
 
   // Modals
   const [isJsonModalOpen, setIsJsonModalOpen] = useState<boolean>(false);
@@ -141,12 +226,14 @@ export default function App() {
       setActiveNodeId(steps[0].nodeId);
       setActiveEdgeId(steps[0].edgeTraversedId || null);
       setActiveToken(steps[0].token || null);
+      setParallelTokens(tokensForStep(steps[0]));
       setCurrentStepIndex(0);
     } else {
       setLiveEntitiesState(initialStates);
       setActiveNodeId(null);
       setActiveEdgeId(null);
       setActiveToken(null);
+      setParallelTokens([]);
       setCurrentStepIndex(0);
     }
     setStatus('idle');
@@ -169,7 +256,15 @@ export default function App() {
       splitA: (n as any).splitPercentageA,
       splitB: (n as any).splitPercentageB,
       thresholdValue: (n as any).thresholdValue,
+      thresholdVariable: (n as any).thresholdVariable,
+      thresholdOperator: (n as any).thresholdOperator,
+      conditionExpression: (n as any).conditionExpression,
       maxIterations: (n as any).maxIterations,
+      loopCondition: (n as any).loopCondition,
+      loopVariable: (n as any).loopVariable,
+      assignments: (n as any).assignments,
+      stateConstraint: (n as any).stateConstraint,
+      ioType: (n as any).ioType,
     })),
     edges: scene.edges,
   });
@@ -190,6 +285,7 @@ export default function App() {
         setActiveNodeId(step.nodeId);
         setActiveEdgeId(step.edgeTraversedId || null);
         setActiveToken(step.token || null);
+        setParallelTokens(tokensForStep(step));
         setLiveEntitiesState(step.entitySnapshot);
       }
     }
@@ -222,6 +318,7 @@ export default function App() {
     setActiveNodeId(step.nodeId);
     setActiveEdgeId(step.edgeTraversedId || null);
     setActiveToken(step.token || null);
+    setParallelTokens(tokensForStep(step));
     setLiveEntitiesState(step.entitySnapshot);
   }, [stepRecords]);
 
@@ -270,6 +367,61 @@ export default function App() {
       playTimerRef.current = null;
     }
   }, []);
+
+  // Load the simulation named in the URL (/simulator/:sceneId)
+  useEffect(() => {
+    if (!routeSceneId) return;
+    if (scene.id === routeSceneId) return;
+    const found = getSimulationById(routeSceneId) || TEMPLATES.find((t) => t.id === routeSceneId);
+    if (!found) return;
+    handlePause();
+    setScene(JSON.parse(JSON.stringify(found)));
+    setSelectedNodeId(null);
+    setSelectedEdgeId(null);
+  }, [routeSceneId, scene.id, getSimulationById, handlePause]);
+
+  // Load a public shared simulation by its short slug (?share=<slug>)
+  useEffect(() => {
+    if (!pendingShareSlug) return;
+    let cancelled = false;
+    const slug = pendingShareSlug;
+    void (async () => {
+      const shared = await fetchPublicSimulationBySlug(slug);
+      if (cancelled) return;
+      if (shared) {
+        handlePause();
+        setScene(shared);
+        setSelectedNodeId(null);
+        setSelectedEdgeId(null);
+        setSharedLoadedNotice(shared.title);
+      } else {
+        setSharedLoadedNotice(null);
+      }
+      setPendingShareSlug(null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingShareSlug, handlePause]);
+
+  // Jump to the step in a public share link (?share=<slug>&step=N)
+  useEffect(() => {
+    const slug = getShareSlugFromLocation();
+    if (!slug || stepRecords.length === 0) return;
+    const stepParam = new URLSearchParams(location.search).get('step');
+    if (!stepParam) return;
+    const parsed = parseInt(stepParam, 10);
+    if (isNaN(parsed)) return;
+    const targetStep = Math.max(0, Math.min(stepRecords.length - 1, parsed));
+    const step = stepRecords[targetStep];
+    if (!step) return;
+    setCurrentStepIndex(targetStep);
+    setActiveNodeId(step.nodeId);
+    setActiveEdgeId(step.edgeTraversedId || null);
+    setActiveToken(step.token || null);
+    setParallelTokens(tokensForStep(step));
+    setLiveEntitiesState(step.entitySnapshot);
+  }, [stepRecords, location.search]);
 
   // Automated Canvas Video Recording (Available to everyone, including public viewers!)
   const handleStartRecording = useCallback(() => {
@@ -332,6 +484,7 @@ export default function App() {
           setActiveNodeId(step.nodeId);
           setActiveEdgeId(step.edgeTraversedId || null);
           setActiveToken(step.token || null);
+          setParallelTokens(tokensForStep(step));
           setLiveEntitiesState(step.entitySnapshot);
           return nextIdx;
         } else {
@@ -392,12 +545,12 @@ export default function App() {
         setSelectedNodeId(null);
         setSelectedEdgeId(null);
       }
-      setCurrentView('simulator');
+      navigate(`/simulator/${encodeURIComponent(templateId)}`);
     } else {
       // Generic "Launch Simulator" / "Open Workspace"
       // Only users who created an account & signed in get access to the simulator workspace
       if (isAuthenticated && currentUser) {
-        setCurrentView('simulator');
+        navigate('/simulator');
       } else {
         setAuthModalMode('signup');
         setAuthActionAfterLogin('open_simulator');
@@ -423,11 +576,13 @@ export default function App() {
 
     const forked: Scene = {
       ...JSON.parse(JSON.stringify(scene)),
-      id: `custom-${Date.now()}`,
+      id: `custom-${currentUser.id.slice(0, 8)}-${Date.now()}`,
       title: `${scene.title} (My Fork)`,
       ownerId: currentUser.id,
       ownerName: currentUser.name,
       isPublicTemplate: false,
+      isPublicShare: false,
+      shareSlug: undefined,
       category: 'Custom',
     };
 
@@ -437,21 +592,24 @@ export default function App() {
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
     setForkNotice(`Fork created! You are now the owner of "${forked.title}" with full editing rights.`);
+    navigate(`/simulator/${encodeURIComponent(forked.id)}`);
   };
 
   const handleAuthSuccess = () => {
     if (authActionAfterLogin === 'open_simulator') {
-      setCurrentView('simulator');
+      navigate('/simulator');
     } else if (authActionAfterLogin === 'fork') {
       const activeUser = useAuthStore.getState().currentUser;
       if (activeUser) {
         const forked: Scene = {
           ...JSON.parse(JSON.stringify(scene)),
-          id: `custom-${Date.now()}`,
+          id: `custom-${activeUser.id.slice(0, 8)}-${Date.now()}`,
           title: `${scene.title} (My Fork)`,
           ownerId: activeUser.id,
           ownerName: activeUser.name,
           isPublicTemplate: false,
+          isPublicShare: false,
+          shareSlug: undefined,
           category: 'Custom',
         };
         saveSimulation(forked);
@@ -460,7 +618,7 @@ export default function App() {
         setSelectedNodeId(null);
         setSelectedEdgeId(null);
         setForkNotice(`Fork created! You are now the owner of "${forked.title}" with full editing rights.`);
-        setCurrentView('simulator');
+        navigate(`/simulator/${encodeURIComponent(forked.id)}`);
       }
     }
     setAuthActionAfterLogin(null);
@@ -475,6 +633,7 @@ export default function App() {
       setSelectedNodeId(null);
       setSelectedEdgeId(null);
     }
+    navigate(`/simulator/${encodeURIComponent(templateId)}`);
   };
 
   const handleNewBlankScene = () => {
@@ -485,34 +644,29 @@ export default function App() {
       return;
     }
     handlePause();
-    const blank: Scene = {
-      id: `custom-${Date.now()}`,
-      title: 'Custom Flowchart',
-      subtitle: 'Free 2D Workspace',
-      description: 'Build your custom flow model on all axes from scratch.',
-      category: 'Custom',
-      flowchartType: 'process',
-      ownerId: currentUser?.id,
-      ownerName: currentUser?.name,
-      isPublicTemplate: false,
-      nodes: [],
-      edges: [],
-    };
+    const blank = createBlankScene(
+      currentUser ? { id: currentUser.id, name: currentUser.name } : undefined
+    );
     if (currentUser) {
       saveSimulation(blank);
     }
     setScene(blank);
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
+    navigate(`/simulator/${encodeURIComponent(blank.id)}`);
   };
 
   const handleSimulationDeleted = (deletedId: string) => {
     if (scene.id === deletedId) {
       handlePause();
-      setScene(JSON.parse(JSON.stringify(TEMPLATES[0])));
+      const fallback: Scene = TEMPLATES[0]
+        ? JSON.parse(JSON.stringify(TEMPLATES[0]))
+        : createBlankScene(currentUser ? { id: currentUser.id, name: currentUser.name } : undefined);
+      setScene(fallback);
       setSelectedNodeId(null);
       setSelectedEdgeId(null);
-      setForkNotice('The active simulation was deleted from your library. Reverted to default template.');
+      setForkNotice('The active simulation was deleted from your library.');
+      navigate(`/simulator/${encodeURIComponent(fallback.id)}`, { replace: true });
     }
   };
 
@@ -543,18 +697,17 @@ export default function App() {
         id,
         type: 'process',
         title: 'New Process Task',
-        description: 'Performs computational or state transformation',
-        valueAmount: 100,
-        currency: '$',
+        description: 'Runs a step and passes the incoming data on',
         position: { x, y },
       };
     } else if (type === 'decision' || type === 'condition') {
       newNode = {
         id,
         type: 'decision',
-        ruleType: 'percentage_split',
+        ruleType: 'binary_branch',
         title: 'Decision Gateway',
         description: 'Routes workflow conditionally',
+        conditionExpression: '',
         splitPercentageA: 50,
         splitPercentageB: 50,
         branchALabel: 'Branch A (50%)',
@@ -565,9 +718,9 @@ export default function App() {
       newNode = {
         id,
         type: 'loop',
-        loopVariable: 'i',
+        loopVariable: 'iteration',
         maxIterations: 3,
-        loopCondition: 'Iteration < 3',
+        loopCondition: '',
         continueBranchLabel: 'Continue Loop',
         exitBranchLabel: 'Exit Loop',
         title: 'Loop & Iteration Controller',
@@ -667,6 +820,14 @@ export default function App() {
     }));
   };
 
+  const handleUpdateEdge = (updated: FlowEdge) => {
+    if (!canModify) return;
+    setScene((prev) => ({
+      ...prev,
+      edges: prev.edges.map((e) => (e.id === updated.id ? updated : e)),
+    }));
+  };
+
   const handleDeleteEdge = (edgeId: string) => {
     if (!canModify) {
       handleForkCurrentScene();
@@ -690,6 +851,7 @@ export default function App() {
   };
 
   const selectedNode = scene.nodes.find((n) => n.id === selectedNodeId) || null;
+  const selectedEdge = scene.edges.find((e) => e.id === selectedEdgeId) || null;
   const currentStepRecord = stepRecords[currentStepIndex];
 
   // View: Landing Page
@@ -700,7 +862,7 @@ export default function App() {
           onOpenSimulator={handleOpenSimulatorFromLanding}
           onOpenAuthModal={handleOpenAuthModal}
           onOpenSimulationsManager={() => setIsSimulationsManagerOpen(true)}
-          onNavigateDocs={() => setCurrentView('docs')}
+          onNavigateDocs={() => navigate('/docs')}
         />
 
         <AuthModal
@@ -719,11 +881,10 @@ export default function App() {
             setScene(JSON.parse(JSON.stringify(selected)));
             setSelectedNodeId(null);
             setSelectedEdgeId(null);
-            setCurrentView('simulator');
+            navigate(`/simulator/${encodeURIComponent(selected.id)}`);
           }}
           onCreateNewSimulation={() => {
             handleNewBlankScene();
-            setCurrentView('simulator');
           }}
           onSimulationDeleted={handleSimulationDeleted}
         />
@@ -736,7 +897,7 @@ export default function App() {
     return (
       <>
         <DocumentationPage
-          onNavigateHome={() => setCurrentView('landing')}
+          onNavigateHome={() => navigate('/')}
           onOpenSimulator={(templateId) => {
             handleOpenSimulatorFromLanding(templateId);
           }}
@@ -760,11 +921,10 @@ export default function App() {
             setScene(JSON.parse(JSON.stringify(selected)));
             setSelectedNodeId(null);
             setSelectedEdgeId(null);
-            setCurrentView('simulator');
+            navigate(`/simulator/${encodeURIComponent(selected.id)}`);
           }}
           onCreateNewSimulation={() => {
             handleNewBlankScene();
-            setCurrentView('simulator');
           }}
           onSimulationDeleted={handleSimulationDeleted}
         />
@@ -774,7 +934,7 @@ export default function App() {
 
   // View: Interactive Simulator Workspace
   return (
-    <div className="flex flex-col h-screen w-screen bg-slate-950 text-slate-100 overflow-hidden font-sans">
+    <div className="flex flex-col h-screen w-screen bg-canvas text-ink overflow-hidden font-sans">
       {/* Top Navigation Bar */}
       <Header
         currentSceneId={scene.id}
@@ -789,40 +949,41 @@ export default function App() {
         onResetScene={handleResetSceneToDefault}
         onNewBlankScene={handleNewBlankScene}
         onForkScene={handleForkCurrentScene}
-        onNavigateLanding={() => setCurrentView('landing')}
-        onNavigateDocs={() => setCurrentView('docs')}
+        onNavigateLanding={() => navigate('/')}
+        onNavigateDocs={() => navigate('/docs')}
         onOpenAuthModal={handleOpenAuthModal}
       />
 
       {/* Public Viewer Mode Warning Banner */}
       {!canModify && (
-        <div className="bg-amber-950/90 border-b border-amber-800/80 px-4 py-2 flex items-center justify-between text-xs text-amber-200 z-20">
-          <div className="flex items-center gap-2">
-            <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span>
-              <strong>Public Viewer Mode:</strong> Anyone with access can run simulations and record Full HD video. Only the author ({scene.ownerName || 'Creator'}) can modify nodes and rules.
+        <div className="bg-warn-soft border-b border-[#ecd3a1] px-4 py-2 flex items-center justify-between gap-3 text-[12px] text-warn z-20">
+          <div className="flex items-center gap-2 min-w-0">
+            <Lock className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              <strong className="font-medium">Read-only view.</strong> Anyone can run this model and record video. Only {scene.ownerName || 'the author'} can edit nodes and rules.
             </span>
           </div>
           <button
             onClick={handleForkCurrentScene}
-            className="flex items-center gap-1.5 px-3 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-lg transition-colors shadow-sm shrink-0 cursor-pointer"
+            className="ds-btn ds-btn-sm ds-btn-primary shrink-0"
           >
             <GitFork className="w-3.5 h-3.5" />
-            <span>Fork to Modify</span>
+            <span>Fork to edit</span>
           </button>
         </div>
       )}
 
       {/* Forked Copy Created Banner */}
       {forkNotice && (
-        <div className="bg-emerald-950/90 border-b border-emerald-800/80 px-4 py-2 flex items-center justify-between text-xs text-emerald-200 z-20 animate-in fade-in">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>{forkNotice}</span>
+        <div className="bg-ok-soft border-b border-[#b7e2cc] px-4 py-2 flex items-center justify-between gap-3 text-[12px] text-ok z-20">
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span className="truncate">{forkNotice}</span>
           </div>
           <button
             onClick={() => setForkNotice(null)}
-            className="p-1 rounded hover:bg-emerald-900 text-emerald-400 hover:text-white"
+            className="ds-icon-btn w-7 h-7 text-ok hover:bg-ok-soft hover:text-ok shrink-0"
+            aria-label="Dismiss"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -831,14 +992,15 @@ export default function App() {
 
       {/* Shared Simulation Notification Banner */}
       {sharedLoadedNotice && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2.5 px-4 py-2 bg-sky-950/90 border border-sky-600/70 rounded-full shadow-2xl backdrop-blur-md text-xs text-sky-200 animate-in fade-in slide-in-from-top-3">
-          <Sparkles className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2.5 h-10 pl-3 pr-2 bg-panel border border-line rounded-md shadow-lg text-[12px] text-ink">
+          <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" />
           <span>
-            Loaded shared simulation: <strong className="text-white">{sharedLoadedNotice}</strong>
+            Loaded shared simulation: <strong className="font-medium">{sharedLoadedNotice}</strong>
           </span>
           <button
             onClick={() => setSharedLoadedNotice(null)}
-            className="ml-2 p-0.5 rounded-full hover:bg-sky-800 text-sky-300 hover:text-white transition-colors"
+            className="ds-icon-btn w-7 h-7 ml-1"
+            aria-label="Dismiss"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -855,18 +1017,26 @@ export default function App() {
         />
 
         {/* Center Interactive Stage Canvas (Movable across all axes freely!) */}
-        <main className="flex-1 relative overflow-hidden bg-slate-950">
+        <main className="flex-1 relative overflow-hidden bg-canvas">
           <FlowCanvas
             scene={scene}
             activeNodeId={activeNodeId}
+            activeNodeIds={currentStepRecord?.parallelSteps?.map((visit) => visit.nodeId)}
             activeEdgeId={activeEdgeId}
             activeToken={activeToken}
+            parallelTokens={parallelTokens}
             liveEntitiesState={liveEntitiesState}
             selectedNodeId={selectedNodeId}
             selectedEdgeId={selectedEdgeId}
             canModify={canModify}
-            onSelectNode={setSelectedNodeId}
-            onSelectEdge={setSelectedEdgeId}
+            onSelectNode={(id) => {
+              setSelectedNodeId(id);
+              setSelectedEdgeId(null);
+            }}
+            onSelectEdge={(id) => {
+              setSelectedEdgeId(id);
+              if (id) setSelectedNodeId(null);
+            }}
             onUpdateNodePosition={handleUpdateNodePosition}
             onAddEdge={handleAddEdge}
             onDeleteNode={handleDeleteNode}
@@ -880,15 +1050,21 @@ export default function App() {
         <SidebarRight
           scene={scene}
           selectedNode={selectedNode}
+          selectedEdge={selectedEdge}
           liveEntitiesState={liveEntitiesState}
           stepRecords={stepRecords}
           currentStepIndex={currentStepIndex}
           activeNodeId={activeNodeId}
           canModify={canModify}
           onForkScene={handleForkCurrentScene}
-          onSelectNode={setSelectedNodeId}
+          onSelectNode={(id) => {
+            setSelectedNodeId(id);
+            setSelectedEdgeId(null);
+          }}
           onUpdateNode={handleUpdateNode}
           onDeleteNode={handleDeleteNode}
+          onUpdateEdge={handleUpdateEdge}
+          onDeleteEdge={handleDeleteEdge}
           onSelectStep={applyStepIndex}
         />
       </div>
@@ -965,6 +1141,7 @@ export default function App() {
           setScene(JSON.parse(JSON.stringify(selected)));
           setSelectedNodeId(null);
           setSelectedEdgeId(null);
+          navigate(`/simulator/${encodeURIComponent(selected.id)}`);
         }}
         onCreateNewSimulation={handleNewBlankScene}
         onSimulationDeleted={handleSimulationDeleted}
