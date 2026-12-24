@@ -2,21 +2,18 @@ import React from 'react';
 import {
   FileJson,
   RotateCcw,
-  GitBranch,
-  Layers,
   Share2,
   Video,
   Lock,
   Unlock,
   GitFork,
-  User,
   LogIn,
   LogOut,
   FolderOpen,
   BookOpen,
 } from 'lucide-react';
-import { TEMPLATES } from '../data/defaultTemplates';
 import { Scene } from '../types/flow';
+import { TEMPLATES } from '../data/defaultTemplates';
 import { useAuthStore } from '../store/useAuthStore';
 import { useSimulationsStore } from '../store/useSimulationsStore';
 
@@ -61,40 +58,44 @@ export const Header: React.FC<HeaderProps> = ({
   const userSimulations = currentUser ? getUserSimulations(currentUser.id) : [];
 
   return (
-    <header className="h-14 bg-slate-900 border-b border-slate-800 px-4 sm:px-6 flex items-center justify-between select-none shrink-0 z-30">
-      {/* Zone 1: Branding & Home */}
-      <div className="flex items-center gap-3">
+    <header className="h-12 bg-panel border-b border-line px-3 sm:px-4 flex items-center justify-between gap-3 select-none shrink-0 z-30">
+      {/* Zone 1: Branding & Mode */}
+      <div className="flex items-center gap-2.5 min-w-0">
         <button
           onClick={onNavigateLanding}
-          title="Return to Janut Simulator Landing Page"
-          className="flex items-center gap-2 px-2 py-1 -ml-1.5 rounded-lg hover:bg-slate-800/70 border border-transparent hover:border-slate-700/60 transition-all text-left group cursor-pointer"
+          title="Return to Janut Simulator home"
+          className="flex items-center gap-2 pl-1 pr-2 h-8 rounded-md hover:bg-inset transition-colors text-left shrink-0"
         >
-          <span className="w-2.5 h-2.5 rounded-full bg-sky-400 animate-pulse group-hover:scale-110 transition-transform shrink-0" />
-          <span className="text-sm sm:text-base font-bold tracking-tight text-white group-hover:text-sky-300 transition-colors">
-            Janut Simulator
+          <span className="w-5 h-5 rounded-[5px] bg-ink text-white flex items-center justify-center shrink-0">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <rect x="1" y="1.5" width="4" height="4" rx="0.75" fill="currentColor" />
+              <rect x="7" y="1.5" width="4" height="4" rx="0.75" stroke="currentColor" strokeWidth="1.1" />
+              <rect x="4" y="7" width="4" height="3.5" rx="0.75" stroke="currentColor" strokeWidth="1.1" />
+            </svg>
           </span>
+          <span className="text-[13px] font-semibold tracking-tight text-ink">Janut</span>
+          <span className="hidden sm:inline text-[13px] text-faint">Simulator</span>
         </button>
 
-        {/* Read-Only or Owner Badge */}
         {!canModify ? (
-          <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-950/70 border border-amber-800/80 text-[11px] font-mono text-amber-300">
-            <Lock className="w-3 h-3 text-amber-400" />
-            <span>Read-Only View</span>
-            {scene.ownerName && <span className="text-slate-400">({scene.ownerName})</span>}
+          <div className="hidden lg:flex items-center gap-1.5 px-2 h-6 rounded-md bg-warn-soft border border-[#ecd3a1] text-[11px] font-medium text-warn">
+            <Lock className="w-3 h-3 shrink-0" />
+            <span>Read-only</span>
+            {scene.ownerName && <span className="text-warn/70">· {scene.ownerName}</span>}
           </div>
         ) : (
-          <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/70 border border-emerald-800/80 text-[11px] font-mono text-emerald-300">
-            <Unlock className="w-3 h-3 text-emerald-400" />
-            <span>Owner Editing Mode</span>
+          <div className="hidden lg:flex items-center gap-1.5 px-2 h-6 rounded-md bg-ok-soft border border-[#b7e2cc] text-[11px] font-medium text-ok">
+            <Unlock className="w-3 h-3 shrink-0" />
+            <span>Editing</span>
           </div>
         )}
       </div>
 
-      {/* Zone 2: Preset Architectures Selector */}
-      <nav className="flex items-center gap-2">
-        <div className="flex items-center gap-1.5 p-1 bg-slate-950/70 border border-slate-800 rounded-lg">
-          <label className="text-[11px] font-medium text-slate-400 pl-2 hidden sm:inline">
-            Model:
+      {/* Zone 2: Model Selector */}
+      <nav className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center h-8 pl-2.5 pr-1 bg-panel border border-line rounded-md min-w-0">
+          <label className="text-[11px] font-medium text-faint pr-1.5 hidden md:inline shrink-0">
+            Model
           </label>
           <select
             value={currentSceneId}
@@ -108,78 +109,63 @@ export const Header: React.FC<HeaderProps> = ({
                 onSelectScene(val);
               }
             }}
-            className="bg-transparent text-xs font-semibold text-sky-300 px-2 py-1 focus:outline-none cursor-pointer max-w-[170px] sm:max-w-none truncate"
+            className="bg-transparent text-[12px] font-medium text-ink pr-1 h-full focus:outline-none cursor-pointer max-w-[130px] sm:max-w-[210px] truncate"
           >
             {userSimulations.length > 0 && (
-              <optgroup label="My Saved Simulations">
+              <optgroup label="My saved simulations">
                 {userSimulations.map((s) => (
-                  <option key={s.id} value={s.id} className="bg-slate-900 text-sky-200">
+                  <option key={s.id} value={s.id}>
                     {s.title}
                   </option>
                 ))}
               </optgroup>
             )}
-            <optgroup label="Canonical Preset Architectures">
-              <option value="gofundme-canonical" className="bg-slate-900 text-slate-200">
-                GoFundMe: Loops, Escrow & Split
-              </option>
-              <option value="swimlane-order-fulfillment" className="bg-slate-900 text-slate-200">
-                Swimlane: Customer / Platform / Warehouse
-              </option>
-              <option value="dfd-banking-system" className="bg-slate-900 text-slate-200">
-                DFD: Bank Wire, Ledger D1 & Archive D2
-              </option>
-              <option value="system-cloud-architecture" className="bg-slate-900 text-slate-200">
-                System: Cloud Gateway, Disk & Cache
-              </option>
+            <optgroup label="Preset architectures">
+              {TEMPLATES.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  {tpl.title}
+                </option>
+              ))}
             </optgroup>
-            <optgroup label="Custom & Management">
-              <option value="blank" className="bg-slate-900 text-slate-200">
-                + Blank Flowchart Canvas
-              </option>
-              <option value="__manage_simulations__" className="bg-slate-900 text-amber-300 font-bold">
-                Manage & Delete Simulations...
-              </option>
+            <optgroup label="Custom & management">
+              <option value="blank">+ Blank flowchart canvas</option>
+              <option value="__manage_simulations__">Manage & delete simulations…</option>
             </optgroup>
           </select>
         </div>
 
-        {/* My Simulations Manager Button */}
         {onOpenSimulationsManager && (
           <button
             onClick={onOpenSimulationsManager}
-            title="View & manage your simulations library"
-            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-medium text-xs rounded-lg border border-slate-700 transition-colors shadow-sm cursor-pointer"
+            title="View and manage your simulations library"
+            className="ds-btn ds-btn-sm hidden md:inline-flex"
           >
-            <FolderOpen className="w-3.5 h-3.5 text-sky-400" />
-            <span className="hidden md:inline">My Simulations</span>
+            <FolderOpen className="w-3.5 h-3.5" />
+            <span>Library</span>
             {userSimulations.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-sky-500 text-slate-950 font-bold">
-                {userSimulations.length}
-              </span>
+              <span className="ml-0.5 text-[11px] font-mono text-faint">{userSimulations.length}</span>
             )}
           </button>
         )}
 
-        {/* Fork button if in Read-Only Mode */}
         {!canModify && onForkScene && (
           <button
             onClick={onForkScene}
             title="Fork this simulation to make your own editable copy"
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/15 hover:bg-indigo-500 text-indigo-300 hover:text-slate-950 font-semibold text-xs rounded-lg border border-indigo-500/30 transition-all shadow-sm"
+            className="ds-btn ds-btn-sm"
           >
             <GitFork className="w-3.5 h-3.5" />
-            <span>Fork to Edit</span>
+            <span>Fork to edit</span>
           </button>
         )}
       </nav>
 
       {/* Zone 3: Actions */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5 shrink-0">
         <button
           onClick={onResetScene}
-          title="Reset Flowchart Simulation"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 hover:text-white rounded-lg border border-slate-700/60 transition-colors whitespace-nowrap"
+          title="Reset flowchart simulation"
+          className="ds-btn ds-btn-ghost ds-btn-sm"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           <span className="hidden xl:inline">Reset</span>
@@ -188,7 +174,7 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           onClick={onOpenShareModal}
           title="Share this simulation"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-sky-300 bg-sky-950/70 hover:bg-sky-900/80 border border-sky-800/80 rounded-lg transition-colors whitespace-nowrap shadow-sm hover:text-white"
+          className="ds-btn ds-btn-sm"
         >
           <Share2 className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Share</span>
@@ -199,21 +185,17 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={onStartRecording}
             disabled={isRecording}
             title="Record animation to video"
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-all whitespace-nowrap shadow-sm ${
-              isRecording
-                ? 'bg-rose-950 text-rose-300 border-rose-600 animate-pulse'
-                : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 hover:text-white border-rose-500/30'
-            }`}
+            className="ds-btn ds-btn-sm"
           >
-            <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+            <span className={`w-2 h-2 rounded-full ${isRecording ? 'bg-danger' : 'bg-danger/70'}`} />
             <Video className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">{isRecording ? 'Recording...' : 'Record'}</span>
+            <span className="hidden md:inline">{isRecording ? 'Recording…' : 'Record'}</span>
           </button>
         )}
 
         <button
           onClick={onOpenJsonModal}
-          className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors shadow-sm whitespace-nowrap cursor-pointer"
+          className="ds-btn ds-btn-primary ds-btn-sm hidden sm:inline-flex"
         >
           <FileJson className="w-3.5 h-3.5" />
           <span>JSON</span>
@@ -222,19 +204,18 @@ export const Header: React.FC<HeaderProps> = ({
         {onNavigateDocs && (
           <button
             onClick={onNavigateDocs}
-            title="Open Documentation & User Guide"
-            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 transition-colors whitespace-nowrap cursor-pointer"
+            title="Open documentation and user guide"
+            className="ds-btn ds-btn-ghost ds-btn-sm"
           >
-            <BookOpen className="w-3.5 h-3.5 text-sky-400" />
+            <BookOpen className="w-3.5 h-3.5" />
             <span className="hidden xl:inline">Docs</span>
           </button>
         )}
 
-        {/* User Account / Auth Section */}
         {isAuthenticated && currentUser ? (
-          <div className="flex items-center gap-2 pl-1 border-l border-slate-800 ml-1">
+          <div className="flex items-center gap-1.5 pl-2 ml-1 border-l border-line">
             <div
-              className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shadow-sm"
+              className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-semibold text-ink border border-line"
               title={`${currentUser.name} (${currentUser.role})`}
               style={{ backgroundColor: currentUser.avatarColor }}
             >
@@ -242,8 +223,8 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
             <button
               onClick={logout}
-              title="Sign Out"
-              className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+              title="Sign out"
+              className="ds-icon-btn w-7 h-7"
             >
               <LogOut className="w-3.5 h-3.5" />
             </button>
@@ -251,10 +232,10 @@ export const Header: React.FC<HeaderProps> = ({
         ) : onOpenAuthModal ? (
           <button
             onClick={() => onOpenAuthModal('signin')}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors border border-slate-700"
+            className="ds-btn ds-btn-sm"
           >
-            <LogIn className="w-3.5 h-3.5 text-sky-400" />
-            <span>Sign In</span>
+            <LogIn className="w-3.5 h-3.5" />
+            <span>Sign in</span>
           </button>
         ) : null}
       </div>
