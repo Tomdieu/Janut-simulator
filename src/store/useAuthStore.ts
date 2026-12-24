@@ -81,6 +81,7 @@ async function fetchProfile(userId: string): Promise<ProfileRow | null> {
     .maybeSingle();
   if (error) {
     console.warn('Could not load profile:', error.message);
+    if (isPostHogConfigured) posthog.captureException(error, { context: 'fetch_profile', user_id: userId });
     return null;
   }
   return (data as ProfileRow | null) ?? null;
@@ -101,6 +102,7 @@ async function createProfile(clerkUser: ClerkUserLike, name: string): Promise<Pr
     .maybeSingle();
   if (error) {
     console.warn('Could not create profile:', error.message);
+    if (isPostHogConfigured) posthog.captureException(error, { context: 'create_profile', user_id: clerkUser.id });
     return null;
   }
   return (data as ProfileRow | null) ?? null;
@@ -144,6 +146,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return;
     }
 
+    const wasAuthenticated = get().isAuthenticated;
     const currentId = get().currentUser?.id ?? null;
     if (currentId === clerkUser.id && get().isAuthenticated) {
       set({ initializing: false });
@@ -152,12 +155,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     const initial = mapClerkUser(clerkUser, null);
     let profile = await fetchProfile(clerkUser.id);
+    const isNewUser = !profile;
     if (!profile) {
       profile = await createProfile(clerkUser, initial.name);
     }
     const user = mapClerkUser(clerkUser, profile);
     identifyUser(user);
     set({ currentUser: user, isAuthenticated: true, initializing: false });
+    if (!wasAuthenticated && isPostHogConfigured) {
+      if (isNewUser) {
+        posthog.capture('user_signed_up', { user_id: user.id, email: user.email, method: 'clerk' });
+      } else {
+        posthog.capture('user_signed_in', { user_id: user.id, email: user.email, method: 'clerk' });
+      }
+    }
     void useSimulationsStore.getState().loadForUser(user.id);
   },
 
