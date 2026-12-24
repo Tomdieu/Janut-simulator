@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { ClerkProvider, useAuth, useClerk, useUser } from '@clerk/react';
 import App from './App.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 import './lib/posthog';
 import { setSupabaseTokenGetter } from './lib/supabase';
@@ -73,7 +74,9 @@ createRoot(document.getElementById('root')!).render(
     <ClerkProvider afterSignOutUrl="/">
       <ClerkSupabaseBridge />
       <BrowserRouter>
-        <App />
+        <ErrorBoundary>
+          <App />
+        </ErrorBoundary>
       </BrowserRouter>
     </ClerkProvider>
   </StrictMode>
