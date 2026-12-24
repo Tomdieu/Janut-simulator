@@ -1,16 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   User,
   Lock,
   Mail,
-  Shield,
   X,
   LogIn,
   UserPlus,
-  Sparkles,
   ArrowRight,
-  CheckCircle2,
   AlertCircle,
+  CheckCircle2,
+  Loader2,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
 
@@ -33,120 +32,133 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [name, setName] = useState('');
   const [role, setRole] = useState('Workflow Designer');
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const { login, signup, users, switchUser } = useAuthStore();
+  const { login, signup } = useAuthStore();
+
+  useEffect(() => {
+    if (isOpen) {
+      setMode(initialMode);
+      setError(null);
+      setInfo(null);
+    }
+  }, [isOpen, initialMode]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfo(null);
+    setSubmitting(true);
 
-    if (mode === 'signin') {
-      if (!email.trim()) {
-        setError('Please enter your email address.');
-        return;
-      }
-      const res = login(email, password);
-      if (res.success) {
-        onSuccess?.();
-        onClose();
+    try {
+      if (mode === 'signin') {
+        if (!email.trim()) {
+          setError('Enter your email address.');
+          return;
+        }
+        if (!password) {
+          setError('Enter your password.');
+          return;
+        }
+        const res = await login(email, password);
+        if (res.success) {
+          setPassword('');
+          onSuccess?.();
+          onClose();
+        } else {
+          setError(res.error || 'Could not sign in.');
+        }
       } else {
-        setError(res.error || 'Failed to sign in.');
+        if (!name.trim()) {
+          setError('Enter your full name.');
+          return;
+        }
+        if (!email.trim() || !email.includes('@')) {
+          setError('Enter a valid email address.');
+          return;
+        }
+        if (password.length < 6) {
+          setError('Use a password with at least 6 characters.');
+          return;
+        }
+        const res = await signup(name, email, password, role);
+        if (res.success && res.needsConfirmation) {
+          setPassword('');
+          setInfo('Account created. Check your email for the confirmation link, then sign in.');
+          setMode('signin');
+        } else if (res.success) {
+          setPassword('');
+          onSuccess?.();
+          onClose();
+        } else {
+          setError(res.error || 'Could not create account.');
+        }
       }
-    } else {
-      if (!name.trim()) {
-        setError('Please enter your full name.');
-        return;
-      }
-      if (!email.trim() || !email.includes('@')) {
-        setError('Please enter a valid email address.');
-        return;
-      }
-      const res = signup(name, email, password, role);
-      if (res.success) {
-        onSuccess?.();
-        onClose();
-      } else {
-        setError(res.error || 'Failed to create account.');
-      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleQuickLogin = (userId: string) => {
-    switchUser(userId);
-    onSuccess?.();
-    onClose();
-  };
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+    <div className="ds-modal-backdrop">
+      <div className="ds-modal max-w-[420px] max-h-[90vh]">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-sky-500/10 border border-sky-500/30 flex items-center justify-center text-sky-400">
-              <Shield className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-white">
-                {mode === 'signin' ? 'Sign in to Janut Simulator' : 'Create Your Account'}
-              </h3>
-              <p className="text-[11px] text-slate-400">
-                {mode === 'signin'
-                  ? 'Access your personal simulation workspace and editing tools'
-                  : 'Get full ownership to build, edit, and export flowcharts'}
-              </p>
-            </div>
+        <div className="px-5 h-12 border-b border-line flex items-center justify-between shrink-0">
+          <h3 className="text-[14px] font-semibold">
+            {mode === 'signin' ? 'Sign in to Janut' : 'Create your account'}
+          </h3>
+          <button onClick={onClose} className="ds-icon-btn w-7 h-7" aria-label="Close">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Tabs */}
+        <div className="px-5 pt-4">
+          <div className="ds-tabs w-full">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('signin');
+                setError(null);
+                setInfo(null);
+              }}
+              data-active={mode === 'signin'}
+              className="ds-tab flex-1 justify-center"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              <span>Sign in</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('signup');
+                setError(null);
+                setInfo(null);
+              }}
+              data-active={mode === 'signup'}
+              className="ds-tab flex-1 justify-center"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Create account</span>
+            </button>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
-        {/* Tab Selector */}
-        <div className="flex border-b border-slate-800 bg-slate-950/40 p-1">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('signin');
-              setError(null);
-            }}
-            className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 ${
-              mode === 'signin'
-                ? 'bg-slate-800 text-sky-400 shadow-sm border border-slate-700/60'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <LogIn className="w-3.5 h-3.5" />
-            <span>Sign In</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('signup');
-              setError(null);
-            }}
-            className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 ${
-              mode === 'signup'
-                ? 'bg-slate-800 text-sky-400 shadow-sm border border-slate-700/60'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            <span>Create Account</span>
-          </button>
-        </div>
-
-        {/* Body Form */}
-        <div className="p-6 space-y-4">
+        {/* Body */}
+        <div className="p-5 space-y-4 overflow-y-auto">
           {error && (
-            <div className="p-3 rounded-lg bg-rose-950/70 border border-rose-800/80 text-rose-200 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+            <div className="p-2.5 rounded-md bg-danger-soft border border-[#f2c2be] text-danger text-[12px] flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
+            </div>
+          )}
+          {info && (
+            <div className="p-2.5 rounded-md bg-ok-soft border border-[#b7e2cc] text-ok text-[12px] flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{info}</span>
             </div>
           )}
 
@@ -154,27 +166,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {mode === 'signup' && (
               <>
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">Full Name</label>
+                  <label className="ds-label">Full name</label>
                   <div className="relative">
+                    <User className="w-3.5 h-3.5 text-faint absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       required
-                      placeholder="e.g. Ivan Tomdieu"
+                      placeholder="Ivan Tomdieu"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg pl-8 pr-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500 placeholder:text-slate-500"
+                      className="ds-input pl-8"
                     />
-                    <User className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">Role / Sector</label>
+                  <label className="ds-label">Role</label>
                   <select
                     value={role}
                     onChange={(e) => setRole(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500"
+                    className="ds-select"
                   >
+                    <option value="Workflow Designer">Workflow Designer</option>
                     <option value="Lead Creator & Architect">Lead Creator & Architect</option>
                     <option value="FinTech & Escrow Engineer">FinTech & Escrow Engineer</option>
                     <option value="Process & Logistics Specialist">Process & Logistics Specialist</option>
@@ -186,84 +199,62 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             )}
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Email Address</label>
+              <label className="ds-label">Email</label>
               <div className="relative">
+                <Mail className="w-3.5 h-3.5 text-faint absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="email"
                   required
                   placeholder="name@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg pl-8 pr-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500 placeholder:text-slate-500"
+                  className="ds-input pl-8"
+                  autoComplete="email"
                 />
-                <Mail className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Password</label>
+              <label className="ds-label">Password</label>
               <div className="relative">
+                <Lock className="w-3.5 h-3.5 text-faint absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="password"
-                  placeholder="••••••••"
+                  required
+                  placeholder={mode === 'signup' ? 'At least 6 characters' : '••••••••'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg pl-8 pr-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500 placeholder:text-slate-500"
+                  className="ds-input pl-8"
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                 />
-                <Lock className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" />
               </div>
             </div>
 
             <button
               type="submit"
-              className="w-full flex items-center justify-center gap-2 py-2.5 bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs rounded-lg shadow-lg shadow-sky-500/20 transition-colors mt-2"
+              disabled={submitting}
+              className="ds-btn ds-btn-primary w-full mt-1 disabled:opacity-60"
             >
-              <span>{mode === 'signin' ? 'Sign In & Access Simulator' : 'Create Account & Start Building'}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              {submitting ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : null}
+              <span>
+                {submitting
+                  ? mode === 'signin'
+                    ? 'Signing in…'
+                    : 'Creating account…'
+                  : mode === 'signin'
+                  ? 'Sign in'
+                  : 'Create account'}
+              </span>
+              {!submitting && <ArrowRight className="w-3.5 h-3.5" />}
             </button>
           </form>
 
-          {/* Quick Demo Accounts */}
-          <div className="pt-3 border-t border-slate-800">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-medium text-slate-400">1-Click Demo Profiles</span>
-              <span className="text-[10px] text-slate-500 font-mono">No typing required</span>
-            </div>
-
-            <div className="grid grid-cols-1 gap-1.5">
-              {users.map((u) => (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => handleQuickLogin(u.id)}
-                  className="flex items-center justify-between p-2 rounded-lg bg-slate-950/70 border border-slate-800 hover:border-slate-700 hover:bg-slate-800/80 transition-colors text-left group"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div
-                      className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0"
-                      style={{ backgroundColor: u.avatarColor }}
-                    >
-                      {u.name[0]}
-                    </div>
-                    <div>
-                      <div className="text-xs font-medium text-slate-200 group-hover:text-white flex items-center gap-1.5">
-                        <span>{u.name}</span>
-                        {u.id === 'user-ivan' && (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-sky-950 text-sky-300 border border-sky-800 font-mono">
-                            Owner
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10px] text-slate-400">{u.role}</div>
-                    </div>
-                  </div>
-                  <span className="text-[11px] text-sky-400 font-medium opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
-                    Select <ArrowRight className="w-3 h-3" />
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
+          <p className="text-[11.5px] text-muted leading-relaxed">
+            Your account and saved simulations are stored in your Supabase project, so you can sign
+            in from any device.
+          </p>
         </div>
       </div>
     </div>
