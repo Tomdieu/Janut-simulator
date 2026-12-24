@@ -17,6 +17,7 @@ import { Scene } from '../../types/flow';
 import { getShareableUrl } from '../../utils/shareUtils';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useSimulationsStore } from '../../store/useSimulationsStore';
+import posthog, { isPostHogConfigured } from '../../lib/posthog';
 
 interface ShareModalProps {
   scene: Scene;
@@ -59,6 +60,13 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(shareUrl);
+    if (isPostHogConfigured) {
+      posthog.capture('share_link_copied', {
+        scene_id: scene.id,
+        link_type: publicUrl ? 'public' : 'long',
+        includes_step: Boolean(stepSuffix) || (includeStep && currentStepIndex > 0),
+      });
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
@@ -88,6 +96,14 @@ export const ShareModal: React.FC<ShareModalProps> = ({
     a.download = `${scene.id || 'flow-simulation'}.flow.json`;
     a.click();
     URL.revokeObjectURL(url);
+    if (isPostHogConfigured) {
+      posthog.capture('simulation_exported', {
+        scene_id: scene.id,
+        flowchart_type: scene.flowchartType,
+        node_count: scene.nodes.length,
+        edge_count: scene.edges.length,
+      });
+    }
   };
 
   const handleCopyMarkdown = () => {
@@ -99,6 +115,13 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 ${scene.swimlanes ? `- **Swimlanes**: ${scene.swimlanes.map((s) => s.name).join(', ')}\n` : ''}
 👉 [Run & Step Through Interactive Simulation](${shareUrl})`;
     navigator.clipboard.writeText(md);
+    if (isPostHogConfigured) {
+      posthog.capture('share_link_copied', {
+        scene_id: scene.id,
+        link_type: 'markdown',
+        includes_step: false,
+      });
+    }
     setCopiedMd(true);
     setTimeout(() => setCopiedMd(false), 2500);
   };
