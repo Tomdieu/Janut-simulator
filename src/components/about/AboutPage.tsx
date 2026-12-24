@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { ArrowRight, BookOpen, Code, Layers, Mail, Play, Shield, Share2, Users, Video } from 'lucide-react';
+import { ArrowRight, BookOpen, Code, Layers, Mail, Play, Shield, Share2, UserPlus, Users, Video } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
+import { SiteHeader } from '../SiteHeader';
 
 interface AboutPageProps {
   onOpenSimulator: () => void;
@@ -75,61 +76,8 @@ export const AboutPage: React.FC<AboutPageProps> = ({
         </div>
       )}
 
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-40 bg-panel/90 backdrop-blur-md border-b border-line">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
-          <button
-            onClick={onNavigateHome}
-            title="Return to Janut Simulator home"
-            className="flex items-center gap-2.5 text-left shrink-0"
-          >
-            <span className="w-6 h-6 rounded-[6px] bg-ink text-white flex items-center justify-center">
-              <svg width="14" height="14" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                <rect x="1" y="1.5" width="4" height="4" rx="0.75" fill="currentColor" />
-                <rect x="7" y="1.5" width="4" height="4" rx="0.75" stroke="currentColor" strokeWidth="1.1" />
-                <rect x="4" y="7" width="4" height="3.5" rx="0.75" stroke="currentColor" strokeWidth="1.1" />
-              </svg>
-            </span>
-            <span className="text-[15px] font-semibold tracking-tight">Janut</span>
-            <span className="text-[10px] font-mono text-faint border border-line rounded px-1.5 py-0.5 leading-none">
-              v4.0
-            </span>
-          </button>
-
-          <nav className="hidden md:flex items-center gap-7 text-[13px] text-muted">
-            <button
-              onClick={onNavigateHome}
-              className="hover:text-ink transition-colors"
-            >
-              Home
-            </button>
-            <button
-              onClick={onNavigateDocs}
-              className="hover:text-ink transition-colors"
-            >
-              Documentation
-            </button>
-          </nav>
-
-          <div className="flex items-center gap-2">
-            {isAuthenticated && currentUser ? (
-              <button onClick={onOpenSimulator} className="ds-btn ds-btn-primary ds-btn-sm">
-                Open workspace
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            ) : (
-              <>
-                <button onClick={() => onOpenAuthModal('signin')} className="ds-btn ds-btn-ghost ds-btn-sm">
-                  Sign in
-                </button>
-                <button onClick={() => onOpenAuthModal('signup')} className="ds-btn ds-btn-primary ds-btn-sm">
-                  Create account
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
+      {/* Shared site header */}
+      <SiteHeader active="about" onOpenAuthModal={onOpenAuthModal} />
 
       {/* Hero */}
       <section className="border-b border-line">
