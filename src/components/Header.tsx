@@ -8,11 +8,11 @@ import {
   Unlock,
   GitFork,
   LogIn,
-  LogOut,
   FolderOpen,
   BookOpen,
   Users,
 } from 'lucide-react';
+import { UserMenu } from './UserMenu';
 import { Scene } from '../types/flow';
 import { TEMPLATES } from '../data/defaultTemplates';
 import { useAuthStore } from '../store/useAuthStore';
@@ -55,7 +55,7 @@ export const Header: React.FC<HeaderProps> = ({
   onNavigateAbout,
   onOpenAuthModal,
 }) => {
-  const { currentUser, isAuthenticated, logout } = useAuthStore();
+  const { currentUser, isAuthenticated } = useAuthStore();
   const { getUserSimulations } = useSimulationsStore();
 
   const userSimulations = currentUser ? getUserSimulations(currentUser.id) : [];
@@ -226,21 +226,8 @@ export const Header: React.FC<HeaderProps> = ({
         )}
 
         {isAuthenticated && currentUser ? (
-          <div className="flex items-center gap-1.5 pl-2 ml-1 border-l border-line">
-            <div
-              className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-semibold text-ink border border-line"
-              title={`${currentUser.name} (${currentUser.role})`}
-              style={{ backgroundColor: currentUser.avatarColor }}
-            >
-              {currentUser.name[0]}
-            </div>
-            <button
-              onClick={logout}
-              title="Sign out"
-              className="ds-icon-btn w-7 h-7"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-            </button>
+          <div className="pl-2 ml-1 border-l border-line">
+            <UserMenu compact />
           </div>
         ) : onOpenAuthModal ? (
           <button
