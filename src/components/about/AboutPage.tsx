@@ -307,7 +307,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
               <span>Documentation & guide</span>
             </button>
             <a
-              href="mailto:hello@janut.example"
+              href="mailto:ivan.tomdieu@gmail.com"
               className="inline-flex items-center gap-1.5 hover:text-ink transition-colors"
             >
               <Mail className="w-3.5 h-3.5" />
