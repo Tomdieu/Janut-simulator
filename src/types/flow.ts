@@ -35,6 +35,11 @@ export interface Swimlane {
   height: number;
 }
 
+export interface StateAssignment {
+  target: string;     // e.g. "store-campaign-fund.balance"
+  expression: string; // e.g. "balance + token.amount"
+}
+
 export interface BaseNode {
   id: string;
   type: FlowNodeType;
@@ -43,6 +48,7 @@ export interface BaseNode {
   position: Position;
   swimlaneId?: string; // Lane assignment for cross-functional swimlanes
   unit?: string;       // e.g. "$", "credits", "units", "pts", "records"
+  assignments?: StateAssignment[]; // State field updates executed when this node runs
 }
 
 // 1. Start / End Terminator Node (State Boundaries)
@@ -152,6 +158,8 @@ export interface FlowEdge {
   targetNodeId: string;
   targetPort: FlowPort;
   label?: string;
+  condition?: string;    // Optional condition. Used by multi-way decisions and guarded edges
+  isDefault?: boolean;   // Fallback edge for multi-way decisions
   isLoopBack?: boolean; // indicates an iterative backwards route
   isParallelBranch?: boolean;
   valuePayload?: {
@@ -176,6 +184,12 @@ export interface Scene {
   ownerId?: string;
   ownerName?: string;
   isPublicTemplate?: boolean;
+  /** True when the owner published a short public link stored in Supabase. */
+  isPublicShare?: boolean;
+  /** Short slug used in public share links (`/simulator?share=<slug>`). */
+  shareSlug?: string;
+  /** ISO timestamp of the last save. */
+  updatedAt?: string;
   swimlanes?: Swimlane[];
   stateBoundaries?: StateBoundaries;
   nodes: FlowNode[];
@@ -185,6 +199,14 @@ export interface Scene {
     description: string;
     evaluate: string;
   }>;
+}
+
+export interface ValidationIssue {
+  id: string;
+  severity: 'error' | 'warning';
+  message: string;
+  nodeId?: string;
+  edgeId?: string;
 }
 
 export interface StateMutation {
@@ -207,6 +229,20 @@ export interface TokenPacketData {
   isParallel?: boolean;
 }
 
+export interface ParallelVisit {
+  nodeId: string;
+  nodeTitle: string;
+  nodeType: FlowNodeType;
+  edgeTraversedId?: string;
+  branchTaken?: SimulationStepRecord['branchTaken'];
+  iterationNumber?: number;
+  token?: TokenPacketData;
+  summary: string;
+  detail: string;
+  mutations: StateMutation[];
+  activeSwimlaneId?: string;
+}
+
 export interface SimulationStepRecord {
   stepIndex: number;
   nodeId: string;
@@ -216,7 +252,8 @@ export interface SimulationStepRecord {
   branchTaken?: 'A' | 'B' | 'true' | 'false' | 'loop_body' | 'loop_exit' | 'parallel' | 'default';
   iterationNumber?: number;
   token?: TokenPacketData;
-  parallelTokens?: TokenPacketData[];
+  /** When a fork branch wave runs several nodes at once, each visit is listed here. */
+  parallelSteps?: ParallelVisit[];
   summary: string;
   detail: string;
   mutations: StateMutation[];
