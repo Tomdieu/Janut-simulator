@@ -205,6 +205,37 @@ export default function App() {
   // Authorization check for the current user against this simulation scene
   const canModify = canModifySimulation(scene);
 
+  // Auto-fork public examples for signed-in users so they can edit them
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser) return;
+    if (scene.ownerId) return;
+    if (scene.category === 'Custom') return;
+    const forked: Scene = {
+      ...JSON.parse(JSON.stringify(scene)),
+      id: `custom-${currentUser.id.slice(0, 8)}-${Date.now()}`,
+      title: `${scene.title} (My Fork)`,
+      ownerId: currentUser.id,
+      ownerName: currentUser.name,
+      isPublicTemplate: false,
+      isPublicShare: false,
+      shareSlug: undefined,
+      category: 'Custom',
+    };
+    saveSimulation(forked);
+    if (isPostHogConfigured) {
+      posthog.capture('simulation_auto_forked', {
+        source_scene_id: scene.id,
+        flowchart_type: forked.flowchartType,
+      });
+    }
+    handlePause();
+    setScene(forked);
+    setSelectedNodeId(null);
+    setSelectedEdgeId(null);
+    setForkNotice(`Fork created! You are now the owner of "${forked.title}" with full editing rights.`);
+    navigate(`/simulator/${encodeURIComponent(forked.id)}`);
+  }, [scene.id, isAuthenticated, currentUser]);
+
   // Selected node / edge
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
@@ -1157,8 +1188,8 @@ export default function App() {
          onOpenAuthModal={handleOpenAuthModal}
       />
 
-      {/* Public Viewer Mode Warning Banner */}
-      {!canModify && (
+      {/* Public Viewer Mode Warning Banner – only shows when not signed in */}
+      {!canModify && !isAuthenticated && (
         <div className="bg-warn-soft border-b border-[#ecd3a1] px-4 py-2 flex items-center justify-between gap-3 text-[12px] text-warn z-20">
           <div className="flex items-center gap-2 min-w-0">
             <Lock className="w-3.5 h-3.5 shrink-0" />
