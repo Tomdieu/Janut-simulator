@@ -16,6 +16,7 @@ import {
   StateMutation,
   ValidationIssue,
   TokenPacketData,
+  VariableValue,
 } from '../types/flow';
 import { SimulationCompiler } from './simulationEngine';
 
@@ -38,7 +39,7 @@ export interface ExecutionVisit {
   outputValues?: Record<string, any>;
   conditionEvaluation?: ConditionEvaluation;
   durationMs?: number;
-  variables?: Record<string, number>;
+  variables?: Record<string, VariableValue>;
   isParallelBranch: boolean;
 }
 
@@ -101,7 +102,7 @@ export const getStepVisits = (step: SimulationStepRecord, stepIndex: number): Ex
       outputValues: visit.outputValues,
       conditionEvaluation: visit.conditionEvaluation,
       durationMs: visit.durationMs,
-      variables: visit.variables,
+      variables: step.variablesSnapshot,
       isParallelBranch: true,
     }));
   }
@@ -123,7 +124,7 @@ export const getStepVisits = (step: SimulationStepRecord, stepIndex: number): Ex
       outputValues: step.outputValues,
       conditionEvaluation: step.conditionEvaluation,
       durationMs: step.durationMs,
-      variables: step.variables,
+      variables: step.variablesSnapshot,
       isParallelBranch: false,
     },
   ];
@@ -174,9 +175,9 @@ export const getStepStateBefore = (
 export const getStepVariablesBefore = (
   stepRecords: SimulationStepRecord[],
   stepIndex: number
-): Record<string, number> => {
+): Record<string, VariableValue> => {
   if (stepIndex <= 0) return {};
-  const prev = stepRecords[stepIndex - 1]?.variables;
+  const prev = stepRecords[stepIndex - 1]?.variablesSnapshot;
   return prev ? { ...prev } : {};
 };
 
@@ -251,11 +252,11 @@ export const findLastVariableModifier = (
   stepRecords: SimulationStepRecord[],
   upToIndex: number,
   variableName: string,
-  value: number
+  value: VariableValue
 ): { stepIndex: number; nodeId: string; nodeTitle: string } | null => {
   for (let i = Math.min(upToIndex, stepRecords.length - 1); i >= 0; i--) {
     const step = stepRecords[i];
-    const vars = step.variables || {};
+    const vars = step.variablesSnapshot || {};
     if (!(variableName in vars) || vars[variableName] !== value) continue;
     const before = getStepVariablesBefore(stepRecords, i);
     if (!(variableName in before) || before[variableName] !== value) {
@@ -327,7 +328,7 @@ export const buildStateVariableRows = (
   });
 
   if (hasSteps) {
-    const currentVars = stepRecords[idx].variables || {};
+    const currentVars = stepRecords[idx].variablesSnapshot || {};
     const previousVars = getStepVariablesBefore(stepRecords, idx);
     const varNames = new Set<string>([...Object.keys(currentVars), ...Object.keys(previousVars)]);
     varNames.forEach((name) => {
@@ -385,7 +386,7 @@ export interface ExecutionSummary {
   warningNodes: number;
   failedNodes: number;
   finalState: Record<string, Record<string, any>>;
-  finalVariables: Record<string, number>;
+  finalVariables: Record<string, VariableValue>;
   path: SummaryPathEntry[];
   errors: SummaryIssueEntry[];
   warnings: SummaryIssueEntry[];
@@ -467,7 +468,7 @@ export const buildExecutionSummary = (
     warningNodes,
     failedNodes,
     finalState: lastStep?.entitySnapshot || {},
-    finalVariables: lastStep?.variables || {},
+    finalVariables: lastStep?.variablesSnapshot || {},
     path,
     errors,
     warnings,

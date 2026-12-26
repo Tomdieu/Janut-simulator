@@ -35,9 +35,21 @@ export interface Swimlane {
   height: number;
 }
 
+export type VariableType = 'number' | 'string' | 'boolean';
+export type VariableValue = number | string | boolean;
+
+export interface VariableDeclaration {
+  id: string;
+  name: string;         // Identifier used in expressions, e.g. "orderAmount"
+  type: VariableType;
+  initialValue: VariableValue;
+  expression?: string;  // Optional formula evaluated at declaration time
+  description?: string;
+}
+
 export interface StateAssignment {
-  target: string;     // e.g. "store-campaign-fund.balance"
-  expression: string; // e.g. "balance + token.amount"
+  target: string;     // Variable name (e.g. "tax" / "vars.tax") or store field (e.g. "store-campaign-fund.balance")
+  expression: string; // e.g. "balance + token.amount" or "orderAmount * taxRate"
 }
 
 export interface BaseNode {
@@ -48,7 +60,7 @@ export interface BaseNode {
   position: Position;
   swimlaneId?: string; // Lane assignment for cross-functional swimlanes
   unit?: string;       // e.g. "$", "credits", "units", "pts", "records"
-  assignments?: StateAssignment[]; // State field updates executed when this node runs
+  assignments?: StateAssignment[]; // Variable or state field updates executed when this node runs
 }
 
 // 1. Start / End Terminator Node (State Boundaries)
@@ -64,21 +76,36 @@ export interface ProcessNode extends BaseNode {
   category?: string;
   actorId?: string;
   valueAmount?: number;
+  valueExpression?: string; // Optional formula to compute outgoing token amount from variables/state
   currency?: string;
   targetEntityId?: string;
   customParameters?: Record<string, any>;
+}
+
+export type ConditionOperator = '>=' | '<=' | '==' | '!=' | '>' | '<';
+
+export interface DecisionRuleClause {
+  id: string;
+  left: string;               // variable name, store.field, or expression
+  operator: ConditionOperator;
+  right: string;              // number, string literal, variable, or expression
+  combinator?: 'AND' | 'OR';  // joins this clause with the previous clause (index > 0)
+  openParens?: number;        // number of "(" placed before this clause
+  closeParens?: number;       // number of ")" placed after this clause
 }
 
 // 3. Decision Node (Conditional Branching)
 export interface DecisionNode extends BaseNode {
   type: 'decision' | 'condition';
   ruleType: 'binary_branch' | 'percentage_split' | 'threshold' | 'multi_way';
-  // Binary branch
-  conditionExpression?: string; // e.g. "Goal Reached?" or "Score >= 80"
+  // Binary branch / combined multi-condition rules
+  conditionExpression?: string; // e.g. "creditScore >= 680 && debtRatio <= 0.4"
+  conditions?: DecisionRuleClause[]; // Optional visual multi-condition builder clauses (AND / OR)
   trueBranchLabel?: string;
   falseBranchLabel?: string;
   // Percentage split
   splitPercentageA?: number;
+  splitPercentageAExpression?: string; // Optional formula/variable for branch A %
   splitPercentageB?: number;
   branchALabel?: string;
   branchBLabel?: string;
@@ -86,6 +113,7 @@ export interface DecisionNode extends BaseNode {
   thresholdVariable?: string;
   thresholdOperator?: '>=' | '<=' | '==' | '>' | '<';
   thresholdValue?: number;
+  thresholdValueExpression?: string; // Optional variable/formula to compare against
 }
 
 // 4. Input / Output Node (I/O)
@@ -94,7 +122,9 @@ export interface InputOutputNode extends BaseNode {
   ioType: 'input' | 'output';
   resourceType: 'user_entry' | 'api_payload' | 'document' | 'receipt' | 'sensor_data';
   payloadSchema?: string;
-  valueAmount?: number;
+  outputTemplate?: string; // Optional text template with {{varName}} or {{expr}} placeholders
+  valueExpression?: string; // Optional formula to compute outgoing token amount from variables/state
+  declaredVariables?: VariableDeclaration[]; // Variables declared/initialized when this input runs
 }
 
 // 5. Data Store Node (Persistence)
@@ -127,6 +157,7 @@ export interface LoopNode extends BaseNode {
   loopVariable: string;       // e.g. "donor_count" or "attempts"
   currentIteration?: number;
   maxIterations: number;      // e.g. 3 iterations
+  maxIterationsExpression?: string; // Optional variable/formula for max iterations
   loopCondition: string;      // e.g. "Iteration < 3"
   continueBranchLabel?: string;
   exitBranchLabel?: string;
@@ -194,6 +225,7 @@ export interface Scene {
   stateBoundaries?: StateBoundaries;
   nodes: FlowNode[];
   edges: FlowEdge[];
+  variables?: VariableDeclaration[];
   invariants?: Array<{
     id: string;
     description: string;
@@ -265,8 +297,6 @@ export interface ExecutionMetadata {
   issues?: ExecutionIssue[];
   conditionEvaluation?: ConditionEvaluation;
   durationMs?: number;
-  /** Runtime variables visible after this node ran. */
-  variables?: Record<string, number>;
 }
 
 export interface ParallelVisit extends ExecutionMetadata {
@@ -298,6 +328,7 @@ export interface SimulationStepRecord extends ExecutionMetadata {
   detail: string;
   mutations: StateMutation[];
   entitySnapshot: Record<string, Record<string, any>>;
+  variablesSnapshot?: Record<string, VariableValue>;
   activeSwimlaneId?: string;
 }
 

@@ -19,12 +19,22 @@ import {
   StateMutation,
   TokenPacketData,
   ValidationIssue,
+  VariableDeclaration,
+  VariableValue,
   ExecutionIssue,
   ExecutionIssueCategory,
   NodeExecutionStatus,
   ConditionEvaluation,
 } from '../types/flow';
-import { evaluateExpression, truthy, valueToText } from './expression';
+import {
+  buildDecisionExpression,
+  coerceVariableValue,
+  evaluateExpression,
+  interpolateTemplate,
+  isValidVariableName,
+  truthy,
+  valueToText,
+} from './expression';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const formatAmount = (n: number) => valueToText(round2(n));
@@ -49,6 +59,16 @@ export const deriveExecutionStatus = (issues: ExecutionIssue[]): NodeExecutionSt
     ? 'warning'
     : 'success';
 
+function buildInitialVars(scene: Scene): Record<string, VariableValue> {
+  const vars: Record<string, VariableValue> = {};
+  (scene.variables || []).forEach((decl) => {
+    const name = (decl.name || '').trim();
+    if (!name || !isValidVariableName(name)) return;
+    vars[name] = coerceVariableValue(decl.type, decl.initialValue);
+  });
+  return vars;
+}
+
 interface PendingToken {
   nodeId: string;
   incomingEdgeId?: string;
@@ -57,7 +77,7 @@ interface PendingToken {
   label?: string;
   branch?: SimulationStepRecord['branchTaken'];
   iteration?: number;
-  vars?: Record<string, number>;
+  vars?: Record<string, VariableValue>;
 }
 
 export class SimulationCompiler {
@@ -84,512 +104,8 @@ export class SimulationCompiler {
       incomingEdges.get(e.targetNodeId)!.push(e);
     });
 
-    // Check if scene has custom compiled scenario
-    if (scene.id === 'gofundme-canonical' || scene.id === 'gofundme-flowchart') {
-      return this.compileGoFundMeFlowchart(scene, initialEntityState, nodeMap);
-    }
-
-    if (scene.id === 'swimlane-order-fulfillment') {
-      return this.compileSwimlaneOrderFulfillment(scene, initialEntityState, nodeMap);
-    }
-
-    if (scene.id === 'dfd-banking-system') {
-      return this.compileDFDBankSystem(scene, initialEntityState, nodeMap);
-    }
-
-    if (scene.id === 'system-cloud-architecture') {
-      return this.compileSystemCloudArch(scene, initialEntityState, nodeMap);
-    }
-
-    // Generic engine supporting Start/End, Loops, Forks, Conditions, and Stores
+    // Universal engine supporting Start/End, Variables, Loops, Forks, Conditions, and Stores
     return this.compileUniversalFlowchart(scene, initialEntityState, nodeMap, outgoingEdges);
-  }
-
-  /**
-   * GoFundMe Process Flowchart with Looping Iteration, Parallel Split & State Boundaries
-   */
-  private static compileGoFundMeFlowchart(
-    scene: Scene,
-    initialEntityState: Record<string, Record<string, any>>,
-    nodeMap: Map<string, FlowNode>
-  ): SimulationStepRecord[] {
-    const steps: SimulationStepRecord[] = [];
-    const state = JSON.parse(JSON.stringify(initialEntityState));
-
-    const recordStep = (
-      nodeId: string,
-      summary: string,
-      detail: string,
-      token?: TokenPacketData,
-      edgeId?: string,
-      branchTaken?: 'A' | 'B' | 'true' | 'false' | 'loop_body' | 'loop_exit' | 'parallel' | 'default',
-      mutations: StateMutation[] = [],
-      iterationNumber?: number
-    ) => {
-      const node = nodeMap.get(nodeId);
-      steps.push({
-        stepIndex: steps.length,
-        nodeId,
-        nodeTitle: node?.title || nodeId,
-        nodeType: node?.type || 'process',
-        edgeTraversedId: edgeId,
-        branchTaken,
-        iterationNumber,
-        token,
-        summary,
-        detail,
-        mutations: JSON.parse(JSON.stringify(mutations)),
-        entitySnapshot: JSON.parse(JSON.stringify(state)),
-        activeSwimlaneId: node?.swimlaneId,
-      });
-    };
-
-    // Step 0: State Boundary [Start Node]
-    recordStep(
-      'start-node',
-      'Start: Verifying Entry Pre-Conditions',
-      'Pre-Conditions Verified: User authenticated with verified identity, Campaign draft initialized.',
-      undefined,
-      undefined
-    );
-
-    // Step 1: Input / Output Node (User Entry)
-    recordStep(
-      'io-campaign-input',
-      'Input: Campaign Metadata & Funding Target ($500)',
-      'Creator inputs campaign title, description, and target goal of $500.',
-      {
-        edgeId: 'edge-start-to-input',
-        fromNodeId: 'start-node',
-        toNodeId: 'io-campaign-input',
-        label: 'Goal: $500',
-        color: '#8B5CF6',
-      },
-      'edge-start-to-input'
-    );
-
-    // Step 2: Process Node (Deploy Campaign)
-    recordStep(
-      'process-deploy',
-      'Process: Deploy Campaign & Initialize Escrow',
-      'Executing platform smart contract deployment. Campaign fund escrow account generated.',
-      {
-        edgeId: 'edge-input-to-process',
-        fromNodeId: 'io-campaign-input',
-        toNodeId: 'process-deploy',
-        label: 'Initialize',
-        color: '#10B981',
-      },
-      'edge-input-to-process'
-    );
-
-    // Step 3: Data Store Node (Database Persistence: Campaign Fund Active)
-    if (state['store-campaign-fund']) {
-      state['store-campaign-fund'].status = 'Active';
-      state['store-campaign-fund'].goal = 500;
-      state['store-campaign-fund'].balance = 0;
-    }
-    recordStep(
-      'store-campaign-fund',
-      'Data Store: Campaign Fund Escrow [Active, $0.00 / $500]',
-      'Escrow fund record persisted to relational database with status "Active". Waiting for donor contributions.',
-      {
-        edgeId: 'edge-process-to-store',
-        fromNodeId: 'process-deploy',
-        toNodeId: 'store-campaign-fund',
-        label: 'Write Active Record',
-        color: '#0EA5E9',
-      },
-      'edge-process-to-store',
-      undefined,
-      [
-        {
-          entityId: 'store-campaign-fund',
-          entityTitle: 'Campaign Fund Escrow',
-          property: 'status',
-          previousValue: 'Draft',
-          newValue: 'Active',
-          deltaText: 'Status: Active (Goal: $500)',
-        },
-      ]
-    );
-
-    // Step 4: Looping & Iteration Controller [Loop Node: Donor Contribution Loop]
-    // Iteration 1 of Donor Pledge
-    recordStep(
-      'loop-donations',
-      'Loop Controller: Iteration 1 of 2 (Donor Pledge Cycle)',
-      'Evaluating loop condition: More donors contributing? Iteration 1 starts.',
-      {
-        edgeId: 'edge-store-to-loop',
-        fromNodeId: 'store-campaign-fund',
-        toNodeId: 'loop-donations',
-        label: 'Iterate 1/2',
-        color: '#EC4899',
-      },
-      'edge-store-to-loop',
-      'loop_body',
-      [],
-      1
-    );
-
-    // Step 5: Process Node (Donor Donates $100)
-    recordStep(
-      'process-donate',
-      'Process: Donor #1 Donates $100',
-      'Public donor authorizes payment card charge of $100.',
-      {
-        edgeId: 'edge-loop-to-donate',
-        fromNodeId: 'loop-donations',
-        toNodeId: 'process-donate',
-        amount: 100,
-        label: '$100 Pledge',
-        color: '#10B981',
-      },
-      'edge-loop-to-donate',
-      undefined,
-      [],
-      1
-    );
-
-    // Step 6: Decision Node (Percentage Split: 10% Platform Fee / 90% Campaign Fund)
-    recordStep(
-      'decision-split',
-      'Decision Gateway: 10% Platform Tip / 90% Campaign Fund',
-      'Calculating algorithm: 10% ($10) for platform tip treasury, 90% ($90) for campaign escrow fund.',
-      {
-        edgeId: 'edge-donate-to-split',
-        fromNodeId: 'process-donate',
-        toNodeId: 'decision-split',
-        amount: 100,
-        label: '$100 Split',
-        color: '#F59E0B',
-      },
-      'edge-donate-to-split'
-    );
-
-    // Step 7: Parallel Concurrency Branch A (Platform Treasury receives $10)
-    const prevTreasury = state['store-treasury']?.balance || 0;
-    if (state['store-treasury']) {
-      state['store-treasury'].balance = prevTreasury + 10;
-    }
-    recordStep(
-      'store-treasury',
-      'Parallel Branch A -> Platform Treasury: +$10.00 Tip',
-      'Platform fee pool receives 10% commission ($10.00).',
-      {
-        edgeId: 'edge-split-to-treasury',
-        fromNodeId: 'decision-split',
-        toNodeId: 'store-treasury',
-        amount: 10,
-        label: '+$10.00 (10%)',
-        color: '#F59E0B',
-      },
-      'edge-split-to-treasury',
-      'A',
-      [
-        {
-          entityId: 'store-treasury',
-          entityTitle: 'Platform Treasury',
-          property: 'balance',
-          previousValue: prevTreasury,
-          newValue: prevTreasury + 10,
-          deltaText: '+$10.00',
-        },
-      ]
-    );
-
-    // Step 8: Parallel Concurrency Branch B (Campaign Fund receives $90)
-    const prevCampaignBal = state['store-campaign-fund']?.balance || 0;
-    const newCampaignBal = prevCampaignBal + 90;
-    if (state['store-campaign-fund']) {
-      state['store-campaign-fund'].balance = newCampaignBal;
-    }
-    recordStep(
-      'store-campaign-fund',
-      'Parallel Branch B -> Campaign Escrow: +$90.00 Credited',
-      `Campaign Fund receives net donation ($90.00). Total raised is now $${newCampaignBal} of $500 goal.`,
-      {
-        edgeId: 'edge-split-to-fund',
-        fromNodeId: 'decision-split',
-        toNodeId: 'store-campaign-fund',
-        amount: 90,
-        label: '+$90.00 (90%)',
-        color: '#0EA5E9',
-      },
-      'edge-split-to-fund',
-      'B',
-      [
-        {
-          entityId: 'store-campaign-fund',
-          entityTitle: 'Campaign Fund Escrow',
-          property: 'balance',
-          previousValue: prevCampaignBal,
-          newValue: newCampaignBal,
-          deltaText: `+$90.00 (Total: $${newCampaignBal})`,
-        },
-      ]
-    );
-
-    // Step 9: Feedback Loop routes back to Loop Controller
-    recordStep(
-      'loop-donations',
-      'Loop Controller: Iteration 2 of 2 (Donor Pledge Cycle)',
-      'Feedback loop triggered! Iteration 2 begins: Second donor contributes $100.',
-      {
-        edgeId: 'edge-feedback-loop',
-        fromNodeId: 'store-campaign-fund',
-        toNodeId: 'loop-donations',
-        label: 'Feedback Iteration 2',
-        color: '#EC4899',
-      },
-      'edge-feedback-loop',
-      'loop_body',
-      [],
-      2
-    );
-
-    // Step 10: Second iteration donation
-    const iter2Treasury = (state['store-treasury']?.balance || 10) + 10;
-    const iter2Fund = newCampaignBal + 90;
-    if (state['store-treasury']) state['store-treasury'].balance = iter2Treasury;
-    if (state['store-campaign-fund']) state['store-campaign-fund'].balance = iter2Fund;
-
-    recordStep(
-      'store-campaign-fund',
-      'Iteration 2 Complete: Total Campaign Escrow reaches $180.00',
-      `Second donation of $100 processed ($10 tip -> Treasury: $${iter2Treasury}, $90 net -> Fund: $${iter2Fund}). Maximum iterations reached, exiting loop.`,
-      {
-        edgeId: 'edge-loop-exit',
-        fromNodeId: 'loop-donations',
-        toNodeId: 'process-withdraw',
-        amount: iter2Fund,
-        label: 'Loop Exit ($180.00)',
-        color: '#10B981',
-      },
-      'edge-loop-exit',
-      'loop_exit',
-      [
-        {
-          entityId: 'store-campaign-fund',
-          entityTitle: 'Campaign Fund Escrow',
-          property: 'balance',
-          previousValue: newCampaignBal,
-          newValue: iter2Fund,
-          deltaText: `+$90.00 (Total: $${iter2Fund})`,
-        },
-        {
-          entityId: 'store-treasury',
-          entityTitle: 'Platform Treasury',
-          property: 'balance',
-          previousValue: 10,
-          newValue: iter2Treasury,
-          deltaText: `+$10.00 (Total: $${iter2Treasury})`,
-        },
-      ],
-      2
-    );
-
-    // Step 11: Process Node (Withdraw Funds)
-    const withdrawTotal = iter2Fund;
-    recordStep(
-      'process-withdraw',
-      `Process: Campaign Owner Withdraws $${withdrawTotal}`,
-      `Owner initiates direct bank transfer for all accumulated funds ($${withdrawTotal}).`,
-      {
-        edgeId: 'edge-withdraw-to-bank',
-        fromNodeId: 'process-withdraw',
-        toNodeId: 'store-bank',
-        amount: withdrawTotal,
-        label: `ACH Transfer $${withdrawTotal}`,
-        color: '#8B5CF6',
-      },
-      'edge-withdraw-to-bank'
-    );
-
-    // Step 12: Data Store Node (Owner Bank Account)
-    if (state['store-campaign-fund']) state['store-campaign-fund'].balance = 0;
-    const prevBankBal = state['store-bank']?.balance || 0;
-    const finalBankBal = prevBankBal + withdrawTotal;
-    if (state['store-bank']) {
-      state['store-bank'].balance = finalBankBal;
-      state['store-bank'].status = 'Settled';
-    }
-
-    recordStep(
-      'store-bank',
-      `Data Store: Owner Bank Account Cleared (+$${withdrawTotal})`,
-      `ACH transfer settled. Campaign escrow balance resets to $0.00; Owner Bank Account balance is $${finalBankBal}.`,
-      {
-        edgeId: 'edge-bank-to-receipt',
-        fromNodeId: 'store-bank',
-        toNodeId: 'io-receipt',
-        label: 'Generate Statement',
-        color: '#10B981',
-      },
-      'edge-bank-to-receipt',
-      undefined,
-      [
-        {
-          entityId: 'store-campaign-fund',
-          entityTitle: 'Campaign Fund Escrow',
-          property: 'balance',
-          previousValue: withdrawTotal,
-          newValue: 0,
-          deltaText: `-$${withdrawTotal}`,
-        },
-        {
-          entityId: 'store-bank',
-          entityTitle: 'Owner Bank Account',
-          property: 'balance',
-          previousValue: prevBankBal,
-          newValue: finalBankBal,
-          deltaText: `+$${withdrawTotal}`,
-        },
-      ]
-    );
-
-    // Step 13: Input / Output Node (Generated Financial Report / Receipt)
-    recordStep(
-      'io-receipt',
-      'Output Artifact: Financial Audit Receipt Generated',
-      `Exporting finalized tax invoice & settlement receipt: $${withdrawTotal} transferred to owner, $${iter2Treasury} retained as platform revenue.`,
-      {
-        edgeId: 'edge-receipt-to-end',
-        fromNodeId: 'io-receipt',
-        toNodeId: 'end-node',
-        label: 'Conclude',
-        color: '#38BDF8',
-      },
-      'edge-receipt-to-end'
-    );
-
-    // Step 14: State Boundary [End Terminator Node]
-    recordStep(
-      'end-node',
-      'End: Verifying Exit Post-Conditions',
-      'Post-Conditions Verified: Escrow balance is 0, Bank funds disbursed, Zero token leakage.',
-      undefined,
-      undefined
-    );
-
-    return steps;
-  }
-
-  /**
-   * Cross-Functional Swimlane Diagram: E-Commerce Fulfillment
-   */
-  private static compileSwimlaneOrderFulfillment(
-    scene: Scene,
-    initialEntityState: Record<string, Record<string, any>>,
-    nodeMap: Map<string, FlowNode>
-  ): SimulationStepRecord[] {
-    const steps: SimulationStepRecord[] = [];
-    const state = JSON.parse(JSON.stringify(initialEntityState));
-
-    const recordStep = (
-      nodeId: string,
-      summary: string,
-      detail: string,
-      token?: TokenPacketData,
-      edgeId?: string
-    ) => {
-      const node = nodeMap.get(nodeId);
-      steps.push({
-        stepIndex: steps.length,
-        nodeId,
-        nodeTitle: node?.title || nodeId,
-        nodeType: node?.type || 'process',
-        edgeTraversedId: edgeId,
-        token,
-        summary,
-        detail,
-        mutations: [],
-        entitySnapshot: JSON.parse(JSON.stringify(state)),
-        activeSwimlaneId: node?.swimlaneId,
-      });
-    };
-
-    recordStep('lane1-start', 'Customer Lane: Place Order ($150)', 'Customer checks out shopping cart items.');
-    recordStep('lane2-process-pay', 'Platform Lane: Stripe Payment Gateway Split', 'Processing payment: 15% marketplace commission, 85% merchant escrow.');
-    recordStep('lane2-decision-fraud', 'Platform Lane: Automated Risk & Fraud Check', 'Evaluating transaction telemetry. Risk score < 5: Approved.');
-    recordStep('lane3-process-pack', 'Warehouse Lane: Inventory Pull & Packaging', 'Warehouse robots locate inventory unit and package with shipping label.');
-    recordStep('lane3-store-inventory', 'Warehouse Lane: Deduct Warehouse Stock (-1)', 'Inventory updated from 50 to 49 available units.');
-    recordStep('lane1-end', 'Customer Lane: Tracking Number Issued & Delivered', 'Carrier tracking email dispatched. Order completed.');
-
-    return steps;
-  }
-
-  /**
-   * Data Flow Diagram (DFD)
-   */
-  private static compileDFDBankSystem(
-    scene: Scene,
-    initialEntityState: Record<string, Record<string, any>>,
-    nodeMap: Map<string, FlowNode>
-  ): SimulationStepRecord[] {
-    const steps: SimulationStepRecord[] = [];
-    const state = JSON.parse(JSON.stringify(initialEntityState));
-
-    const recordStep = (nodeId: string, summary: string, detail: string, token?: TokenPacketData) => {
-      const node = nodeMap.get(nodeId);
-      steps.push({
-        stepIndex: steps.length,
-        nodeId,
-        nodeTitle: node?.title || nodeId,
-        nodeType: node?.type || 'process',
-        token,
-        summary,
-        detail,
-        mutations: [],
-        entitySnapshot: JSON.parse(JSON.stringify(state)),
-      });
-    };
-
-    recordStep('dfd-ext-client', 'External Entity: Banking Client Initiates Wire', 'Client inputs transfer request of $2,500.00.');
-    recordStep('dfd-proc-validate', 'Process 1.0: Cryptographic Signature & Auth Check', 'Validates multi-factor token and daily transaction velocity limit.');
-    recordStep('dfd-store-ledger', 'Data Store D1: Central Ledger (Debit Account)', 'Ledger updates account record with pending settlement.');
-    recordStep('dfd-proc-clearing', 'Process 2.0: Automated Clearing House (ACH) Dispatch', 'Batch transmission routed over Federal Reserve network.');
-    recordStep('dfd-store-archive', 'Data Store D2: Compliance & Regulatory Archive', 'Immutable transaction log stored for 7-year audit retention.');
-    recordStep('dfd-ext-receipt', 'External Entity: Counterparty Receives Settlement Advice', 'Recipient bank credits account and issues push confirmation.');
-
-    return steps;
-  }
-
-  /**
-   * System Flowchart (Cloud Infrastructure)
-   */
-  private static compileSystemCloudArch(
-    scene: Scene,
-    initialEntityState: Record<string, Record<string, any>>,
-    nodeMap: Map<string, FlowNode>
-  ): SimulationStepRecord[] {
-    const steps: SimulationStepRecord[] = [];
-    const state = JSON.parse(JSON.stringify(initialEntityState));
-
-    const recordStep = (nodeId: string, summary: string, detail: string, token?: TokenPacketData) => {
-      const node = nodeMap.get(nodeId);
-      steps.push({
-        stepIndex: steps.length,
-        nodeId,
-        nodeTitle: node?.title || nodeId,
-        nodeType: node?.type || 'process',
-        token,
-        summary,
-        detail,
-        mutations: [],
-        entitySnapshot: JSON.parse(JSON.stringify(state)),
-      });
-    };
-
-    recordStep('sys-client', 'Peripheral / Client: Mobile App HTTPS Request', 'Originating client dispatches encrypted JSON API call.');
-    recordStep('sys-gateway', 'Network / WAF: Cloudflare Edge & API Gateway', 'Performs DDoS mitigation, TLS termination, and rate limiting.');
-    recordStep('sys-fork', 'Parallel Fork: Microservice Execution & Event Stream', 'Splitting traffic concurrently into Auth Service and Kafka telemetry.');
-    recordStep('sys-db-write', 'Hardware / Persistence: Primary PostgreSQL DB Write', 'ACID transaction committed to NVMe SSD storage.');
-    recordStep('sys-redis', 'In-Memory Cache: Redis Sub-Millisecond Invalidation', 'Hot cache keys purged and updated.');
-    recordStep('sys-response', 'Network Output: 200 OK HTTP Response Dispatched', 'Serialized payload delivered back to mobile client in 18ms.');
-
-    return steps;
   }
 
   /**
@@ -671,9 +187,11 @@ export class SimulationCompiler {
             message: `Decision "${node.title}" needs two outgoing branches.`,
           });
         }
+        const builtConditions = buildDecisionExpression((node as any).conditions);
         if (
           rule === 'binary_branch' &&
           !(node as any).conditionExpression &&
+          !builtConditions &&
           outgoing.length > 0 &&
           !outgoing.some((e) => e.condition || e.isDefault)
         ) {
@@ -731,6 +249,43 @@ export class SimulationCompiler {
       }
     });
 
+    // Validate declared variables
+    const seenVars = new Map<string, string>();
+    const checkVar = (decl: VariableDeclaration, sourceLabel: string, nodeId?: string) => {
+      const name = (decl.name || '').trim();
+      if (!name) {
+        add({
+          severity: 'warning',
+          nodeId,
+          message: `A variable declared in ${sourceLabel} has no name.`,
+        });
+        return;
+      }
+      if (!isValidVariableName(name)) {
+        add({
+          severity: 'warning',
+          nodeId,
+          message: `Variable "${name}" in ${sourceLabel} is invalid or uses a reserved name.`,
+        });
+        return;
+      }
+      if (seenVars.has(name)) {
+        add({
+          severity: 'warning',
+          nodeId,
+          message: `Variable "${name}" is declared in both ${seenVars.get(name)} and ${sourceLabel}.`,
+        });
+      } else {
+        seenVars.set(name, sourceLabel);
+      }
+    };
+    (scene.variables || []).forEach((v) => checkVar(v, 'scene inputs'));
+    scene.nodes.forEach((n) => {
+      if (n.type === 'input_output' && Array.isArray(n.declaredVariables)) {
+        n.declaredVariables.forEach((v) => checkVar(v, `"${n.title}"`, n.id));
+      }
+    });
+
     return issues;
   }
 
@@ -746,6 +301,7 @@ export class SimulationCompiler {
   ): SimulationStepRecord[] {
     const steps: SimulationStepRecord[] = [];
     const state: Record<string, Record<string, any>> = JSON.parse(JSON.stringify(initialEntityState));
+    const globalVars: Record<string, VariableValue> = buildInitialVars(scene);
 
     const incomingEdges = new Map<string, FlowEdge[]>();
     scene.edges.forEach((e) => {
@@ -841,21 +397,191 @@ export class SimulationCompiler {
       return undefined;
     };
 
+    const makeVarsScope = (tokenVars?: Record<string, VariableValue>) => ({
+      ...globalVars,
+      ...(tokenVars || {}),
+    });
+
+    const recordVarMutation = (
+      mutations: StateMutation[],
+      varName: string,
+      previous: VariableValue | undefined,
+      next: VariableValue
+    ) => {
+      let deltaText: string;
+      if (typeof previous === 'number' && typeof next === 'number') {
+        const diff = round2(next - previous);
+        deltaText = `${varName}: ${formatAmount(next)} (${diff >= 0 ? '+' : ''}${formatAmount(diff)})`;
+      } else if (previous === undefined) {
+        deltaText = `${varName} = ${valueToText(next)}`;
+      } else {
+        deltaText = `${varName}: ${valueToText(previous)} → ${valueToText(next)}`;
+      }
+      mutations.push({
+        entityId: '__vars__',
+        entityTitle: 'Variable',
+        property: varName,
+        previousValue: previous,
+        newValue: next,
+        deltaText,
+      });
+    };
+
+    const applyDeclaredVariables = (
+      node: FlowNode,
+      token: PendingToken,
+      iteration: number | undefined,
+      mutations: StateMutation[],
+      issues: ExecutionIssue[]
+    ) => {
+      if (node.type !== 'input_output' || !Array.isArray(node.declaredVariables)) return;
+      if (!token.vars) token.vars = {};
+      node.declaredVariables.forEach((decl) => {
+        const name = (decl.name || '').trim();
+        if (!name) return;
+        if (!isValidVariableName(name)) {
+          issues.push(
+            makeExecutionIssue(
+              'invalid_configuration',
+              `Variable "${name}" skipped: invalid or reserved name.`
+            )
+          );
+          return;
+        }
+        const previous =
+          token.vars && Object.prototype.hasOwnProperty.call(token.vars, name)
+            ? token.vars[name]
+            : globalVars[name];
+        let next: VariableValue;
+        const expr = (decl.expression || '').trim();
+        if (expr) {
+          const result = evaluateExpression(expr, {
+            state,
+            vars: makeVarsScope(token.vars),
+            token: { amount: token.amount, label: token.label },
+            iteration,
+          });
+          if (!result.ok) {
+            issues.push(
+              makeExecutionIssue(
+                'execution_error',
+                `Variable "${name}" expression failed: ${result.error}.`
+              )
+            );
+            next = coerceVariableValue(decl.type, decl.initialValue);
+          } else {
+            next = coerceVariableValue(decl.type, result.value);
+          }
+        } else {
+          next = coerceVariableValue(decl.type, decl.initialValue);
+        }
+        token.vars![name] = next;
+        globalVars[name] = next;
+        if (previous !== next) {
+          recordVarMutation(mutations, name, previous, next);
+        }
+      });
+    };
+
+    const resolveNodeValueAmount = (
+      node: FlowNode,
+      token: { amount?: number; label?: string; vars?: Record<string, VariableValue> },
+      iteration: number | undefined,
+      issues: ExecutionIssue[]
+    ): number | undefined => {
+      const expr = String((node as any).valueExpression || '').trim();
+      if (expr) {
+        const res = evaluateExpression(expr, {
+          state,
+          vars: makeVarsScope(token.vars),
+          token,
+          iteration,
+        });
+        if (res.ok) {
+          const n = Number(res.value);
+          if (Number.isFinite(n)) return round2(n);
+          issues.push(
+            makeExecutionIssue(
+              'execution_error',
+              `Value formula "${expr}" did not produce a number.`
+            )
+          );
+        } else {
+          issues.push(
+            makeExecutionIssue(
+              'execution_error',
+              `Value formula "${expr}" failed: ${res.error}.`
+            )
+          );
+        }
+      }
+      if (
+        node.type !== 'input_output' &&
+        (node as any).valueAmount !== undefined &&
+        (node as any).valueAmount !== null &&
+        (node as any).valueAmount !== ''
+      ) {
+        return Number((node as any).valueAmount);
+      }
+      return token.amount;
+    };
+
     const applyAssignments = (
       node: FlowNode,
-      token: { amount?: number; label?: string; vars?: Record<string, number> },
+      token: { amount?: number; label?: string; vars?: Record<string, VariableValue> },
       iteration: number | undefined,
       mutations: StateMutation[],
       issues: ExecutionIssue[]
     ) => {
       (node.assignments || []).forEach((assignment) => {
-        const target = (assignment.target || '').trim().replace(/^state\./, '');
+        const rawTarget = (assignment.target || '').trim();
+        if (!rawTarget) return;
+
+        // Variable assignment: either bare identifier ("tax") or "vars.tax"
+        const isVarTarget = rawTarget.startsWith('vars.') || !rawTarget.replace(/^state\./, '').includes('.');
+        if (isVarTarget) {
+          const varName = rawTarget.startsWith('vars.') ? rawTarget.slice(5).trim() : rawTarget;
+          if (!isValidVariableName(varName)) {
+            issues.push(
+              makeExecutionIssue(
+                'invalid_configuration',
+                `Update skipped: "${rawTarget}" is not a valid variable name.`
+              )
+            );
+            return;
+          }
+          const varsScope = makeVarsScope(token.vars);
+          const result = evaluateExpression(assignment.expression || '', {
+            state,
+            vars: varsScope,
+            token,
+            iteration,
+            extra: { value: token.amount ?? 0 },
+          });
+          if (!result.ok) {
+            issues.push(
+              makeExecutionIssue('execution_error', `Update ${varName} failed: ${result.error}.`)
+            );
+            return;
+          }
+          const previous = varsScope[varName];
+          const next = result.value;
+          if (!token.vars) token.vars = {};
+          token.vars[varName] = next;
+          globalVars[varName] = next;
+          if (previous !== next) {
+            recordVarMutation(mutations, varName, previous, next);
+          }
+          return;
+        }
+
+        const target = rawTarget.replace(/^state\./, '');
         const dot = target.indexOf('.');
         if (dot <= 0 || dot === target.length - 1) {
           issues.push(
             makeExecutionIssue(
               'invalid_configuration',
-              `Update skipped: target "${assignment.target}" must look like nodeId.field.`
+              `Update skipped: target "${assignment.target}" must be a variable name or nodeId.field.`
             )
           );
           return;
@@ -872,8 +598,7 @@ export class SimulationCompiler {
           );
           return;
         }
-        const extra: Record<string, number | string | boolean> = {
-          ...(token.vars || {}),
+        const extra: Record<string, VariableValue> = {
           balance: typeof store.balance === 'number' ? store.balance : Number(store.balance ?? 0),
           value: token.amount ?? 0,
         };
@@ -888,6 +613,7 @@ export class SimulationCompiler {
         });
         const result = evaluateExpression(assignment.expression || '', {
           state,
+          vars: makeVarsScope(token.vars),
           token,
           iteration,
           extra,
@@ -951,12 +677,12 @@ export class SimulationCompiler {
 
     const guardedEdges = (
       edges: FlowEdge[],
-      token: { amount?: number; label?: string; vars?: Record<string, number> },
+      token: { amount?: number; label?: string; vars?: Record<string, VariableValue> },
       iteration: number | undefined,
       issues: ExecutionIssue[]
     ): FlowEdge[] => {
       if (!edges.some((e) => e.condition || e.isDefault)) return uniqueByTarget(edges);
-      const ctx = { state, token, iteration, extra: token.vars };
+      const ctx = { state, vars: makeVarsScope(token.vars), token, iteration };
       const matched: FlowEdge[] = [];
       edges.forEach((e) => {
         if (!e.condition) return;
@@ -1003,10 +729,15 @@ export class SimulationCompiler {
             const amounts = [...arrived.values()]
               .map((t) => t.amount)
               .filter((a): a is number => typeof a === 'number' && Number.isFinite(a));
+            const mergedVars: Record<string, VariableValue> = {};
+            for (const arrivedToken of arrived.values()) {
+              if (arrivedToken.vars) Object.assign(mergedVars, arrivedToken.vars);
+            }
             ready.push({
               ...incoming,
               amount:
                 amounts.length > 0 ? round2(amounts.reduce((a, b) => a + b, 0)) : incoming.amount,
+              vars: Object.keys(mergedVars).length > 0 ? mergedVars : incoming.vars,
             });
             joinArrivals.delete(target.id);
             continue;
@@ -1034,13 +765,11 @@ export class SimulationCompiler {
       }
 
       const nodeStartedAt = nowMs();
+      token.vars = token.vars ? { ...token.vars } : {};
       const incomingToken = { amount: token.amount, label: token.label, vars: token.vars };
       const mutations: StateMutation[] = [];
       const issues: ExecutionIssue[] = [];
       let conditionEvaluation: ConditionEvaluation | undefined;
-      let effectiveVars: Record<string, number> | undefined = token.vars
-        ? { ...token.vars }
-        : undefined;
       const inputValues: Record<string, any> = {};
       if (token.amount !== undefined) inputValues.amount = token.amount;
       if (token.label !== undefined) inputValues.label = token.label;
@@ -1087,50 +816,41 @@ export class SimulationCompiler {
           );
         }
       } else if (node.type === 'process' || node.type === 'action') {
-        if (
-          (node as any).valueAmount !== undefined &&
-          (node as any).valueAmount !== null &&
-          (node as any).valueAmount !== ''
-        ) {
-          outAmount = Number((node as any).valueAmount);
-        }
-        applyAssignments(
-          node,
-          { amount: outAmount ?? token.amount, label: token.label, vars: token.vars },
-          iterationNumber,
-          mutations,
-          issues
-        );
+        outAmount = resolveNodeValueAmount(node, incomingToken, iterationNumber, issues);
+        const procToken = { amount: outAmount ?? token.amount, label: token.label, vars: token.vars };
+        applyAssignments(node, procToken, iterationNumber, mutations, issues);
         const unit = node.unit || (node as any).currency || '';
         summary = `Process: ${node.title}${
           outAmount !== undefined ? ` (${formatAmount(outAmount)}${unit})` : ''
         }`;
         detail = node.description || 'Runs the process and passes its data to the next node.';
-        guardedEdges(outgoingOf(node.id), incomingToken, iterationNumber, issues).forEach((e) =>
+        guardedEdges(outgoingOf(node.id), procToken, iterationNumber, issues).forEach((e) =>
           dispatches.push(edgeToken(e, outAmount, undefined, iterationNumber))
         );
       } else if (node.type === 'input_output') {
-        if (
-          (node as any).valueAmount !== undefined &&
-          (node as any).valueAmount !== null &&
-          (node as any).valueAmount !== ''
-        ) {
-          outAmount = Number((node as any).valueAmount);
-        }
-        applyAssignments(
-          node,
-          { amount: outAmount ?? token.amount, label: token.label, vars: token.vars },
-          iterationNumber,
-          mutations,
-          issues
-        );
+        applyDeclaredVariables(node, token, iterationNumber, mutations, issues);
+        const ioVarsToken = { amount: token.amount, label: token.label, vars: token.vars };
+        outAmount = resolveNodeValueAmount(node, ioVarsToken, iterationNumber, issues);
+        const ioToken = { amount: outAmount ?? token.amount, label: token.label, vars: token.vars };
+        applyAssignments(node, ioToken, iterationNumber, mutations, issues);
         const isOutput = (node as any).ioType === 'output';
         const unit = node.unit || (node as any).currency || '';
-        summary = `${isOutput ? 'Output' : 'Input'}: ${node.title}${
-          outAmount !== undefined ? ` (${formatAmount(outAmount)}${unit})` : ''
-        }`;
-        detail = node.description || 'External data enters or leaves the flow here.';
-        guardedEdges(outgoingOf(node.id), incomingToken, iterationNumber, issues).forEach((e) =>
+        const templateCtx = {
+          state,
+          vars: makeVarsScope(token.vars),
+          token: ioToken,
+          iteration: iterationNumber,
+        };
+        const rawTemplate = String((node as any).outputTemplate || '').trim();
+        const renderedOutput = rawTemplate ? interpolateTemplate(rawTemplate, templateCtx) : '';
+        const renderedDesc = node.description ? interpolateTemplate(node.description, templateCtx) : '';
+        summary = renderedOutput
+          ? `${isOutput ? 'Output' : 'Input'}: ${renderedOutput}`
+          : `${isOutput ? 'Output' : 'Input'}: ${node.title}${
+              outAmount !== undefined ? ` (${formatAmount(outAmount)}${unit})` : ''
+            }`;
+        detail = renderedDesc || (renderedOutput ? `${node.title}` : 'External data enters or leaves the flow here.');
+        guardedEdges(outgoingOf(node.id), ioToken, iterationNumber, issues).forEach((e) =>
           dispatches.push(edgeToken(e, outAmount, undefined, iterationNumber))
         );
       } else if (node.type === 'data_store' || node.type === 'entity') {
@@ -1158,10 +878,31 @@ export class SimulationCompiler {
             });
           }
           applyAssignments(node, incomingToken, iterationNumber, mutations, issues);
-          summary = `Data store: ${node.title}${
-            store.balance !== undefined ? ` → balance ${formatAmount(Number(store.balance))}` : ''
-          }`;
-          detail = node.description || 'Persists the incoming data in this store.';
+          const storeCtx = {
+            state,
+            vars: makeVarsScope(token.vars),
+            token: incomingToken,
+            iteration: iterationNumber,
+          };
+          const storeSummarySuffix = (() => {
+            if (store.balance !== undefined) {
+              return ` → balance ${formatAmount(Number(store.balance))}`;
+            }
+            const preview = Object.entries(store)
+              .filter(
+                ([k, v]) =>
+                  !['currency', 'unit', 'metadata'].includes(k) &&
+                  (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean')
+              )
+              .slice(0, 2)
+              .map(([k, v]) => `${k}=${valueToText(v as VariableValue)}`)
+              .join(', ');
+            return preview ? ` → ${preview}` : '';
+          })();
+          summary = `Data store: ${node.title}${storeSummarySuffix}`;
+          detail = node.description
+            ? interpolateTemplate(node.description, storeCtx)
+            : 'Persists the incoming data in this store.';
         } else {
           summary = `Data store: ${node.title}`;
         }
@@ -1174,8 +915,24 @@ export class SimulationCompiler {
         applyAssignments(node, incomingToken, iterationNumber, mutations, issues);
 
         if (rule === 'percentage_split') {
-          const pctA = Number((node as any).splitPercentageA ?? 50);
-          const pctB = Number((node as any).splitPercentageB ?? 100 - pctA);
+          let pctA = Number((node as any).splitPercentageA ?? 50);
+          const pctExpr = String((node as any).splitPercentageAExpression || '').trim();
+          if (pctExpr) {
+            const pctRes = evaluateExpression(pctExpr, {
+              state,
+              vars: makeVarsScope(token.vars),
+              token: incomingToken,
+              iteration: iterationNumber,
+            });
+            if (pctRes.ok) {
+              const n = Number(pctRes.value);
+              if (Number.isFinite(n)) pctA = Math.max(0, Math.min(100, n));
+              else issues.push(makeExecutionIssue('failed_condition', `Split % formula "${pctExpr}" did not produce a number.`));
+            } else {
+              issues.push(makeExecutionIssue('failed_condition', `Split % formula "${pctExpr}" failed: ${pctRes.error}.`));
+            }
+          }
+          const pctB = pctExpr ? round2(100 - pctA) : Number((node as any).splitPercentageB ?? 100 - pctA);
           const edgeA = pickBranchEdge(
             edges,
             ['out_a', 'out_true'],
@@ -1210,7 +967,9 @@ export class SimulationCompiler {
               : 'No amount to split. Both branches run with the same payload.';
         } else if (
           rule === 'multi_way' ||
-          (!(node as any).conditionExpression && edges.some((e) => e.condition || e.isDefault))
+          (!(node as any).conditionExpression &&
+            !buildDecisionExpression((node as any).conditions) &&
+            edges.some((e) => e.condition || e.isDefault))
         ) {
           const chosen = guardedEdges(edges, incomingToken, iterationNumber, issues)[0];
           if (chosen) {
@@ -1256,51 +1015,43 @@ export class SimulationCompiler {
           let result = false;
           let conditionText = '';
           let conditionError: string | undefined;
-          if ((node as any).conditionExpression) {
-            conditionText = String((node as any).conditionExpression);
+          const structuredCondition = buildDecisionExpression((node as any).conditions);
+          const effectiveExpr = structuredCondition || String((node as any).conditionExpression || '').trim();
+          if (effectiveExpr) {
+            conditionText = effectiveExpr;
             const res = evaluateExpression(conditionText, {
               state,
+              vars: makeVarsScope(token.vars),
               token: incomingToken,
               iteration: iterationNumber,
-              extra: token.vars,
             });
             if (res.ok) {
               result = truthy(res.value);
             } else {
               conditionError = res.error;
-              issues.push(
-                makeExecutionIssue(
-                  'failed_condition',
-                  `Condition "${conditionText}" failed: ${res.error}.`
-                )
-              );
+              issues.push(makeExecutionIssue('failed_condition', `Condition "${conditionText}" failed: ${res.error}.`));
             }
           } else if (rule === 'threshold') {
             const varName = String((node as any).thresholdVariable || 'token.amount');
             const op = String((node as any).thresholdOperator || '>=');
-            const val = Number((node as any).thresholdValue ?? 0);
-            conditionText = `${varName} ${op} ${val}`;
+            const valExpr = String((node as any).thresholdValueExpression || '').trim();
+            const rhs = valExpr ? `(${valExpr})` : String(Number((node as any).thresholdValue ?? 0));
+            conditionText = `${varName} ${op} ${rhs}`;
             const res = evaluateExpression(conditionText, {
               state,
+              vars: makeVarsScope(token.vars),
               token: incomingToken,
               iteration: iterationNumber,
-              extra: { ...(token.vars || {}), iteration: iterationNumber ?? 0 },
+              extra: { iteration: iterationNumber ?? 0 },
             });
             if (res.ok) {
               result = truthy(res.value);
             } else {
               conditionError = res.error;
-              issues.push(
-                makeExecutionIssue(
-                  'failed_condition',
-                  `Threshold "${conditionText}" failed: ${res.error}.`
-                )
-              );
+              issues.push(makeExecutionIssue('failed_condition', `Threshold "${conditionText}" failed: ${res.error}.`));
             }
           } else {
-            issues.push(
-              makeExecutionIssue('invalid_configuration', 'No condition set. Took the true branch.')
-            );
+            issues.push(makeExecutionIssue('invalid_configuration', 'No condition set. Took the true branch.'));
             result = true;
           }
 
@@ -1348,7 +1099,23 @@ export class SimulationCompiler {
         if (!continueEdge) continueEdge = edges.find((e) => e !== exitEdge);
         if (!exitEdge) exitEdge = edges.find((e) => e !== continueEdge);
 
-        const maxIterations = Math.max(1, Number((node as any).maxIterations ?? 1));
+        let maxIterations = Math.max(1, Number((node as any).maxIterations ?? 1));
+        const maxExpr = String((node as any).maxIterationsExpression || '').trim();
+        if (maxExpr) {
+          const maxRes = evaluateExpression(maxExpr, {
+            state,
+            vars: makeVarsScope(token.vars),
+            token: incomingToken,
+            iteration: loopCounters.get(node.id) || 0,
+          });
+          if (maxRes.ok) {
+            const n = Math.floor(Number(maxRes.value));
+            if (Number.isFinite(n) && n >= 0) maxIterations = Math.max(0, n);
+            else issues.push(makeExecutionIssue('failed_condition', `Max iterations formula "${maxExpr}" did not produce a valid number.`));
+          } else {
+            issues.push(makeExecutionIssue('failed_condition', `Max iterations formula "${maxExpr}" failed: ${maxRes.error}.`));
+          }
+        }
         const nextIteration = (loopCounters.get(node.id) || 0) + 1;
         iterationNumber = nextIteration;
         let shouldExit = nextIteration > maxIterations;
@@ -1361,18 +1128,21 @@ export class SimulationCompiler {
           )
             ? rawVar
             : '';
-        const loopVars: Record<string, number> = { ...(token.vars || {}) };
-        if (varName) loopVars[varName] = nextIteration;
-        effectiveVars = loopVars;
+        const loopVars: Record<string, VariableValue> = { ...(token.vars || {}) };
+        if (varName) {
+          loopVars[varName] = nextIteration;
+          globalVars[varName] = nextIteration;
+        }
         const condition = String((node as any).loopCondition || '').trim();
         let loopConditionResult: boolean | undefined;
         let loopConditionError: string | undefined;
         if (!shouldExit && condition) {
           const res = evaluateExpression(condition, {
             state,
+            vars: makeVarsScope(loopVars),
             token: incomingToken,
             iteration: nextIteration,
-            extra: { ...loopVars, iteration: nextIteration },
+            extra: { iteration: nextIteration },
           });
           if (res.ok) {
             const exitNow = truthy(res.value);
@@ -1489,10 +1259,6 @@ export class SimulationCompiler {
         issues,
         conditionEvaluation,
         durationMs,
-        variables:
-          effectiveVars && Object.keys(effectiveVars).length > 0
-            ? { ...effectiveVars }
-            : undefined,
       });
 
       const isForkNode =
@@ -1531,6 +1297,7 @@ export class SimulationCompiler {
             : primary.detail,
           mutations: waveVisits.reduce<StateMutation[]>((all, v) => all.concat(v.mutations), []),
           entitySnapshot: JSON.parse(JSON.stringify(state)),
+          variablesSnapshot: { ...globalVars },
           activeSwimlaneId: primary.activeSwimlaneId,
           status: deriveExecutionStatus(stepIssues),
           inputValues: primary.inputValues,
@@ -1538,7 +1305,6 @@ export class SimulationCompiler {
           issues: stepIssues,
           conditionEvaluation: primary.conditionEvaluation,
           durationMs: nowMs() - waveStartedAt,
-          variables: primary.variables,
         });
       }
 
@@ -1565,6 +1331,7 @@ export class SimulationCompiler {
         detail: stopMessage,
         mutations: [],
         entitySnapshot: JSON.parse(JSON.stringify(state)),
+        variablesSnapshot: { ...globalVars },
         activeSwimlaneId: last?.swimlaneId,
         status: 'failed',
         issues: [makeExecutionIssue('execution_error', stopMessage)],

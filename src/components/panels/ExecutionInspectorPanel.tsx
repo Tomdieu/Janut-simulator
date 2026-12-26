@@ -36,8 +36,9 @@ export const ExecutionInspectorPanel: React.FC<ExecutionInspectorPanelProps> = (
   const step = stepRecords[currentStepIndex];
   const visits = step ? getStepVisits(step, currentStepIndex) : [];
   const previousVariables = getStepVariablesBefore(stepRecords, currentStepIndex);
-  const variables = step?.variables
-    ? Object.entries(step.variables).map(([name, value]) => ({
+  const stepVars = step?.variablesSnapshot;
+  const variables = stepVars
+    ? Object.entries(stepVars).map(([name, value]) => ({
         name,
         value,
         previousValue: previousVariables[name],

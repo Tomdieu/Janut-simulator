@@ -5,6 +5,9 @@ import {
   FlowEdge,
   SimulationStatus,
   SimulationStepRecord,
+  StateBoundaries,
+  VariableDeclaration,
+  VariableValue,
 } from '../../types/flow';
 import { SimulationCompiler } from '../../engine/simulationEngine';
 import { EntityStatePanel } from './EntityStatePanel';
@@ -14,6 +17,7 @@ import { ExecutionSummaryPanel } from './ExecutionSummaryPanel';
 import { NodeInspectorPanel } from './NodeInspectorPanel';
 import { EdgeInspectorPanel } from './EdgeInspectorPanel';
 import { InvariantsPanel } from './InvariantsPanel';
+import { collectAvailableVariables } from './VariableChips';
 
 type SidebarTab = 'run' | 'entities' | 'trace' | 'summary' | 'invariants';
 
@@ -22,6 +26,7 @@ interface SidebarRightProps {
   selectedNode: FlowNode | null;
   selectedEdge?: FlowEdge | null;
   liveEntitiesState: Record<string, Record<string, any>>;
+  liveVariables?: Record<string, VariableValue>;
   stepRecords: SimulationStepRecord[];
   currentStepIndex: number;
   simulationStatus: SimulationStatus;
@@ -33,6 +38,9 @@ interface SidebarRightProps {
   onDeleteNode: (id: string) => void;
   onUpdateEdge?: (updated: FlowEdge) => void;
   onDeleteEdge?: (id: string) => void;
+  onUpdateSceneVariables?: (next: VariableDeclaration[]) => void;
+  onUpdateInvariants?: (next: NonNullable<Scene['invariants']>) => void;
+  onUpdateStateBoundaries?: (next: StateBoundaries) => void;
   onSelectStep: (stepIndex: number) => void;
 }
 
@@ -41,6 +49,7 @@ export const SidebarRight: React.FC<SidebarRightProps> = ({
   selectedNode,
   selectedEdge = null,
   liveEntitiesState,
+  liveVariables = {},
   stepRecords,
   currentStepIndex,
   simulationStatus,
@@ -52,10 +61,14 @@ export const SidebarRight: React.FC<SidebarRightProps> = ({
   onDeleteNode,
   onUpdateEdge,
   onDeleteEdge,
+  onUpdateSceneVariables,
+  onUpdateInvariants,
+  onUpdateStateBoundaries,
   onSelectStep,
 }) => {
   const [activeTab, setActiveTab] = useState<SidebarTab>('run');
   const validationIssues = useMemo(() => SimulationCompiler.validateScene(scene), [scene]);
+  const availableVariables = useMemo(() => collectAvailableVariables(scene), [scene]);
   const previousStatusRef = useRef<SimulationStatus>(simulationStatus);
 
   // Open the run summary as soon as the simulation finishes. A manual tab
@@ -97,6 +110,7 @@ export const SidebarRight: React.FC<SidebarRightProps> = ({
           <NodeInspectorPanel
             node={selectedNode}
             swimlanes={scene.swimlanes}
+            availableVariables={availableVariables}
             canModify={canModify}
             stepRecords={stepRecords}
             currentStepIndex={currentStepIndex}
@@ -114,6 +128,7 @@ export const SidebarRight: React.FC<SidebarRightProps> = ({
             edge={selectedEdge}
             sourceNode={scene.nodes.find((n) => n.id === selectedEdge.sourceNodeId)}
             targetNode={scene.nodes.find((n) => n.id === selectedEdge.targetNodeId)}
+            availableVariables={availableVariables}
             canModify={canModify}
             onForkScene={onForkScene}
             onUpdateEdge={(updated) => onUpdateEdge?.(updated)}
@@ -163,6 +178,10 @@ export const SidebarRight: React.FC<SidebarRightProps> = ({
                 scene={scene}
                 entityNodes={entityNodes}
                 liveEntitiesState={liveEntitiesState}
+                sceneVariables={scene.variables}
+                liveVariables={liveVariables}
+                canModify={canModify}
+                onUpdateSceneVariables={onUpdateSceneVariables}
                 activeNodeId={activeNodeId}
                 stepRecords={stepRecords}
                 currentStepIndex={currentStepIndex}
@@ -197,9 +216,14 @@ export const SidebarRight: React.FC<SidebarRightProps> = ({
               <InvariantsPanel
                 scene={scene}
                 liveEntitiesState={liveEntitiesState}
+                liveVariables={liveVariables}
+                availableVariables={availableVariables}
                 currentStepIndex={currentStepIndex}
                 totalSteps={stepRecords.length}
                 validationIssues={validationIssues}
+                canModify={canModify}
+                onUpdateInvariants={onUpdateInvariants}
+                onUpdateStateBoundaries={onUpdateStateBoundaries}
                 onSelectNode={onSelectNode}
               />
             )}

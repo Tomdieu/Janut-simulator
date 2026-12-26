@@ -22,11 +22,9 @@ if (isPostHogConfigured) {
     !posthogToken && 'VITE_POSTHOG_PROJECT_TOKEN',
     !posthogHost && 'VITE_POSTHOG_HOST',
   ].filter(Boolean);
-  for (const name of missing) {
-    console.error(
-      `${name} variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once ${name} is configured`
-    );
-  }
+  console.warn(
+    `PostHog is not configured (${missing.join(', ')} missing). Analytics events will be skipped until configured.`
+  );
 }
 
 export default posthog;

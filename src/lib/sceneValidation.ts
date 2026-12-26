@@ -1,4 +1,5 @@
-import { FlowEdge, FlowNode, FlowNodeType, FlowPort, Scene } from '../types/flow';
+import { DecisionRuleClause, FlowNodeType, FlowPort, Scene } from '../types/flow';
+import { getDecisionParenBalance } from '../engine/expression';
 
 const FLOWCHART_TYPES = new Set(['process', 'swimlane', 'dfd', 'system']);
 const NODE_TYPES = new Set<FlowNodeType>([
@@ -95,12 +96,33 @@ export function validateScene(input: unknown): { ok: boolean; errors: string[]; 
     if ((type === 'decision' || type === 'condition') && typeof node.ruleType !== 'string') {
       errors.push(`nodes[${index}] of type "${type}" needs "ruleType".`);
     }
-    if ((type === 'input_output' || type === 'condition') && type === 'input_output') {
+    if ((type === 'decision' || type === 'condition') && node.conditions !== undefined) {
+      if (!Array.isArray(node.conditions)) {
+        errors.push(`nodes[${index}].conditions must be an array.`);
+      } else {
+        const balance = getDecisionParenBalance(node.conditions as DecisionRuleClause[]);
+        if (balance !== 0) {
+          errors.push(`nodes[${index}].conditions has unbalanced parentheses.`);
+        }
+      }
+    }
+    if (type === 'input_output') {
       if (node.ioType !== 'input' && node.ioType !== 'output') {
         errors.push(`nodes[${index}] of type "input_output" needs ioType "input" or "output".`);
       }
       if (typeof node.resourceType !== 'string') {
         errors.push(`nodes[${index}] of type "input_output" needs "resourceType".`);
+      }
+      if (node.declaredVariables !== undefined) {
+        if (!Array.isArray(node.declaredVariables)) {
+          errors.push(`nodes[${index}].declaredVariables must be an array.`);
+        } else {
+          node.declaredVariables.forEach((v, vIdx) => {
+            if (!isObject(v) || typeof v.name !== 'string' || !v.name.trim()) {
+              errors.push(`nodes[${index}].declaredVariables[${vIdx}] needs a non-empty "name".`);
+            }
+          });
+        }
       }
     }
     if (type === 'data_store' || type === 'entity') {
@@ -155,6 +177,18 @@ export function validateScene(input: unknown): { ok: boolean; errors: string[]; 
       errors.push(`edges[${index}].targetPort is not a valid port.`);
     }
   });
+
+  if (scene.variables !== undefined) {
+    if (!Array.isArray(scene.variables)) {
+      errors.push('"variables" must be an array.');
+    } else {
+      scene.variables.forEach((v, idx) => {
+        if (!isObject(v) || typeof v.name !== 'string' || !v.name.trim()) {
+          errors.push(`variables[${idx}] needs a non-empty "name".`);
+        }
+      });
+    }
+  }
 
   if (errors.length > 0) {
     return { ok: false, errors: errors.slice(0, 20) };

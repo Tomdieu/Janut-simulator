@@ -7,8 +7,17 @@ import {
   ChevronLeft,
   ChevronRight,
   GitCommitHorizontal,
+  Plus,
+  X,
 } from 'lucide-react';
-import { FlowNode, Scene, SimulationStepRecord } from '../../types/flow';
+import {
+  FlowNode,
+  Scene,
+  SimulationStepRecord,
+  VariableDeclaration,
+  VariableType,
+  VariableValue,
+} from '../../types/flow';
 import {
   StateVariableRow,
   buildStateVariableRows,
@@ -19,6 +28,10 @@ interface EntityStatePanelProps {
   scene?: Scene;
   entityNodes: FlowNode[];
   liveEntitiesState: Record<string, Record<string, any>>;
+  sceneVariables?: VariableDeclaration[];
+  liveVariables?: Record<string, VariableValue>;
+  canModify?: boolean;
+  onUpdateSceneVariables?: (next: VariableDeclaration[]) => void;
   activeNodeId: string | null;
   stepRecords?: SimulationStepRecord[];
   currentStepIndex?: number;
@@ -27,6 +40,9 @@ interface EntityStatePanelProps {
 }
 
 const isComplexValue = (value: unknown) => typeof value === 'object' && value !== null;
+
+const defaultValueFor = (type: VariableType): VariableValue =>
+  type === 'number' ? 0 : type === 'boolean' ? false : '';
 
 const ModifierLink: React.FC<{
   modifiedBy?: StateVariableRow['modifiedBy'];
@@ -110,6 +126,10 @@ export const EntityStatePanel: React.FC<EntityStatePanelProps> = ({
   scene,
   entityNodes,
   liveEntitiesState,
+  sceneVariables = [],
+  liveVariables = {},
+  canModify = false,
+  onUpdateSceneVariables,
   activeNodeId,
   stepRecords = [],
   currentStepIndex = 0,
@@ -145,7 +165,37 @@ export const EntityStatePanel: React.FC<EntityStatePanelProps> = ({
     if (!groupOrder.includes(row.groupId)) groupOrder.push(row.groupId);
   });
 
-  const hasVariablesSection = stepRecords.length > 0 || variableRows.length > 0;
+  const sceneVarNames = new Set(
+    sceneVariables.map((v) => (v.name || '').trim()).filter(Boolean)
+  );
+  const runtimeOnlyEntries = Object.entries(liveVariables).filter(
+    ([name]) => !sceneVarNames.has(name)
+  );
+  const runtimeVariableRows = variableRows.filter((row) => !sceneVarNames.has(row.field));
+  const runtimeRowNames = new Set(runtimeVariableRows.map((row) => row.field));
+  const plainRuntimeEntries = runtimeOnlyEntries.filter(
+    ([name]) => !runtimeRowNames.has(name)
+  );
+  const stepVariables = stepRecords[currentStepIndex]?.variablesSnapshot || liveVariables;
+
+  const hasVariablesSection =
+    sceneVariables.length > 0 ||
+    runtimeVariableRows.length > 0 ||
+    runtimeOnlyEntries.length > 0 ||
+    stepRecords.length > 0;
+
+  const handleAddSceneVar = () => {
+    if (!onUpdateSceneVariables) return;
+    onUpdateSceneVariables([
+      ...sceneVariables,
+      {
+        id: `svar-${Date.now()}-${sceneVariables.length}`,
+        name: '',
+        type: 'number',
+        initialValue: 0,
+      },
+    ]);
+  };
 
   if (groupOrder.length === 0 && !hasVariablesSection) {
     return (
@@ -184,11 +234,13 @@ export const EntityStatePanel: React.FC<EntityStatePanelProps> = ({
           </div>
         </div>
       )}
+
       {groupOrder.length === 0 && (
         <div className="px-4 py-3 text-[12px] text-muted">
           No data stores in this model.
         </div>
       )}
+
       {groupOrder.map((groupId) => {
         const node = entityNodes.find((n) => n.id === groupId);
         const groupRows = stateRows.filter((row) => row.groupId === groupId);
@@ -197,8 +249,12 @@ export const EntityStatePanel: React.FC<EntityStatePanelProps> = ({
         const balanceRow = groupRows.find((row) => row.field === 'balance');
         const goalRow = groupRows.find((row) => row.field === 'goal');
         const statusRow = groupRows.find((row) => row.field === 'status');
-        const balance = balanceRow && balanceRow.currentValue !== undefined ? Number(balanceRow.currentValue) : null;
-        const goal = goalRow && goalRow.currentValue !== undefined ? Number(goalRow.currentValue) : null;
+        const balance =
+          balanceRow && balanceRow.currentValue !== undefined
+            ? Number(balanceRow.currentValue)
+            : null;
+        const goal =
+          goalRow && goalRow.currentValue !== undefined ? Number(goalRow.currentValue) : null;
         const status = statusRow?.currentValue;
         const currencyRow = groupRows.find((row) => row.field === 'currency');
         const unitRow = groupRows.find((row) => row.field === 'unit');
@@ -319,21 +375,147 @@ export const EntityStatePanel: React.FC<EntityStatePanelProps> = ({
       })}
 
       {hasVariablesSection && (
-        <div className="px-4 py-3.5">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <span className="ds-eyebrow">Variables</span>
-            <span className="font-mono text-[10.5px] text-faint">
-              {variableRows.length}
-            </span>
+        <div className="p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="ds-eyebrow">Variables</div>
+            {canModify && onUpdateSceneVariables && (
+              <button type="button" onClick={handleAddSceneVar} className="ds-btn ds-btn-sm">
+                <Plus className="w-3 h-3" />
+                <span>Add</span>
+              </button>
+            )}
           </div>
-          {variableRows.length === 0 ? (
-            <p className="text-[11.5px] text-muted leading-relaxed">
-              No runtime variables yet. Loop counters and token variables appear here as the
-              simulation runs.
+
+          {sceneVariables.length === 0 && runtimeVariableRows.length === 0 && runtimeOnlyEntries.length === 0 && (
+            <p className="text-[11.5px] text-muted leading-snug">
+              Add scenario variables here or declare them on an Input node. They can be read and
+              updated across the whole flow.
             </p>
-          ) : (
-            <div className="space-y-1.5">
-              {variableRows.map((row) => (
+          )}
+
+          {sceneVariables.length > 0 && (
+            <div className="space-y-2">
+              {sceneVariables.map((v, idx) => {
+                const name = (v.name || '').trim();
+                const liveVal =
+                  name && Object.prototype.hasOwnProperty.call(stepVariables, name)
+                    ? stepVariables[name]
+                    : v.initialValue;
+                const changed = Boolean(name) && liveVal !== v.initialValue;
+
+                return (
+                  <div
+                    key={v.id || idx}
+                    className="rounded-md border border-line bg-subtle/60 p-2 space-y-1.5"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="varName"
+                        value={v.name}
+                        onChange={(e) => {
+                          if (!onUpdateSceneVariables) return;
+                          const next = [...sceneVariables];
+                          next[idx] = { ...next[idx], name: e.target.value };
+                          onUpdateSceneVariables(next);
+                        }}
+                        disabled={!canModify || !onUpdateSceneVariables}
+                        className="ds-input ds-input-mono flex-1 min-w-0 h-7 text-[11.5px]"
+                      />
+                      <select
+                        value={v.type}
+                        onChange={(e) => {
+                          if (!onUpdateSceneVariables) return;
+                          const nextType = e.target.value as VariableType;
+                          const next = [...sceneVariables];
+                          next[idx] = {
+                            ...next[idx],
+                            type: nextType,
+                            initialValue: defaultValueFor(nextType),
+                          };
+                          onUpdateSceneVariables(next);
+                        }}
+                        disabled={!canModify || !onUpdateSceneVariables}
+                        className="ds-select w-[68px] shrink-0 h-7 text-[11px] px-1.5"
+                      >
+                        <option value="number">num</option>
+                        <option value="string">text</option>
+                        <option value="boolean">bool</option>
+                      </select>
+                      {canModify && onUpdateSceneVariables && (
+                        <button
+                          type="button"
+                          aria-label="Remove variable"
+                          onClick={() =>
+                            onUpdateSceneVariables(sceneVariables.filter((_, i) => i !== idx))
+                          }
+                          className="ds-icon-btn w-6 h-6 shrink-0"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {v.type === 'boolean' ? (
+                        <select
+                          value={v.initialValue ? 'true' : 'false'}
+                          onChange={(e) => {
+                            if (!onUpdateSceneVariables) return;
+                            const next = [...sceneVariables];
+                            next[idx] = { ...next[idx], initialValue: e.target.value === 'true' };
+                            onUpdateSceneVariables(next);
+                          }}
+                          disabled={!canModify || !onUpdateSceneVariables}
+                          className="ds-select ds-input-mono h-7 text-[11.5px]"
+                        >
+                          <option value="true">true</option>
+                          <option value="false">false</option>
+                        </select>
+                      ) : (
+                        <input
+                          type={v.type === 'number' ? 'number' : 'text'}
+                          placeholder={v.type === 'number' ? '0' : 'value'}
+                          value={String(v.initialValue ?? '')}
+                          onChange={(e) => {
+                            if (!onUpdateSceneVariables) return;
+                            const next = [...sceneVariables];
+                            next[idx] = {
+                              ...next[idx],
+                              initialValue:
+                                v.type === 'number'
+                                  ? e.target.value === ''
+                                    ? 0
+                                    : Number(e.target.value)
+                                  : e.target.value,
+                            };
+                            onUpdateSceneVariables(next);
+                          }}
+                          disabled={!canModify || !onUpdateSceneVariables}
+                          className="ds-input ds-input-mono h-7 text-[11.5px]"
+                        />
+                      )}
+                      {changed && (
+                        <span
+                          title="Current value at this step"
+                          className="ds-badge ds-badge-accent shrink-0 font-mono text-[10.5px]"
+                        >
+                          → {formatDisplayValue(liveVal)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {runtimeVariableRows.length > 0 && (
+            <div className="pt-1 space-y-1.5">
+              <div className="text-[10.5px] font-medium text-faint uppercase tracking-wide">
+                From flow
+              </div>
+              {runtimeVariableRows.map((row) => (
                 <div
                   key={`${row.groupId}-${row.field}`}
                   className={`rounded-md border px-2.5 py-2 ${
@@ -353,9 +535,7 @@ export const EntityStatePanel: React.FC<EntityStatePanelProps> = ({
                           <ArrowRight className="w-3 h-3 text-faint shrink-0" />
                         </>
                       )}
-                      <span
-                        className={`text-ink ${row.changedNow ? 'font-semibold' : ''}`}
-                      >
+                      <span className={`text-ink ${row.changedNow ? 'font-semibold' : ''}`}>
                         {formatDisplayValue(row.currentValue)}
                       </span>
                     </span>
@@ -368,6 +548,29 @@ export const EntityStatePanel: React.FC<EntityStatePanelProps> = ({
                   />
                 </div>
               ))}
+            </div>
+          )}
+
+          {plainRuntimeEntries.length > 0 && (
+            <div className="pt-1 space-y-1">
+              {runtimeVariableRows.length > 0 && (
+                <div className="text-[10.5px] font-medium text-faint uppercase tracking-wide pt-1">
+                  Live
+                </div>
+              )}
+              <div className="divide-y divide-line rounded-md border border-line overflow-hidden">
+                {plainRuntimeEntries.map(([name, val]) => (
+                  <div
+                    key={name}
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-panel text-[11.5px] font-mono"
+                  >
+                    <span className="text-muted truncate">{name}</span>
+                    <span className="text-ink font-medium truncate max-w-[130px]">
+                      {formatDisplayValue(val)}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

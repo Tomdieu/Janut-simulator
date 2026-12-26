@@ -64,7 +64,7 @@ test('decision evaluates condition, records branch, inputs, outputs and state ch
         ioType: 'input',
         resourceType: 'user_entry',
         title: 'Amount',
-        valueAmount: 120,
+        valueExpression: '120',
         unit: '$',
         position: pos,
       },
@@ -309,7 +309,7 @@ test('loop variables expose previous/current values and the modifying node', () 
   );
   assert.ok(secondLoopStepIndex > 0);
 
-  assert.deepEqual(getStepVariablesBefore(steps, secondLoopStepIndex), { month: 1 });
+  assert.equal(getStepVariablesBefore(steps, secondLoopStepIndex).month, 1);
   const rows = buildStateVariableRows(template!, steps, secondLoopStepIndex, {});
   const monthRow = rows.find((row) => row.kind === 'variable' && row.field === 'month');
   assert.ok(monthRow);
