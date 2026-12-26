@@ -30,6 +30,7 @@ import { useSimulationsStore, fetchPublicSimulationBySlug } from './store/useSim
 import { CheckCircle2, Sparkles, X, Lock, GitFork, ArrowLeft } from 'lucide-react';
 import posthog, { isPostHogConfigured } from './lib/posthog';
 import { appLogger } from './lib/logger';
+import { useSceneHistory } from './hooks/useSceneHistory';
 
 function tokensForStep(step?: SimulationStepRecord): TokenPacketData[] {
   return (step?.parallelSteps || []) // one token per parallel branch in the same step
@@ -196,8 +197,16 @@ export default function App() {
   // Simulations Manager modal state
   const [isSimulationsManagerOpen, setIsSimulationsManagerOpen] = useState<boolean>(false);
 
-  // Current active scene
-  const [scene, setScene] = useState<Scene>(() => {
+  // Current active scene with undo/redo history for canvas edits
+  const {
+    scene,
+    commitScene,
+    replaceScene,
+    undo: undoScene,
+    redo: redoScene,
+    canUndo,
+    canRedo,
+  } = useSceneHistory(() => {
     // 1. Check if opened via shareable URL (?flow=... or #flow=...)
     const shared = parseSharedSceneFromLocation();
     if (shared) {
@@ -220,6 +229,17 @@ export default function App() {
 
   // Authorization check for the current user against this simulation scene
   const canModify = canModifySimulation(scene);
+
+  const handleUndoCanvas = useCallback(() => {
+    if (!canModify) return;
+    undoScene();
+  }, [canModify, undoScene]);
+
+  const handleRedoCanvas = useCallback(() => {
+    if (!canModify) return;
+    redoScene();
+  }, [canModify, redoScene]);
+
 
   // Auto-fork public examples for signed-in users so they can edit them
   useEffect(() => {
@@ -245,7 +265,7 @@ export default function App() {
       });
     }
     handlePause();
-    setScene(forked);
+    replaceScene(forked);
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
     setForkNotice(`Fork created! You are now the owner of "${forked.title}" with full editing rights.`);
@@ -255,6 +275,17 @@ export default function App() {
   // Selected node / edge
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+
+  // Clear selected node/edge if an undo/redo/delete removed it from the canvas
+  useEffect(() => {
+    if (selectedNodeId && !scene.nodes.some((n) => n.id === selectedNodeId)) {
+      setSelectedNodeId(null);
+    }
+    if (selectedEdgeId && !scene.edges.some((e) => e.id === selectedEdgeId)) {
+      setSelectedEdgeId(null);
+    }
+  }, [scene, selectedNodeId, selectedEdgeId]);
+
 
   // Simulation state
   const [status, setStatus] = useState<'idle' | 'running' | 'paused' | 'completed'>('idle');
@@ -518,7 +549,7 @@ export default function App() {
     const found = getSimulationById(routeSceneId) || TEMPLATES.find((t) => t.id === routeSceneId);
     if (!found) return;
     handlePause();
-    setScene(JSON.parse(JSON.stringify(found)));
+    replaceScene(JSON.parse(JSON.stringify(found)));
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
   }, [routeSceneId, scene.id, getSimulationById, handlePause]);
@@ -533,7 +564,7 @@ export default function App() {
       if (cancelled) return;
       if (shared) {
         handlePause();
-        setScene(shared);
+        replaceScene(shared);
         setSelectedNodeId(null);
         setSelectedEdgeId(null);
         setSharedLoadedNotice(shared.title);
@@ -672,8 +703,25 @@ export default function App() {
   // Keyboard shortcut navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Avoid hotkeys when typing in input/textarea
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement).tagName)) {
+      const target = e.target as HTMLElement;
+      // Avoid hotkeys when typing in input/textarea or editable content
+      if (
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
+        target.isContentEditable
+      ) {
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if ((e.metaKey || e.ctrlKey) && key === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedoCanvas();
+        else handleUndoCanvas();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && key === 'y') {
+        e.preventDefault();
+        handleRedoCanvas();
         return;
       }
 
@@ -698,7 +746,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [status, handlePlay, handlePause, handleStepForward, handleStepBack]);
+  }, [status, handlePlay, handlePause, handleStepForward, handleStepBack, handleUndoCanvas, handleRedoCanvas]);
 
   // Navigation from Landing Page to Simulator
   const handleOpenSimulatorFromLanding = (templateId?: string) => {
@@ -711,7 +759,7 @@ export default function App() {
       const found = getSimulationById(templateId) || TEMPLATES.find((t) => t.id === templateId);
       if (found) {
         handlePause();
-        setScene(JSON.parse(JSON.stringify(found)));
+        replaceScene(JSON.parse(JSON.stringify(found)));
         setSelectedNodeId(null);
         setSelectedEdgeId(null);
       }
@@ -771,7 +819,7 @@ export default function App() {
       });
     }
     handlePause();
-    setScene(forked);
+    replaceScene(forked);
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
     setForkNotice(`Fork created! You are now the owner of "${forked.title}" with full editing rights.`);
@@ -805,7 +853,7 @@ export default function App() {
           });
         }
         handlePause();
-        setScene(forked);
+        replaceScene(forked);
         setSelectedNodeId(null);
         setSelectedEdgeId(null);
         setForkNotice(`Fork created! You are now the owner of "${forked.title}" with full editing rights.`);
@@ -828,7 +876,7 @@ export default function App() {
     const found = getSimulationById(templateId) || TEMPLATES.find((t) => t.id === templateId);
     if (found) {
       handlePause();
-      setScene(JSON.parse(JSON.stringify(found)));
+      replaceScene(JSON.parse(JSON.stringify(found)));
       setSelectedNodeId(null);
       setSelectedEdgeId(null);
     }
@@ -856,7 +904,7 @@ export default function App() {
         source: 'workspace',
       });
     }
-    setScene(blank);
+    replaceScene(blank);
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
     navigate(`/simulator/${encodeURIComponent(blank.id)}`);
@@ -868,7 +916,7 @@ export default function App() {
       const fallback: Scene = TEMPLATES[0]
         ? JSON.parse(JSON.stringify(TEMPLATES[0]))
         : createBlankScene(currentUser ? { id: currentUser.id, name: currentUser.name } : undefined);
-      setScene(fallback);
+      replaceScene(fallback);
       setSelectedNodeId(null);
       setSelectedEdgeId(null);
       setForkNotice('The active simulation was deleted from your library.');
@@ -981,7 +1029,7 @@ export default function App() {
       };
     }
 
-    setScene((prev) => ({
+    commitScene((prev) => ({
       ...prev,
       nodes: [...prev.nodes, newNode],
     }));
@@ -990,18 +1038,37 @@ export default function App() {
 
   const handleUpdateNodePosition = useCallback((nodeId: string, x: number, y: number) => {
     if (!canModify) return;
-    setScene((prev) => ({
-      ...prev,
-      nodes: prev.nodes.map((n) => (n.id === nodeId ? { ...n, position: { x, y } } : n)),
-    }));
-  }, [canModify]);
+    commitScene(
+      (prev) => ({
+        ...prev,
+        nodes: prev.nodes.map((n) => (n.id === nodeId ? { ...n, position: { x, y } } : n)),
+      }),
+      { coalesceKey: `position:${nodeId}`, coalesceMs: 900 }
+    );
+  }, [canModify, commitScene]);
+
+  const handleBatchUpdatePositions = useCallback(
+    (positions: Record<string, { x: number; y: number }>) => {
+      if (!canModify) return;
+      commitScene((prev) => ({
+        ...prev,
+        nodes: prev.nodes.map((n) =>
+          positions[n.id] ? { ...n, position: positions[n.id] } : n
+        ),
+      }));
+    },
+    [canModify, commitScene]
+  );
 
   const handleUpdateNode = (updated: FlowNode) => {
     if (!canModify) return;
-    setScene((prev) => ({
-      ...prev,
-      nodes: prev.nodes.map((n) => (n.id === updated.id ? updated : n)),
-    }));
+    commitScene(
+      (prev) => ({
+        ...prev,
+        nodes: prev.nodes.map((n) => (n.id === updated.id ? updated : n)),
+      }),
+      { coalesceKey: `node:${updated.id}` }
+    );
   };
 
   const handleDeleteNode = (nodeId: string) => {
@@ -1012,7 +1079,7 @@ export default function App() {
     if (isPostHogConfigured) {
       posthog.capture('node_deleted', { scene_id: scene.id, node_id: nodeId });
     }
-    setScene((prev) => ({
+    commitScene((prev) => ({
       ...prev,
       nodes: prev.nodes.filter((n) => n.id !== nodeId),
       edges: prev.edges.filter((e) => e.sourceNodeId !== nodeId && e.targetNodeId !== nodeId),
@@ -1028,7 +1095,7 @@ export default function App() {
     if (isPostHogConfigured) {
       posthog.capture('edge_added', { scene_id: scene.id, edge_id: newEdge.id });
     }
-    setScene((prev) => ({
+    commitScene((prev) => ({
       ...prev,
       edges: [...prev.edges, newEdge],
     }));
@@ -1036,34 +1103,37 @@ export default function App() {
 
   const handleUpdateEdge = (updated: FlowEdge) => {
     if (!canModify) return;
-    setScene((prev) => ({
-      ...prev,
-      edges: prev.edges.map((e) => (e.id === updated.id ? updated : e)),
-    }));
+    commitScene(
+      (prev) => ({
+        ...prev,
+        edges: prev.edges.map((e) => (e.id === updated.id ? updated : e)),
+      }),
+      { coalesceKey: `edge:${updated.id}` }
+    );
   };
 
   const handleUpdateSceneVariables = (next: VariableDeclaration[]) => {
     if (!canModify) return;
-    setScene((prev) => ({
+    commitScene((prev) => ({
       ...prev,
       variables: next,
-    }));
+    }), { coalesceKey: 'scene:variables' });
   };
 
   const handleUpdateInvariants = (next: NonNullable<Scene['invariants']>) => {
     if (!canModify) return;
-    setScene((prev) => ({
+    commitScene((prev) => ({
       ...prev,
       invariants: next,
-    }));
+    }), { coalesceKey: 'scene:invariants' });
   };
 
   const handleUpdateStateBoundaries = (next: StateBoundaries) => {
     if (!canModify) return;
-    setScene((prev) => ({
+    commitScene((prev) => ({
       ...prev,
       stateBoundaries: next,
-    }));
+    }), { coalesceKey: 'scene:boundaries' });
   };
 
   const handleDeleteEdge = (edgeId: string) => {
@@ -1074,7 +1144,7 @@ export default function App() {
     if (isPostHogConfigured) {
       posthog.capture('edge_deleted', { scene_id: scene.id, edge_id: edgeId });
     }
-    setScene((prev) => ({
+    commitScene((prev) => ({
       ...prev,
       edges: prev.edges.filter((e) => e.id !== edgeId),
     }));
@@ -1085,7 +1155,7 @@ export default function App() {
     handleResetSimulation();
     const found = TEMPLATES.find((t) => t.id === scene.id);
     if (found) {
-      setScene(JSON.parse(JSON.stringify(found)));
+      replaceScene(JSON.parse(JSON.stringify(found)));
       setSelectedNodeId(null);
       setSelectedEdgeId(null);
     }
@@ -1120,7 +1190,7 @@ export default function App() {
           onClose={() => setIsSimulationsManagerOpen(false)}
           onSelectSimulation={(selected) => {
             handlePause();
-            setScene(JSON.parse(JSON.stringify(selected)));
+            replaceScene(JSON.parse(JSON.stringify(selected)));
             setSelectedNodeId(null);
             setSelectedEdgeId(null);
             navigate(`/simulator/${encodeURIComponent(selected.id)}`);
@@ -1159,7 +1229,7 @@ export default function App() {
           onClose={() => setIsSimulationsManagerOpen(false)}
           onSelectSimulation={(selected) => {
             handlePause();
-            setScene(JSON.parse(JSON.stringify(selected)));
+            replaceScene(JSON.parse(JSON.stringify(selected)));
             setSelectedNodeId(null);
             setSelectedEdgeId(null);
             navigate(`/simulator/${encodeURIComponent(selected.id)}`);
@@ -1210,7 +1280,7 @@ export default function App() {
           onClose={() => setIsSimulationsManagerOpen(false)}
           onSelectSimulation={(selected) => {
             handlePause();
-            setScene(JSON.parse(JSON.stringify(selected)));
+            replaceScene(JSON.parse(JSON.stringify(selected)));
             setSelectedNodeId(null);
             setSelectedEdgeId(null);
             navigate(`/simulator/${encodeURIComponent(selected.id)}`);
@@ -1375,9 +1445,14 @@ export default function App() {
               if (id) setSelectedNodeId(null);
             }}
             onUpdateNodePosition={handleUpdateNodePosition}
+            onBatchUpdatePositions={handleBatchUpdatePositions}
             onAddEdge={handleAddEdge}
             onDeleteNode={handleDeleteNode}
             onDeleteEdge={handleDeleteEdge}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onUndo={handleUndoCanvas}
+            onRedo={handleRedoCanvas}
             onOpenShareModal={() => setIsShareModalOpen(true)}
             onForkScene={handleForkCurrentScene}
           />
@@ -1436,7 +1511,7 @@ export default function App() {
         onClose={() => setIsAiGenerateModalOpen(false)}
         onLoadScene={(loaded) => {
           handlePause();
-          setScene(loaded);
+          replaceScene(loaded);
           setSelectedNodeId(null);
           setSelectedEdgeId(null);
         }}
@@ -1449,7 +1524,7 @@ export default function App() {
         onClose={() => setIsJsonModalOpen(false)}
         onLoadScene={(loaded) => {
           handlePause();
-          setScene(loaded);
+          replaceScene(loaded);
           setSelectedNodeId(null);
           setSelectedEdgeId(null);
         }}
@@ -1491,7 +1566,7 @@ export default function App() {
         onClose={() => setIsSimulationsManagerOpen(false)}
         onSelectSimulation={(selected) => {
           handlePause();
-          setScene(JSON.parse(JSON.stringify(selected)));
+          replaceScene(JSON.parse(JSON.stringify(selected)));
           setSelectedNodeId(null);
           setSelectedEdgeId(null);
           navigate(`/simulator/${encodeURIComponent(selected.id)}`);

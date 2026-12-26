@@ -9,6 +9,8 @@ import {
   Move,
   Sparkles,
   Share2,
+  Undo2,
+  Redo2,
 } from 'lucide-react';
 import {
   Scene,
@@ -46,6 +48,10 @@ interface FlowCanvasProps {
   onBatchUpdatePositions?: (positions: Record<string, { x: number; y: number }>) => void;
   onOpenShareModal?: () => void;
   onForkScene?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
 }
 
 export const FlowCanvas: React.FC<FlowCanvasProps> = ({
@@ -69,6 +75,10 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
   onBatchUpdatePositions,
   onOpenShareModal,
   onForkScene,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -533,31 +543,46 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
     };
   }, []);
 
+  // Apply many node moves as one undoable action when the host supports it.
+  const applyNodePositions = (moves: Array<{ id: string; x: number; y: number }>) => {
+    if (moves.length === 0) return;
+    if (onBatchUpdatePositions) {
+      const positions: Record<string, { x: number; y: number }> = {};
+      moves.forEach(({ id, x, y }) => {
+        positions[id] = { x: Math.round(x), y: Math.round(y) };
+      });
+      onBatchUpdatePositions(positions);
+      return;
+    }
+    moves.forEach(({ id, x, y }) => onUpdateNodePosition(id, Math.round(x), Math.round(y)));
+  };
+
   // Smart 2D Auto-Distribute: organizes nodes on both X & Y axes with generous room
   const handleAutoDistribute = () => {
     if (scene.nodes.length === 0) return;
 
     // Check if swimlane
     if (scene.swimlanes && scene.swimlanes.length > 0) {
+      const moves: Array<{ id: string; x: number; y: number }> = [];
       scene.swimlanes.forEach((lane) => {
         const laneNodes = scene.nodes.filter((n) => n.swimlaneId === lane.id);
         laneNodes.forEach((n, idx) => {
-          onUpdateNodePosition(n.id, 60 + idx * 300, lane.y + 40);
+          moves.push({ id: n.id, x: 60 + idx * 300, y: lane.y + 40 });
         });
       });
+      applyNodePositions(moves);
       setTimeout(handleFitView, 60);
       return;
     }
 
     // Default multi-row 2D layout with comfortable stride
     const cols = Math.min(4, Math.max(2, Math.ceil(Math.sqrt(scene.nodes.length * 1.2))));
-    scene.nodes.forEach((node, index) => {
+    const moves = scene.nodes.map((node, index) => {
       const col = index % cols;
       const row = Math.floor(index / cols);
-      const newX = 60 + col * 320;
-      const newY = 60 + row * 220;
-      onUpdateNodePosition(node.id, newX, newY);
+      return { id: node.id, x: 60 + col * 320, y: 60 + row * 220 };
     });
+    applyNodePositions(moves);
 
     setTimeout(handleFitView, 60);
   };
@@ -568,15 +593,17 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
     const centerX = scene.nodes.reduce((acc, n) => acc + n.position.x, 0) / scene.nodes.length;
     const centerY = scene.nodes.reduce((acc, n) => acc + n.position.y, 0) / scene.nodes.length;
 
-    scene.nodes.forEach((n) => {
-      const dx = n.position.x - centerX;
-      const dy = n.position.y - centerY;
-      onUpdateNodePosition(
-        n.id,
-        Math.round(centerX + dx * factorX),
-        Math.round(centerY + dy * factorY)
-      );
-    });
+    applyNodePositions(
+      scene.nodes.map((n) => {
+        const dx = n.position.x - centerX;
+        const dy = n.position.y - centerY;
+        return {
+          id: n.id,
+          x: centerX + dx * factorX,
+          y: centerY + dy * factorY,
+        };
+      })
+    );
   };
 
   const handleResetZoom = () => {
@@ -808,6 +835,27 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
 
       {/* Floating Canvas Controls (Bottom Left) */}
       <div className="absolute bottom-4 left-4 z-20 flex items-center gap-0.5 p-1 bg-panel border border-line rounded-lg shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_20px_-8px_rgba(0,0,0,0.12)]">
+        <button
+          title="Undo (Ctrl+Z)"
+          aria-label="Undo canvas change"
+          disabled={!canModify || !canUndo || !onUndo}
+          onClick={() => onUndo?.()}
+          className="ds-icon-btn w-7 h-7 disabled:opacity-35 disabled:pointer-events-none"
+        >
+          <Undo2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          title="Redo (Ctrl+Shift+Z)"
+          aria-label="Redo canvas change"
+          disabled={!canModify || !canRedo || !onRedo}
+          onClick={() => onRedo?.()}
+          className="ds-icon-btn w-7 h-7 disabled:opacity-35 disabled:pointer-events-none"
+        >
+          <Redo2 className="w-3.5 h-3.5" />
+        </button>
+
+        <div className="w-px h-4 bg-line mx-1" />
+
         <button
           title="Zoom In"
           onClick={() =>
