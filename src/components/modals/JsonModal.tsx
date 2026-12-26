@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { Download, Upload, Copy, Check, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Download, Upload, Copy, Check, X, AlertTriangle } from 'lucide-react';
 import { Scene } from '../../types/flow';
 import posthog, { isPostHogConfigured } from '../../lib/posthog';
 import { validateScene } from '../../lib/sceneValidation';
+import { SimulationCompiler } from '../../engine/simulationEngine';
 
 interface JsonModalProps {
   scene: Scene;
@@ -20,8 +21,29 @@ export const JsonModal: React.FC<JsonModalProps> = ({
   const [jsonText, setJsonText] = useState<string>(() => JSON.stringify(scene, null, 2));
   const [copied, setCopied] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [pendingScene, setPendingScene] = useState<Scene | null>(null);
+
+  // Load the active scene's JSON each time the modal opens and clear stale feedback.
+  useEffect(() => {
+    if (!isOpen) return;
+    setJsonText(JSON.stringify(scene, null, 2));
+    setErrorMsg(null);
+    setWarnings([]);
+    setPendingScene(null);
+    setCopied(false);
+  }, [isOpen]);
 
   if (!isOpen) return null;
+
+  const commitImport = (loadedScene: Scene) => {
+    setErrorMsg(null);
+    setWarnings([]);
+    setPendingScene(null);
+    if (isPostHogConfigured) posthog.capture('scene_json_imported', { scene_id: loadedScene.id });
+    onLoadScene(loadedScene);
+    onClose();
+  };
 
   const handleCopy = () => {
     navigator.clipboard.writeText(jsonText);
@@ -42,6 +64,9 @@ export const JsonModal: React.FC<JsonModalProps> = ({
   };
 
   const handleImport = () => {
+    setWarnings([]);
+    setPendingScene(null);
+
     let parsed: unknown;
     try {
       parsed = JSON.parse(jsonText);
@@ -53,14 +78,20 @@ export const JsonModal: React.FC<JsonModalProps> = ({
 
     const result = validateScene(parsed);
     if (!result.ok || !result.scene) {
-      setErrorMsg(result.errors.join(' '));
+      setErrorMsg(`Cannot import scene:\n${result.errors.join('\n')}`);
       return;
     }
 
-    setErrorMsg(null);
-    if (isPostHogConfigured) posthog.capture('scene_json_imported', { scene_id: result.scene.id });
-    onLoadScene(result.scene);
-    onClose();
+    // Run the same structural/expression checks the engine uses before loading.
+    const issues = SimulationCompiler.validateScene(result.scene);
+    if (issues.length > 0) {
+      setErrorMsg(null);
+      setWarnings(issues.map((issue) => issue.message));
+      setPendingScene(result.scene);
+      return;
+    }
+
+    commitImport(result.scene);
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -72,11 +103,14 @@ export const JsonModal: React.FC<JsonModalProps> = ({
       try {
         const text = event.target?.result as string;
         setJsonText(text);
+        setWarnings([]);
+        setPendingScene(null);
         const parsed = JSON.parse(text);
-        if (parsed.nodes && parsed.edges) {
-          setErrorMsg(null);
+        const result = validateScene(parsed);
+        if (!result.ok) {
+          setErrorMsg(`The file is not a valid scene:\n${result.errors.join('\n')}`);
         } else {
-          setErrorMsg('The file is missing nodes or edges.');
+          setErrorMsg(null);
         }
       } catch (err: any) {
         setErrorMsg(`Could not parse the file: ${err.message}`);
@@ -100,12 +134,6 @@ export const JsonModal: React.FC<JsonModalProps> = ({
 
         {/* Body */}
         <div className="p-5 space-y-4 overflow-y-auto">
-          {errorMsg && (
-            <div className="p-2.5 rounded-md bg-danger-soft border border-[#f2c2be] text-danger text-[12px]">
-              {errorMsg}
-            </div>
-          )}
-
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="ds-label !mb-0">Model payload</span>
@@ -130,12 +158,53 @@ export const JsonModal: React.FC<JsonModalProps> = ({
               onChange={(e) => {
                 setJsonText(e.target.value);
                 setErrorMsg(null);
+                setWarnings([]);
+                setPendingScene(null);
               }}
               rows={14}
               spellCheck={false}
               className="ds-textarea ds-input-mono bg-subtle leading-relaxed"
             />
           </div>
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="p-2.5 rounded-md bg-danger-soft border border-[#f2c2be] text-danger text-[12px] whitespace-pre-line"
+            >
+              {errorMsg}
+            </div>
+          )}
+
+          {warnings.length > 0 && (
+            <div
+              role="status"
+              className="p-2.5 rounded-md bg-warn-soft border border-[#ecd3a1] text-warn text-[12px] space-y-2"
+            >
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <div className="font-medium">
+                    This scene has issues. You can still import it, but it may not run as expected:
+                  </div>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    {warnings.map((warning, index) => (
+                      <li key={index}>{warning}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+              {pendingScene && (
+                <button
+                  type="button"
+                  onClick={() => commitImport(pendingScene)}
+                  className="ds-btn ds-btn-sm"
+                >
+                  Import anyway
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-line">
             <label className="ds-btn ds-btn-sm cursor-pointer">

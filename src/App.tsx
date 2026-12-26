@@ -542,9 +542,17 @@ export default function App() {
     }
   }, []);
 
-  // Load the simulation named in the URL (/simulator/:sceneId)
+  // Load the simulation named in the URL (/simulator/:sceneId) once per route.
+  // This must not react to every scene.id change, or importing a generated JSON
+  // scene would immediately be overwritten by the simulation still in the URL.
+  const loadedRouteSceneIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!routeSceneId) return;
+    if (!routeSceneId) {
+      loadedRouteSceneIdRef.current = null;
+      return;
+    }
+    if (loadedRouteSceneIdRef.current === routeSceneId) return;
+    loadedRouteSceneIdRef.current = routeSceneId;
     if (scene.id === routeSceneId) return;
     const found = getSimulationById(routeSceneId) || TEMPLATES.find((t) => t.id === routeSceneId);
     if (!found) return;
@@ -1514,6 +1522,7 @@ export default function App() {
           replaceScene(loaded);
           setSelectedNodeId(null);
           setSelectedEdgeId(null);
+          navigate(`/simulator/${encodeURIComponent(loaded.id)}`);
         }}
       />
 
@@ -1527,6 +1536,7 @@ export default function App() {
           replaceScene(loaded);
           setSelectedNodeId(null);
           setSelectedEdgeId(null);
+          navigate(`/simulator/${encodeURIComponent(loaded.id)}`);
         }}
       />
 

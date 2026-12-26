@@ -70,16 +70,15 @@ export const AiGenerateModal: React.FC<AiGenerateModalProps> = ({
 
     const validation = validateScene(parsed);
     if (!validation.ok || !validation.scene) {
-      setError(validation.errors.join(' '));
+      setError(`Cannot import scene:\n${validation.errors.join('\n')}`);
       return;
     }
 
-    // Dry-run engine validation to surface graph/expression errors before importing.
+    // Dry-run engine validation to surface graph/expression issues before importing.
     const issues = SimulationCompiler.validateScene(validation.scene);
-    const errorIssues = issues.filter((issue) => issue.severity === 'error');
-    if (errorIssues.length > 0) {
+    if (issues.length > 0) {
       setError(null);
-      setWarnings(errorIssues.map((i) => i.message));
+      setWarnings(issues.map((i) => i.message));
       setPendingScene(validation.scene);
       return;
     }
@@ -170,15 +169,30 @@ export const AiGenerateModal: React.FC<AiGenerateModalProps> = ({
               className="ds-input min-h-[160px] resize-y font-mono text-[11.5px]"
             />
             {error && (
-              <div className="p-2.5 rounded-md bg-danger-soft border border-[#f2c2be] text-danger text-[12px]">
+              <div
+                role="alert"
+                className="p-2.5 rounded-md bg-danger-soft border border-[#f2c2be] text-danger text-[12px] whitespace-pre-line"
+              >
                 {error}
               </div>
             )}
             {warnings.length > 0 && (
-              <div className="p-2.5 rounded-md bg-warn-soft border border-[#ecd3a1] text-warn text-[12px] space-y-2">
+              <div
+                role="status"
+                className="p-2.5 rounded-md bg-warn-soft border border-[#ecd3a1] text-warn text-[12px] space-y-2"
+              >
                 <div className="flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{warnings.join(' ')}</span>
+                  <div className="space-y-1">
+                    <div className="font-medium">
+                      This scene has issues. You can still import it, but it may not run as expected:
+                    </div>
+                    <ul className="list-disc pl-4 space-y-0.5">
+                      {warnings.map((warning, index) => (
+                        <li key={index}>{warning}</li>
+                      ))}
+                    </ul>
+                  </div>
                 </div>
                 {pendingScene && (
                   <button
