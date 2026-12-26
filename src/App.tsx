@@ -33,7 +33,12 @@ import { appLogger } from './lib/logger';
 import { useSceneHistory } from './hooks/useSceneHistory';
 
 function tokensForStep(step?: SimulationStepRecord): TokenPacketData[] {
-  return (step?.parallelSteps || []) // one token per parallel branch in the same step
+  if (!step) return [];
+  // A join consumes every arriving branch signal, so animate all of them.
+  if (step.arrivalTokens && step.arrivalTokens.length > 0) {
+    return step.arrivalTokens;
+  }
+  return (step.parallelSteps || []) // one token per parallel branch in the same step
     .map((visit) => visit.token)
     .filter((token): token is TokenPacketData => Boolean(token));
 }

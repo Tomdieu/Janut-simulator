@@ -78,6 +78,7 @@ interface PendingToken {
   branch?: SimulationStepRecord['branchTaken'];
   iteration?: number;
   vars?: Record<string, VariableValue>;
+  arrivalTokens?: TokenPacketData[];
 }
 
 export class SimulationCompiler {
@@ -733,11 +734,15 @@ export class SimulationCompiler {
             for (const arrivedToken of arrived.values()) {
               if (arrivedToken.vars) Object.assign(mergedVars, arrivedToken.vars);
             }
+            const arrivalTokens = [...arrived.values()]
+              .map((arrivedToken) => makeToken(arrivedToken))
+              .filter((arrivedToken): arrivedToken is TokenPacketData => Boolean(arrivedToken));
             ready.push({
               ...incoming,
               amount:
                 amounts.length > 0 ? round2(amounts.reduce((a, b) => a + b, 0)) : incoming.amount,
               vars: Object.keys(mergedVars).length > 0 ? mergedVars : incoming.vars,
+              arrivalTokens: arrivalTokens.length > 1 ? arrivalTokens : undefined,
             });
             joinArrivals.delete(target.id);
             continue;
@@ -1249,6 +1254,7 @@ export class SimulationCompiler {
         branchTaken,
         iterationNumber,
         token: makeToken(token),
+        arrivalTokens: token.arrivalTokens,
         summary,
         detail: [detail, ...issues.map((issue) => issue.message)].filter(Boolean).join(' '),
         mutations,
@@ -1279,6 +1285,10 @@ export class SimulationCompiler {
           (all, v) => all.concat(v.issues || []),
           []
         );
+        const arrivalTokens = waveVisits.reduce<TokenPacketData[]>(
+          (all, v) => (v.arrivalTokens ? all.concat(v.arrivalTokens) : all),
+          []
+        );
         steps.push({
           stepIndex: steps.length,
           nodeId: primary.nodeId,
@@ -1288,6 +1298,7 @@ export class SimulationCompiler {
           branchTaken: primary.branchTaken,
           iterationNumber: primary.iterationNumber,
           token: primary.token,
+          arrivalTokens: arrivalTokens.length > 1 ? arrivalTokens : undefined,
           parallelSteps: isParallelWave ? waveVisits : undefined,
           summary: isParallelWave
             ? `Parallel: ${waveVisits.map((v) => v.summary).join(' | ')}`

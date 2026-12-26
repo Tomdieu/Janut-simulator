@@ -307,6 +307,8 @@ export interface ParallelVisit extends ExecutionMetadata {
   branchTaken?: SimulationStepRecord['branchTaken'];
   iterationNumber?: number;
   token?: TokenPacketData;
+  /** All branch tokens consumed by a join node (so every outgoing signal is animated). */
+  arrivalTokens?: TokenPacketData[];
   summary: string;
   detail: string;
   mutations: StateMutation[];
@@ -322,6 +324,8 @@ export interface SimulationStepRecord extends ExecutionMetadata {
   branchTaken?: 'A' | 'B' | 'true' | 'false' | 'loop_body' | 'loop_exit' | 'parallel' | 'default';
   iterationNumber?: number;
   token?: TokenPacketData;
+  /** All branch tokens consumed by a join node (so every incoming signal is animated). */
+  arrivalTokens?: TokenPacketData[];
   /** When a fork branch wave runs several nodes at once, each visit is listed here. */
   parallelSteps?: ParallelVisit[];
   summary: string;

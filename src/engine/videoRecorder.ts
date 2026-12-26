@@ -319,7 +319,10 @@ export class SimulationVideoRecorder {
 
     // 4. Draw Edges
     const parallelVisits = currentStep?.parallelSteps || [];
-    const activeTokenItems: TokenPacketData[] = parallelVisits.length > 1
+    const arrivalTokens = currentStep?.arrivalTokens || [];
+    const activeTokenItems: TokenPacketData[] = arrivalTokens.length > 1
+      ? arrivalTokens
+      : parallelVisits.length > 1
       ? parallelVisits
           .map((visit) => visit.token)
           .filter((token): token is TokenPacketData => Boolean(token))

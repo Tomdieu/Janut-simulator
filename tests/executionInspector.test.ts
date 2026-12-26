@@ -300,6 +300,20 @@ test('template runs keep existing execution and record metadata', () => {
   assert.ok(visits.every((visit) => visit.summary.length > 0));
 });
 
+test('join step carries every arriving branch token', () => {
+  const template = TEMPLATES.find((item) => item.id === 'bank-transfer-parallel');
+  assert.ok(template);
+  const steps = SimulationCompiler.compileScene(template);
+  const joinStep = steps.find((step) => step.nodeId === 'join-settled');
+  assert.ok(joinStep);
+  assert.ok(joinStep?.arrivalTokens);
+  assert.deepEqual(
+    joinStep.arrivalTokens.map((token) => token.edgeId).sort(),
+    ['e-transfer-11', 'e-transfer-12']
+  );
+  assert.ok(joinStep.arrivalTokens.every((token) => token.toNodeId === 'join-settled'));
+});
+
 test('loop variables expose previous/current values and the modifying node', () => {
   const template = TEMPLATES.find((item) => item.id === 'subscription-billing-loop');
   assert.ok(template);
