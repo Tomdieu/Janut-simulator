@@ -6,8 +6,12 @@ import {
   SkipBack,
   RotateCcw,
   Gauge,
+  AlertCircle,
+  AlertTriangle,
 } from 'lucide-react';
 import { SimulationStepRecord } from '../../types/flow';
+import { branchLabelText } from './ExecutionDetailsCard';
+import { getStepStatus } from '../../engine/executionAnalysis';
 
 interface PlaybackDeckProps {
   status: 'idle' | 'running' | 'paused' | 'completed';
@@ -48,6 +52,7 @@ export const PlaybackDeck: React.FC<PlaybackDeckProps> = ({
   const isAtStart = currentStepIndex <= 0;
   const isAtEnd = currentStepIndex >= totalSteps - 1;
   const isRunning = status === 'running';
+  const currentStepStatus = currentStepRecord ? getStepStatus(currentStepRecord) : 'success';
 
   // Progress bar fill (0-100)
   const progressPct =
@@ -66,23 +71,51 @@ export const PlaybackDeck: React.FC<PlaybackDeckProps> = ({
       <div className="px-4 sm:px-5 py-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         {/* Left: step summary */}
         <div className="flex items-start gap-2.5 min-w-0 md:max-w-[340px] lg:max-w-[420px]">
-          <div className="w-7 h-7 rounded-md border border-line bg-subtle flex items-center justify-center shrink-0 mt-px">
-            <span className="w-1.5 h-1.5 rounded-full bg-accent" />
+          <div
+            className={`w-7 h-7 rounded-md border flex items-center justify-center shrink-0 mt-px ${
+              currentStepRecord && currentStepStatus === 'failed'
+                ? 'border-[#f2c2be] bg-danger-soft'
+                : currentStepRecord && currentStepStatus === 'warning'
+                ? 'border-[#ecd3a1] bg-warn-soft'
+                : 'border-line bg-subtle'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                currentStepRecord && currentStepStatus === 'failed'
+                  ? 'bg-danger'
+                  : currentStepRecord && currentStepStatus === 'warning'
+                  ? 'bg-warn'
+                  : 'bg-accent'
+              }`}
+            />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="text-[12.5px] font-medium text-ink truncate">
+              {currentStepRecord && currentStepStatus === 'failed' && (
+                <AlertCircle className="w-3.5 h-3.5 text-danger shrink-0" />
+              )}
+              {currentStepRecord && currentStepStatus === 'warning' && (
+                <AlertTriangle className="w-3.5 h-3.5 text-warn shrink-0" />
+              )}
+              <span
+                className={`text-[12.5px] font-medium truncate ${
+                  currentStepRecord && currentStepStatus === 'failed' ? 'text-danger' : 'text-ink'
+                }`}
+              >
                 {currentStepRecord ? currentStepRecord.summary : 'Ready to simulate'}
               </span>
               {currentStepRecord?.branchTaken && (
                 <span className="ds-badge ds-badge-accent shrink-0">
-                  {currentStepRecord.branchTaken === 'parallel'
-                    ? 'Parallel'
-                    : `Branch ${currentStepRecord.branchTaken}`}
+                  {branchLabelText(currentStepRecord.branchTaken)}
                 </span>
               )}
             </div>
-            <p className="text-[11.5px] text-muted truncate mt-0.5">
+            <p
+              className={`text-[11.5px] truncate mt-0.5 ${
+                currentStepRecord && currentStepStatus === 'failed' ? 'text-danger/80' : 'text-muted'
+              }`}
+            >
               {currentStepRecord
                 ? currentStepRecord.detail
                 : 'Press step or play to trace data through the model.'}

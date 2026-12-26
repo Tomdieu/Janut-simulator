@@ -572,11 +572,14 @@ export class SimulationVideoRecorder {
       ctx.fillText(desc, x + 12 * scale, y + headerH + 34 * scale);
     }
 
-    // Body: live state or payload
+    // Body: live state, operations, or value
     const currentState = liveState || (node as any).state;
+    const ops = (node as any).assignments as Array<{ target: string; expression: string }> | undefined;
     if (currentState && currentState.balance !== undefined) {
-      const cur = currentState.currency || '$';
-      const balStr = `${cur}${Number(currentState.balance).toFixed(2)}`;
+      const cur = typeof currentState.currency === 'string' ? currentState.currency : '';
+      const unit = !cur && typeof currentState.unit === 'string' ? ` ${currentState.unit}` : '';
+      const numVal = Number(currentState.balance);
+      const balStr = `${cur}${cur === '$' ? numVal.toFixed(2) : numVal}${unit}`;
       ctx.font = `600 ${Math.max(10, 12 * scale)}px "Geist Mono", monospace`;
       ctx.fillStyle = '#18181b';
       ctx.fillText(balStr, x + 12 * scale, y + h - 16 * scale);
@@ -587,9 +590,27 @@ export class SimulationVideoRecorder {
         ctx.textAlign = 'right';
         ctx.fillText(currentState.status, x + w - 12 * scale, y + h - 16 * scale);
       }
+    } else if (currentState && (node.type === 'data_store' || node.type === 'entity')) {
+      const firstEntry = Object.entries(currentState).find(
+        ([k, v]) =>
+          !['currency', 'unit', 'metadata', 'goal'].includes(k) &&
+          (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean')
+      );
+      if (firstEntry) {
+        ctx.font = `600 ${Math.max(10, 11 * scale)}px "Geist Mono", monospace`;
+        ctx.fillStyle = '#18181b';
+        ctx.fillText(`${firstEntry[0]}: ${String(firstEntry[1])}`, x + 12 * scale, y + h - 16 * scale);
+      }
+    } else if ((node.type === 'process' || node.type === 'action') && ops && ops.length > 0) {
+      const firstOp = `${ops[0].target || '?'} = ${ops[0].expression || '?'}`;
+      const suffix = ops.length > 1 ? ` (+${ops.length - 1})` : '';
+      ctx.font = `600 ${Math.max(9, 10.5 * scale)}px "Geist Mono", monospace`;
+      ctx.fillStyle = '#18181b';
+      ctx.fillText((firstOp + suffix).slice(0, 26), x + 12 * scale, y + h - 16 * scale);
     } else if ((node as any).valueAmount !== undefined) {
-      const cur = (node as any).currency || '$';
-      const valStr = `${cur}${(node as any).valueAmount}`;
+      const cur = typeof (node as any).currency === 'string' ? (node as any).currency : '';
+      const unit = !cur && node.unit ? ` ${node.unit}` : '';
+      const valStr = `${cur}${(node as any).valueAmount}${unit}`;
       ctx.font = `600 ${Math.max(10, 12 * scale)}px "Geist Mono", monospace`;
       ctx.fillStyle = '#18181b';
       ctx.fillText(valStr, x + 12 * scale, y + h - 16 * scale);

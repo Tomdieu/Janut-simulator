@@ -18,7 +18,7 @@
     <title>Janut Simulator — Visual Flow and System Logic Modeler</title>
     <meta
       name="description"
-      content="Build actors, branches, loops, and ledgers on a canvas, then step through every token, check live invariants, and record the run as video."
+      content="Build actors, branches, loops, and ledgers on a canvas, step through every token, check live invariants, and record your run as video."
     />
     <meta name="robots" content="index, follow" />
     <meta name="theme-color" content="#18181b" />
@@ -31,10 +31,17 @@
     />
     <meta
       property="og:description"
-      content="Build actors, branches, loops, and ledgers on a canvas, then step through every token, check live invariants, and record the run as video."
+      content="Build actors, branches, loops, and ledgers on a canvas, step through every token, check live invariants, and record your run as video."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://janut-simulator.vercel.app/" />
+    <meta property="og:image" content="https://janut-simulator.vercel.app/og-image.jpg" />
+    <meta property="og:image:width" content="1376" />
+    <meta property="og:image:height" content="768" />
+    <meta
+      property="og:image:alt"
+      content="Janut Simulator visual flow diagram with connected nodes, a decision branch, and moving tokens"
+    />
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
@@ -42,17 +49,50 @@
     />
     <meta
       name="twitter:description"
-      content="Build actors, branches, loops, and ledgers on a canvas, then step through every token, check live invariants, and record the run as video."
+      content="Build actors, branches, loops, and ledgers on a canvas, step through every token, check live invariants, and record your run as video."
     />
-    <script type="application/ld+json">
+    <meta name="twitter:image" content="https://janut-simulator.vercel.app/og-image.jpg" />
+    <meta
+      name="twitter:image:alt"
+      content="Janut Simulator visual flow diagram with connected nodes, a decision branch, and moving tokens"
+    />
+    <script type="application/ld+json" data-seo="jsonld">
       {
         "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
-        "name": "Janut Simulator",
-        "applicationCategory": "DesignApplication",
-        "operatingSystem": "Web",
-        "url": "https://janut-simulator.vercel.app/",
-        "description": "Visual discrete-event flow modeler and interactive simulation engine for tracing data, tokens, and state transitions."
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://janut-simulator.vercel.app/#website",
+            "url": "https://janut-simulator.vercel.app/",
+            "name": "Janut Simulator",
+            "description": "Visual discrete-event flow modeler and interactive simulation engine for tracing variables, tokens, invariants, and state transitions.",
+            "publisher": {
+              "@type": "Person",
+              "name": "Tomdieu Ivan",
+              "email": "ivan.tomdieu@gmail.com",
+              "url": "https://github.com/Tomdieu/Janut-simulator"
+            }
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://janut-simulator.vercel.app/#app",
+            "name": "Janut Simulator",
+            "url": "https://janut-simulator.vercel.app/",
+            "image": "https://janut-simulator.vercel.app/og-image.jpg",
+            "applicationCategory": "DesignApplication",
+            "operatingSystem": "All",
+            "browserRequirements": "Requires a modern web browser with JavaScript enabled.",
+            "description": "Build actors, branches, loops, variables, and ledgers on a canvas, then step through every token, check live invariants, and record the run as video.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "isPartOf": {
+              "@id": "https://janut-simulator.vercel.app/#website"
+            }
+          }
+        ]
       }
     </script>
     <meta

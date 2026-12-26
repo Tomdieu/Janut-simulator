@@ -1,11 +1,13 @@
 import React from 'react';
 import { Trash2, X } from 'lucide-react';
 import { FlowEdge, FlowNode } from '../../types/flow';
+import { AvailableVariableInfo, VariableChips } from './VariableChips';
 
 interface EdgeInspectorPanelProps {
   edge: FlowEdge;
   sourceNode?: FlowNode;
   targetNode?: FlowNode;
+  availableVariables?: AvailableVariableInfo[];
   canModify?: boolean;
   onUpdateEdge: (updated: FlowEdge) => void;
   onDeleteEdge: (edgeId: string) => void;
@@ -17,6 +19,7 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
   edge,
   sourceNode,
   targetNode,
+  availableVariables = [],
   canModify = true,
   onUpdateEdge,
   onDeleteEdge,
@@ -67,7 +70,7 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
             <label className="ds-label">Label</label>
             <input
               type="text"
-              placeholder="e.g. $100 pledge"
+              placeholder="e.g. approved, next step"
               value={edge.label || ''}
               onChange={(e) => handleChange({ label: e.target.value || undefined })}
               disabled={!canModify}
@@ -82,16 +85,19 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
             <label className="ds-label">Condition (optional)</label>
             <input
               type="text"
-              placeholder="store-fund.balance >= 500"
+              placeholder="score >= 80 or store.count > 0"
               value={edge.condition || ''}
               onChange={(e) => handleChange({ condition: e.target.value || undefined })}
               disabled={!canModify}
               className="ds-input ds-input-mono"
             />
             <p className="text-[11px] text-muted mt-1 leading-snug">
-              Used by multi-way decisions and guarded edges. Use <code>token.amount</code>,{' '}
-              <code>iteration</code>, or <code>store-id.field</code>.
+              Used by multi-way decisions and guarded edges. Use variable names,{' '}
+              <code>token.amount</code>, <code>iteration</code>, or <code>store-id.field</code>.
             </p>
+            <div className="mt-2">
+              <VariableChips variables={availableVariables} />
+            </div>
           </div>
 
           <label className="flex items-center gap-2 text-[12px] text-ink cursor-pointer">

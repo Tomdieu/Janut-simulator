@@ -9,6 +9,9 @@ import './lib/posthog';
 import { setSupabaseTokenGetter } from './lib/supabase';
 import { useAuthStore } from './store/useAuthStore';
 
+const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
+export const isClerkConfigured = Boolean(clerkPublishableKey);
+
 /** Connects Clerk (sign-in) to Supabase (data) and to the auth store. */
 function ClerkSupabaseBridge() {
   const { getToken } = useAuth();
@@ -69,15 +72,33 @@ function ClerkSupabaseBridge() {
   return null;
 }
 
+function GuestAuthInit() {
+  useEffect(() => {
+    void useAuthStore.getState().applyClerkUser(null);
+  }, []);
+  return null;
+}
+
+const appTree = (
+  <BrowserRouter>
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
+  </BrowserRouter>
+);
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ClerkProvider afterSignOutUrl="/">
-      <ClerkSupabaseBridge />
-      <BrowserRouter>
-        <ErrorBoundary>
-          <App />
-        </ErrorBoundary>
-      </BrowserRouter>
-    </ClerkProvider>
+    {clerkPublishableKey ? (
+      <ClerkProvider publishableKey={clerkPublishableKey} afterSignOutUrl="/">
+        <ClerkSupabaseBridge />
+        {appTree}
+      </ClerkProvider>
+    ) : (
+      <>
+        <GuestAuthInit />
+        {appTree}
+      </>
+    )}
   </StrictMode>
 );

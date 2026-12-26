@@ -4,7 +4,7 @@ import { ArrowRight, LogIn, UserPlus } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 import { UserMenu } from './UserMenu';
 
-type Section = 'home' | 'docs' | 'about' | 'dashboard';
+type Section = 'home' | 'docs' | 'about' | 'dashboard' | 'contact' | 'privacy' | 'terms';
 
 interface SiteHeaderProps {
   active?: Section;

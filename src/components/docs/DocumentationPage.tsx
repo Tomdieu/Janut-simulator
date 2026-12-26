@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SiteHeader } from '../SiteHeader';
+import { SiteFooter } from '../SiteFooter';
 import {
   ArrowRight,
   BookOpen,
@@ -1002,21 +1003,7 @@ net_pay.balance >= 0`}
         </div>
       </div>
 
-      {/* Footer */}
-      <footer className="border-t border-line">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <p className="text-[12px] text-muted">Janut Simulator documentation.</p>
-          <div className="flex items-center gap-4">
-            <Link to="/" className="text-[12px] text-ink hover:underline">
-              Back to home
-            </Link>
-            <span className="text-[11px] text-muted">|</span>
-            <Link to="/simulator" className="text-[12px] text-ink hover:underline">
-              Open simulator
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }
