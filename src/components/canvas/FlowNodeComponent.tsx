@@ -12,6 +12,7 @@ import {
   Flag,
   Move,
   Lock,
+  AlertCircle,
 } from 'lucide-react';
 import { FlowNode, FlowPort } from '../../types/flow';
 
@@ -19,6 +20,7 @@ interface FlowNodeComponentProps {
   node: FlowNode;
   isActive: boolean;
   isSelected: boolean;
+  hasError?: boolean;
   canModify?: boolean;
   onForkScene?: () => void;
   liveState?: Record<string, any>;
@@ -33,6 +35,7 @@ export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
   node,
   isActive,
   isSelected,
+  hasError = false,
   canModify = true,
   onForkScene,
   liveState,
@@ -125,7 +128,11 @@ export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
         canModify ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
       } ${
         isActive
-          ? 'border-accent ring-2 ring-accent/25 shadow-[0_4px_16px_-4px_rgba(11,108,240,0.35)]'
+          ? hasError
+            ? 'border-danger ring-2 ring-danger/25 shadow-[0_4px_16px_-4px_rgba(200,37,26,0.35)]'
+            : 'border-accent ring-2 ring-accent/25 shadow-[0_4px_16px_-4px_rgba(11,108,240,0.35)]'
+          : hasError
+          ? 'border-danger ring-1 ring-danger/20 shadow-[0_1px_2px_rgba(200,37,26,0.08)]'
           : isSelected
           ? 'border-ink ring-1 ring-ink/15 shadow-md'
           : 'border-line hover:border-line-strong shadow-[0_1px_2px_rgba(0,0,0,0.04)]'
@@ -164,7 +171,9 @@ export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
 
       {/* Header */}
       <div
-        className={`px-3 py-2 rounded-t-[7px] border-b border-line bg-subtle flex items-center justify-between ${
+        className={`px-3 py-2 rounded-t-[7px] border-b ${
+          hasError ? 'border-[#f2c2be] bg-danger-soft/60' : 'border-line bg-subtle'
+        } flex items-center justify-between ${
           canModify ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
         }`}
       >
@@ -184,30 +193,37 @@ export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          {canModify ? (
-            <button
-              title="Delete node"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete(node.id);
-              }}
-              className="p-0.5 text-faint hover:text-danger transition-colors rounded"
-            >
-              <Trash2 className="w-3 h-3" />
-            </button>
-          ) : onForkScene ? (
-            <button
-              title="Fork to edit this node"
-              onClick={(e) => {
-                e.stopPropagation();
-                onForkScene();
-              }}
-              className="p-0.5 text-muted hover:text-ink transition-colors rounded"
-            >
-              <GitFork className="w-3 h-3" />
-            </button>
-          ) : null}
+        <div className="flex items-center gap-1">
+          {hasError && (
+            <span title="This node failed during execution" className="inline-flex shrink-0">
+              <AlertCircle className="w-3.5 h-3.5 text-danger" />
+            </span>
+          )}
+          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            {canModify ? (
+              <button
+                title="Delete node"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete(node.id);
+                }}
+                className="p-0.5 text-faint hover:text-danger transition-colors rounded"
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
+            ) : onForkScene ? (
+              <button
+                title="Fork to edit this node"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onForkScene();
+                }}
+                className="p-0.5 text-muted hover:text-ink transition-colors rounded"
+              >
+                <GitFork className="w-3 h-3" />
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
 

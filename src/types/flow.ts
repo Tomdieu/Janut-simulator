@@ -229,7 +229,47 @@ export interface TokenPacketData {
   isParallel?: boolean;
 }
 
-export interface ParallelVisit {
+/** Structured problem found while compiling or executing a node. */
+export type ExecutionIssueCategory =
+  | 'execution_error'       // runtime failure while evaluating/updating something
+  | 'invalid_configuration' // the node/model is configured incorrectly
+  | 'failed_condition';     // a condition expression could not be evaluated
+
+export interface ExecutionIssue {
+  severity: 'error' | 'warning';
+  category: ExecutionIssueCategory;
+  message: string;
+}
+
+export type NodeExecutionStatus = 'success' | 'warning' | 'failed';
+
+/** Details of a conditional branch evaluation performed by the engine. */
+export interface ConditionEvaluation {
+  ruleType?: string;
+  expression: string;
+  /** Boolean outcome when the rule evaluates to true/false. Undefined for splits. */
+  result?: boolean;
+  /** Human-readable description of the chosen branch/outcome. */
+  outcomeText: string;
+  branchTaken?: SimulationStepRecord['branchTaken'];
+  branchLabel?: string;
+  error?: string;
+}
+
+export interface ExecutionMetadata {
+  status?: NodeExecutionStatus;
+  /** Values received by the node (incoming token, iteration, variables). */
+  inputValues?: Record<string, any>;
+  /** Values produced by the node (outgoing amount, next nodes, iteration). */
+  outputValues?: Record<string, any>;
+  issues?: ExecutionIssue[];
+  conditionEvaluation?: ConditionEvaluation;
+  durationMs?: number;
+  /** Runtime variables visible after this node ran. */
+  variables?: Record<string, number>;
+}
+
+export interface ParallelVisit extends ExecutionMetadata {
   nodeId: string;
   nodeTitle: string;
   nodeType: FlowNodeType;
@@ -243,7 +283,7 @@ export interface ParallelVisit {
   activeSwimlaneId?: string;
 }
 
-export interface SimulationStepRecord {
+export interface SimulationStepRecord extends ExecutionMetadata {
   stepIndex: number;
   nodeId: string;
   nodeTitle: string;
@@ -261,8 +301,10 @@ export interface SimulationStepRecord {
   activeSwimlaneId?: string;
 }
 
+export type SimulationStatus = 'idle' | 'running' | 'paused' | 'completed';
+
 export interface SimulationEngineState {
-  status: 'idle' | 'running' | 'paused' | 'completed';
+  status: SimulationStatus;
   currentStepIndex: number;
   activeNodeId: string | null;
   activeEdgeId: string | null;

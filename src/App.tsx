@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Scene, FlowNode, FlowEdge, FlowNodeType, SimulationStepRecord, TokenPacketData } from './types/flow';
 import { TEMPLATES } from './data/defaultTemplates';
 import { SimulationCompiler } from './engine/simulationEngine';
+import { getFailedNodeIds } from './engine/executionAnalysis';
 import { Header } from './components/Header';
 import { PaletteToolbar } from './components/panels/PaletteToolbar';
 import { FlowCanvas } from './components/canvas/FlowCanvas';
@@ -1035,6 +1036,7 @@ export default function App() {
   const selectedNode = scene.nodes.find((n) => n.id === selectedNodeId) || null;
   const selectedEdge = scene.edges.find((e) => e.id === selectedEdgeId) || null;
   const currentStepRecord = stepRecords[currentStepIndex];
+  const failedNodeIds = getFailedNodeIds(stepRecords, currentStepIndex);
 
   // View: Landing Page
   if (currentView === 'landing') {
@@ -1260,6 +1262,7 @@ export default function App() {
             activeToken={activeToken}
             parallelTokens={parallelTokens}
             liveEntitiesState={liveEntitiesState}
+            failedNodeIds={failedNodeIds}
             selectedNodeId={selectedNodeId}
             selectedEdgeId={selectedEdgeId}
             canModify={canModify}
@@ -1288,6 +1291,7 @@ export default function App() {
           liveEntitiesState={liveEntitiesState}
           stepRecords={stepRecords}
           currentStepIndex={currentStepIndex}
+          simulationStatus={status}
           activeNodeId={activeNodeId}
           canModify={canModify}
           onForkScene={handleForkCurrentScene}

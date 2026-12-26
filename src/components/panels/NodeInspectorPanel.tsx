@@ -1,11 +1,17 @@
 import React from 'react';
 import { Trash2, X } from 'lucide-react';
-import { FlowNode, Swimlane } from '../../types/flow';
+import { FlowNode, SimulationStepRecord, Swimlane } from '../../types/flow';
+import { getNodeExecutions } from '../../engine/executionAnalysis';
+import { ExecutionDetailsCard, ExecutionStatusBadge } from './ExecutionDetailsCard';
 
 interface NodeInspectorPanelProps {
   node: FlowNode;
   swimlanes?: Swimlane[];
   canModify?: boolean;
+  stepRecords?: SimulationStepRecord[];
+  currentStepIndex?: number;
+  onSelectStep?: (stepIndex: number) => void;
+  onInspectStateBefore?: (stepIndex: number) => void;
   onUpdateNode: (updated: FlowNode) => void;
   onDeleteNode: (id: string) => void;
   onClose: () => void;
@@ -16,11 +22,17 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
   node,
   swimlanes,
   canModify = true,
+  stepRecords = [],
+  currentStepIndex = 0,
+  onSelectStep,
+  onInspectStateBefore,
   onUpdateNode,
   onDeleteNode,
   onClose,
   onForkScene,
 }) => {
+  const executions = getNodeExecutions(stepRecords, node.id, currentStepIndex);
+  const latestExecution = executions[executions.length - 1];
   const handleChange = (fields: Partial<FlowNode>) => {
     if (!canModify) return;
     onUpdateNode({ ...node, ...fields } as FlowNode);
@@ -58,6 +70,58 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
             )}
           </div>
         )}
+
+        {/* Live execution details for this node */}
+        <div className="space-y-3 pb-4 border-b border-line">
+          <div className="flex items-center justify-between gap-2">
+            <div className="ds-eyebrow">Live execution</div>
+            {latestExecution && <ExecutionStatusBadge status={latestExecution.status} />}
+          </div>
+          {latestExecution ? (
+            <>
+              <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+                <span>
+                  Ran {executions.length} time{executions.length === 1 ? '' : 's'} · latest at
+                  step {latestExecution.stepIndex + 1}
+                </span>
+                {executions.length > 1 && (
+                  <span className="flex items-center gap-1">
+                    {executions.slice(-5).map((execution) => (
+                      <button
+                        key={`${execution.stepIndex}-${execution.nodeId}`}
+                        type="button"
+                        onClick={() => onSelectStep?.(execution.stepIndex)}
+                        title={`Jump to step ${execution.stepIndex + 1}`}
+                        className={`w-5 h-5 rounded-full border font-mono text-[9.5px] transition-colors ${
+                          execution === latestExecution
+                            ? 'bg-accent border-accent text-white'
+                            : 'bg-panel border-line text-muted hover:border-line-strong'
+                        }`}
+                      >
+                        {execution.stepIndex + 1}
+                      </button>
+                    ))}
+                  </span>
+                )}
+              </div>
+              <ExecutionDetailsCard
+                visit={latestExecution}
+                stepLabel={`Step ${latestExecution.stepIndex + 1}`}
+                hideNodeHeader
+                onSelectStep={onSelectStep}
+                onInspectStateBefore={onInspectStateBefore}
+              />
+            </>
+          ) : (
+            <p className="text-[11.5px] text-muted leading-relaxed">
+              {stepRecords.length === 0
+                ? 'No compiled steps yet.'
+                : 'This node has not run up to the current step.'}{' '}
+              Step or play the simulation to inspect its inputs, outputs, condition result, and
+              errors.
+            </p>
+          )}
+        </div>
 
         {/* Basic fields */}
         <div className="space-y-3">

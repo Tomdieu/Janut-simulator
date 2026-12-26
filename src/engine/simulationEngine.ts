@@ -19,11 +19,35 @@ import {
   StateMutation,
   TokenPacketData,
   ValidationIssue,
+  ExecutionIssue,
+  ExecutionIssueCategory,
+  NodeExecutionStatus,
+  ConditionEvaluation,
 } from '../types/flow';
 import { evaluateExpression, truthy, valueToText } from './expression';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const formatAmount = (n: number) => valueToText(round2(n));
+const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+export const issueSeverity = (category: ExecutionIssueCategory): 'error' | 'warning' =>
+  category === 'invalid_configuration' ? 'warning' : 'error';
+
+export const makeExecutionIssue = (
+  category: ExecutionIssueCategory,
+  message: string
+): ExecutionIssue => ({
+  severity: issueSeverity(category),
+  category,
+  message,
+});
+
+export const deriveExecutionStatus = (issues: ExecutionIssue[]): NodeExecutionStatus =>
+  issues.some((issue) => issue.severity === 'error')
+    ? 'failed'
+    : issues.length > 0
+    ? 'warning'
+    : 'success';
 
 interface PendingToken {
   nodeId: string;
@@ -822,20 +846,30 @@ export class SimulationCompiler {
       token: { amount?: number; label?: string; vars?: Record<string, number> },
       iteration: number | undefined,
       mutations: StateMutation[],
-      notes: string[]
+      issues: ExecutionIssue[]
     ) => {
       (node.assignments || []).forEach((assignment) => {
         const target = (assignment.target || '').trim().replace(/^state\./, '');
         const dot = target.indexOf('.');
         if (dot <= 0 || dot === target.length - 1) {
-          notes.push(`Update skipped: target "${assignment.target}" must look like nodeId.field.`);
+          issues.push(
+            makeExecutionIssue(
+              'invalid_configuration',
+              `Update skipped: target "${assignment.target}" must look like nodeId.field.`
+            )
+          );
           return;
         }
         const storeId = target.slice(0, dot);
         const field = target.slice(dot + 1);
         const store = state[storeId];
         if (!store) {
-          notes.push(`Update skipped: no data store with id "${storeId}".`);
+          issues.push(
+            makeExecutionIssue(
+              'invalid_configuration',
+              `Update skipped: no data store with id "${storeId}".`
+            )
+          );
           return;
         }
         const extra: Record<string, number | string | boolean> = {
@@ -859,7 +893,12 @@ export class SimulationCompiler {
           extra,
         });
         if (!result.ok) {
-          notes.push(`Update ${assignment.target} failed: ${result.error}.`);
+          issues.push(
+            makeExecutionIssue(
+              'execution_error',
+              `Update ${assignment.target} failed: ${result.error}.`
+            )
+          );
           return;
         }
         const previous = store[field];
@@ -914,7 +953,7 @@ export class SimulationCompiler {
       edges: FlowEdge[],
       token: { amount?: number; label?: string; vars?: Record<string, number> },
       iteration: number | undefined,
-      notes: string[]
+      issues: ExecutionIssue[]
     ): FlowEdge[] => {
       if (!edges.some((e) => e.condition || e.isDefault)) return uniqueByTarget(edges);
       const ctx = { state, token, iteration, extra: token.vars };
@@ -923,7 +962,12 @@ export class SimulationCompiler {
         if (!e.condition) return;
         const res = evaluateExpression(e.condition, ctx);
         if (!res.ok) {
-          notes.push(`Edge "${e.label || e.id}" condition failed: ${res.error}.`);
+          issues.push(
+            makeExecutionIssue(
+              'failed_condition',
+              `Edge "${e.label || e.id}" condition failed: ${res.error}.`
+            )
+          );
           return;
         }
         if (truthy(res.value)) matched.push(e);
@@ -975,6 +1019,7 @@ export class SimulationCompiler {
       const waveVisits: ParallelVisit[] = [];
       const waveParallelNext: PendingToken[] = [];
       let stopNow = false;
+      const waveStartedAt = nowMs();
 
       for (const token of ready) {
       const node = nodeMap.get(token.nodeId);
@@ -988,9 +1033,21 @@ export class SimulationCompiler {
         break;
       }
 
+      const nodeStartedAt = nowMs();
       const incomingToken = { amount: token.amount, label: token.label, vars: token.vars };
       const mutations: StateMutation[] = [];
-      const notes: string[] = [];
+      const issues: ExecutionIssue[] = [];
+      let conditionEvaluation: ConditionEvaluation | undefined;
+      let effectiveVars: Record<string, number> | undefined = token.vars
+        ? { ...token.vars }
+        : undefined;
+      const inputValues: Record<string, any> = {};
+      if (token.amount !== undefined) inputValues.amount = token.amount;
+      if (token.label !== undefined) inputValues.label = token.label;
+      if (token.iteration !== undefined) inputValues.iteration = token.iteration;
+      if (token.vars && Object.keys(token.vars).length > 0) {
+        inputValues.variables = { ...token.vars };
+      }
       let summary = node.title;
       let detail = node.description || '';
       let branchTaken: SimulationStepRecord['branchTaken'];
@@ -1042,14 +1099,14 @@ export class SimulationCompiler {
           { amount: outAmount ?? token.amount, label: token.label, vars: token.vars },
           iterationNumber,
           mutations,
-          notes
+          issues
         );
         const unit = node.unit || (node as any).currency || '';
         summary = `Process: ${node.title}${
           outAmount !== undefined ? ` (${formatAmount(outAmount)}${unit})` : ''
         }`;
         detail = node.description || 'Runs the process and passes its data to the next node.';
-        guardedEdges(outgoingOf(node.id), incomingToken, iterationNumber, notes).forEach((e) =>
+        guardedEdges(outgoingOf(node.id), incomingToken, iterationNumber, issues).forEach((e) =>
           dispatches.push(edgeToken(e, outAmount, undefined, iterationNumber))
         );
       } else if (node.type === 'input_output') {
@@ -1065,7 +1122,7 @@ export class SimulationCompiler {
           { amount: outAmount ?? token.amount, label: token.label, vars: token.vars },
           iterationNumber,
           mutations,
-          notes
+          issues
         );
         const isOutput = (node as any).ioType === 'output';
         const unit = node.unit || (node as any).currency || '';
@@ -1073,7 +1130,7 @@ export class SimulationCompiler {
           outAmount !== undefined ? ` (${formatAmount(outAmount)}${unit})` : ''
         }`;
         detail = node.description || 'External data enters or leaves the flow here.';
-        guardedEdges(outgoingOf(node.id), incomingToken, iterationNumber, notes).forEach((e) =>
+        guardedEdges(outgoingOf(node.id), incomingToken, iterationNumber, issues).forEach((e) =>
           dispatches.push(edgeToken(e, outAmount, undefined, iterationNumber))
         );
       } else if (node.type === 'data_store' || node.type === 'entity') {
@@ -1100,7 +1157,7 @@ export class SimulationCompiler {
               deltaText: `${token.amount >= 0 ? '+' : ''}${formatAmount(token.amount)}`,
             });
           }
-          applyAssignments(node, incomingToken, iterationNumber, mutations, notes);
+          applyAssignments(node, incomingToken, iterationNumber, mutations, issues);
           summary = `Data store: ${node.title}${
             store.balance !== undefined ? ` → balance ${formatAmount(Number(store.balance))}` : ''
           }`;
@@ -1108,13 +1165,13 @@ export class SimulationCompiler {
         } else {
           summary = `Data store: ${node.title}`;
         }
-        guardedEdges(outgoingOf(node.id), incomingToken, iterationNumber, notes).forEach((e) =>
+        guardedEdges(outgoingOf(node.id), incomingToken, iterationNumber, issues).forEach((e) =>
           dispatches.push(edgeToken(e, outAmount, undefined, iterationNumber))
         );
       } else if (node.type === 'decision' || node.type === 'condition') {
         const edges = outgoingOf(node.id);
         const rule = (node as any).ruleType || 'percentage_split';
-        applyAssignments(node, incomingToken, iterationNumber, mutations, notes);
+        applyAssignments(node, incomingToken, iterationNumber, mutations, issues);
 
         if (rule === 'percentage_split') {
           const pctA = Number((node as any).splitPercentageA ?? 50);
@@ -1137,6 +1194,13 @@ export class SimulationCompiler {
           if (edgeA) dispatches.push(edgeToken(edgeA, amountA, 'A', iterationNumber));
           if (edgeB) dispatches.push(edgeToken(edgeB, amountB, 'B', iterationNumber));
           branchTaken = 'A';
+          conditionEvaluation = {
+            ruleType: 'percentage_split',
+            expression: `split ${pctA}% / ${pctB}%`,
+            outcomeText: `Splits the payload across branch A (${pctA}%) and branch B (${pctB}%)`,
+            branchTaken: 'A',
+            branchLabel: edgeA?.label || nodeMap.get(edgeA?.targetNodeId || '')?.title,
+          };
           summary = `Split ${pctA}% / ${pctB}%: ${node.title}`;
           detail =
             base !== undefined
@@ -1148,7 +1212,7 @@ export class SimulationCompiler {
           rule === 'multi_way' ||
           (!(node as any).conditionExpression && edges.some((e) => e.condition || e.isDefault))
         ) {
-          const chosen = guardedEdges(edges, incomingToken, iterationNumber, notes)[0];
+          const chosen = guardedEdges(edges, incomingToken, iterationNumber, issues)[0];
           if (chosen) {
             const isCondition = Boolean(chosen.condition);
             branchTaken = isCondition ? 'true' : 'default';
@@ -1159,13 +1223,39 @@ export class SimulationCompiler {
             detail = isCondition
               ? `Edge condition "${chosen.condition}" matched.`
               : 'No condition matched. Took the default edge.';
+            conditionEvaluation = {
+              ruleType: rule,
+              expression: chosen.condition || chosen.label || 'default edge',
+              result: isCondition ? true : undefined,
+              outcomeText: isCondition
+                ? `Condition matched → took "${chosen.label || nodeMap.get(chosen.targetNodeId)?.title || 'next'}"`
+                : 'No condition matched → took the default edge',
+              branchTaken,
+              branchLabel: chosen.label || nodeMap.get(chosen.targetNodeId)?.title,
+            };
           } else {
             summary = `Decision: ${node.title}`;
             detail = 'No branch condition matched and no default edge exists.';
+            issues.push(
+              makeExecutionIssue(
+                'invalid_configuration',
+                'No branch condition matched and no default edge exists.'
+              )
+            );
+            conditionEvaluation = {
+              ruleType: rule,
+              expression:
+                edges
+                  .map((e) => (e.condition ? `[${e.label || 'edge'}] ${e.condition}` : e.isDefault ? '[default]' : ''))
+                  .filter(Boolean)
+                  .join(' · ') || '(no edge conditions)',
+              outcomeText: 'No branch condition matched and no default edge exists',
+            };
           }
         } else {
           let result = false;
           let conditionText = '';
+          let conditionError: string | undefined;
           if ((node as any).conditionExpression) {
             conditionText = String((node as any).conditionExpression);
             const res = evaluateExpression(conditionText, {
@@ -1177,7 +1267,13 @@ export class SimulationCompiler {
             if (res.ok) {
               result = truthy(res.value);
             } else {
-              notes.push(`Condition "${conditionText}" failed: ${res.error}.`);
+              conditionError = res.error;
+              issues.push(
+                makeExecutionIssue(
+                  'failed_condition',
+                  `Condition "${conditionText}" failed: ${res.error}.`
+                )
+              );
             }
           } else if (rule === 'threshold') {
             const varName = String((node as any).thresholdVariable || 'token.amount');
@@ -1193,10 +1289,18 @@ export class SimulationCompiler {
             if (res.ok) {
               result = truthy(res.value);
             } else {
-              notes.push(`Threshold "${conditionText}" failed: ${res.error}.`);
+              conditionError = res.error;
+              issues.push(
+                makeExecutionIssue(
+                  'failed_condition',
+                  `Threshold "${conditionText}" failed: ${res.error}.`
+                )
+              );
             }
           } else {
-            notes.push('No condition set. Took the true branch.');
+            issues.push(
+              makeExecutionIssue('invalid_configuration', 'No condition set. Took the true branch.')
+            );
             result = true;
           }
 
@@ -1210,6 +1314,22 @@ export class SimulationCompiler {
           if (edge) dispatches.push(edgeToken(edge, outAmount, branchTaken, iterationNumber));
           summary = `${result ? 'True' : 'False'}: ${node.title}`;
           detail = `${conditionText || 'No condition'} → ${result ? 'true' : 'false'}.`;
+          const branchLabel = edge?.label || nodeMap.get(edge?.targetNodeId || '')?.title;
+          conditionEvaluation = {
+            ruleType: rule,
+            expression: conditionText || '(no condition)',
+            result,
+            outcomeText: conditionError
+              ? `Condition could not be evaluated; fell back to ${result ? 'TRUE' : 'FALSE'}${
+                  branchLabel ? ` (${branchLabel})` : ''
+                }`
+              : `${result ? 'TRUE' : 'FALSE'} branch selected${
+                  branchLabel ? ` → ${branchLabel}` : ''
+                }`,
+            branchTaken,
+            branchLabel,
+            error: conditionError,
+          };
         }
       } else if (node.type === 'loop') {
         const edges = outgoingOf(node.id);
@@ -1243,7 +1363,10 @@ export class SimulationCompiler {
             : '';
         const loopVars: Record<string, number> = { ...(token.vars || {}) };
         if (varName) loopVars[varName] = nextIteration;
+        effectiveVars = loopVars;
         const condition = String((node as any).loopCondition || '').trim();
+        let loopConditionResult: boolean | undefined;
+        let loopConditionError: string | undefined;
         if (!shouldExit && condition) {
           const res = evaluateExpression(condition, {
             state,
@@ -1253,11 +1376,17 @@ export class SimulationCompiler {
           });
           if (res.ok) {
             const exitNow = truthy(res.value);
+            loopConditionResult = exitNow;
             conditionNote = `Exit condition "${condition}" → ${exitNow ? 'true' : 'false'} (iteration ${nextIteration}).`;
             shouldExit = exitNow;
           } else {
+            loopConditionError = res.error;
             conditionNote = `Exit condition "${condition}" is not an expression and was ignored. Iteration limit applies.`;
+            issues.push(makeExecutionIssue('invalid_configuration', conditionNote));
           }
+        } else if (!condition && !shouldExit) {
+          // No explicit condition: the loop runs until maxIterations is reached.
+          loopConditionResult = undefined;
         }
 
         if (shouldExit) {
@@ -1270,6 +1399,15 @@ export class SimulationCompiler {
           }
           summary = `Loop exit: ${node.title} (iteration ${nextIteration} of ${maxIterations})`;
           detail = conditionNote || `Max iterations (${maxIterations}) reached.`;
+          conditionEvaluation = {
+            ruleType: 'loop',
+            expression: condition || `max iterations (${maxIterations})`,
+            result: loopConditionResult ?? (condition ? undefined : true),
+            outcomeText: conditionNote || `Max iterations (${maxIterations}) reached → exit loop`,
+            branchTaken,
+            branchLabel: exitEdge?.label,
+            error: loopConditionError,
+          };
         } else {
           loopCounters.set(node.id, nextIteration);
           if (continueEdge) {
@@ -1282,6 +1420,17 @@ export class SimulationCompiler {
           detail =
             conditionNote ||
             `Runs the loop body. Iteration ${nextIteration} of ${maxIterations}.`;
+          conditionEvaluation = {
+            ruleType: 'loop',
+            expression: condition || `max iterations (${maxIterations})`,
+            result: loopConditionResult,
+            outcomeText:
+              conditionNote ||
+              `Continue loop (iteration ${nextIteration} of ${maxIterations})`,
+            branchTaken,
+            branchLabel: continueEdge?.label,
+            error: loopConditionError,
+          };
         }
       } else if (node.type === 'fork_join') {
         const edges = outgoingOf(node.id);
@@ -1300,12 +1449,26 @@ export class SimulationCompiler {
         }
       } else {
         // Actor or unknown node type: pass the token through.
-        applyAssignments(node, incomingToken, iterationNumber, mutations, notes);
+        applyAssignments(node, incomingToken, iterationNumber, mutations, issues);
         summary = node.title;
         detail = node.description || `Runs "${node.title}".`;
-        guardedEdges(outgoingOf(node.id), incomingToken, iterationNumber, notes).forEach((e) =>
+        guardedEdges(outgoingOf(node.id), incomingToken, iterationNumber, issues).forEach((e) =>
           dispatches.push(edgeToken(e, outAmount, undefined, iterationNumber))
         );
+      }
+
+      const durationMs = nowMs() - nodeStartedAt;
+      const outputValues: Record<string, any> = {};
+      if (outAmount !== undefined) outputValues.amount = outAmount;
+      if (iterationNumber !== undefined) outputValues.iteration = iterationNumber;
+      if (dispatches.length > 0) {
+        outputValues.nextSteps = dispatches.map((d) => ({
+          nodeId: d.nodeId,
+          title: nodeMap.get(d.nodeId)?.title || d.nodeId,
+          ...(d.label ? { label: d.label } : {}),
+          ...(d.branch ? { branch: d.branch } : {}),
+          ...(d.amount !== undefined ? { amount: d.amount } : {}),
+        }));
       }
 
       waveVisits.push({
@@ -1317,9 +1480,19 @@ export class SimulationCompiler {
         iterationNumber,
         token: makeToken(token),
         summary,
-        detail: [detail, ...notes].filter(Boolean).join(' '),
+        detail: [detail, ...issues.map((issue) => issue.message)].filter(Boolean).join(' '),
         mutations,
         activeSwimlaneId: node.swimlaneId,
+        status: deriveExecutionStatus(issues),
+        inputValues: Object.keys(inputValues).length > 0 ? inputValues : undefined,
+        outputValues: Object.keys(outputValues).length > 0 ? outputValues : undefined,
+        issues,
+        conditionEvaluation,
+        durationMs,
+        variables:
+          effectiveVars && Object.keys(effectiveVars).length > 0
+            ? { ...effectiveVars }
+            : undefined,
       });
 
       const isForkNode =
@@ -1336,6 +1509,10 @@ export class SimulationCompiler {
       if (waveVisits.length > 0) {
         const primary = waveVisits[0];
         const isParallelWave = waveVisits.length > 1;
+        const stepIssues = waveVisits.reduce<ExecutionIssue[]>(
+          (all, v) => all.concat(v.issues || []),
+          []
+        );
         steps.push({
           stepIndex: steps.length,
           nodeId: primary.nodeId,
@@ -1355,6 +1532,13 @@ export class SimulationCompiler {
           mutations: waveVisits.reduce<StateMutation[]>((all, v) => all.concat(v.mutations), []),
           entitySnapshot: JSON.parse(JSON.stringify(state)),
           activeSwimlaneId: primary.activeSwimlaneId,
+          status: deriveExecutionStatus(stepIssues),
+          inputValues: primary.inputValues,
+          outputValues: primary.outputValues,
+          issues: stepIssues,
+          conditionEvaluation: primary.conditionEvaluation,
+          durationMs: nowMs() - waveStartedAt,
+          variables: primary.variables,
         });
       }
 
@@ -1367,20 +1551,24 @@ export class SimulationCompiler {
       }
     }
 
-    if (queue.length > 0 || parallelGroup.length > 0) {
+    if (queue.length > 0 || parallelGroup.length > 0 || stoppedReason) {
       const last = nodeMap.get(steps[steps.length - 1]?.nodeId || '') || nodeMap.get(seeds[0]);
+      const stopMessage =
+        stoppedReason ||
+        `Stopped after ${MAX_STEPS} steps. Check for a loop without a loop node or an exit condition.`;
       steps.push({
         stepIndex: steps.length,
         nodeId: last?.id || '',
         nodeTitle: last?.title || 'Simulation',
         nodeType: last?.type || 'process',
         summary: 'Simulation stopped',
-        detail:
-          stoppedReason ||
-          `Stopped after ${MAX_STEPS} steps. Check for a loop without a loop node or an exit condition.`,
+        detail: stopMessage,
         mutations: [],
         entitySnapshot: JSON.parse(JSON.stringify(state)),
         activeSwimlaneId: last?.swimlaneId,
+        status: 'failed',
+        issues: [makeExecutionIssue('execution_error', stopMessage)],
+        durationMs: 0,
       });
     }
 

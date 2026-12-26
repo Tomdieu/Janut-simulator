@@ -33,6 +33,7 @@ interface FlowCanvasProps {
   activeToken: TokenPacketData | null;
   parallelTokens?: TokenPacketData[];
   liveEntitiesState: Record<string, Record<string, any>>;
+  failedNodeIds?: string[];
   selectedNodeId: string | null;
   selectedEdgeId: string | null;
   canModify?: boolean;
@@ -55,6 +56,7 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
   activeToken,
   parallelTokens,
   liveEntitiesState,
+  failedNodeIds,
   selectedNodeId,
   selectedEdgeId,
   canModify = true,
@@ -778,6 +780,7 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
           {scene.nodes.map((node) => {
             const isNodeActive = activeNodeSet.has(node.id);
             const isNodeSelected = node.id === selectedNodeId;
+            const hasError = Boolean(failedNodeIds?.includes(node.id));
             const liveState = liveEntitiesState[node.id];
 
             return (
@@ -786,6 +789,7 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
                 node={node}
                 isActive={isNodeActive}
                 isSelected={isNodeSelected}
+                hasError={hasError}
                 canModify={canModify}
                 onForkScene={onForkScene}
                 liveState={liveState}
