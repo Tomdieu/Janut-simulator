@@ -17,6 +17,7 @@ import {
   getOgImageUrl,
   type SeoPage,
 } from '../src/data/seoPages';
+import { buildStaticHtml } from '../src/data/seoStaticContent';
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = resolve(rootDir, 'dist');
@@ -99,7 +100,21 @@ function renderHtmlForPage(template: string, page: SeoPage): string {
   out = replaceMetaTag(out, 'name', 'twitter:image', imageUrl);
   out = replaceMetaTag(out, 'name', 'twitter:image:alt', OG_IMAGE_ALT);
   out = replaceJsonLd(out, buildJsonLd(page, baseUrl));
+  out = injectStaticContent(out, page.path);
   return out;
+}
+
+/**
+ * Puts readable text inside #root. Crawlers that do not run JavaScript get the page
+ * summary; React replaces this block when the app mounts.
+ */
+function injectStaticContent(html: string, path: string): string {
+  const block = buildStaticHtml(path);
+  if (!block) return html;
+  return html.replace(
+    '<div id="root"></div>',
+    `<div id="root"><div data-prerender="true">${block}</div></div>`
+  );
 }
 
 const template = readFileSync(resolve(distDir, 'index.html'), 'utf8');
