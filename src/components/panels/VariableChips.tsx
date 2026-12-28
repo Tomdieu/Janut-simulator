@@ -6,7 +6,7 @@ import { isValidVariableName } from '../../engine/expression';
 export interface AvailableVariableInfo {
   name: string;
   source: 'scene' | 'input' | 'loop' | 'assigned';
-  type?: 'number' | 'string' | 'boolean';
+  type?: 'number' | 'string' | 'boolean' | 'object';
 }
 
 export function collectAvailableVariables(scene: Scene): AvailableVariableInfo[] {
