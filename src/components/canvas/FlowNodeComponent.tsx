@@ -13,6 +13,7 @@ import {
   Move,
   Lock,
   AlertCircle,
+  Globe,
 } from 'lucide-react';
 import { FlowNode, FlowPort } from '../../types/flow';
 
@@ -86,6 +87,12 @@ export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
           icon: <Database className="w-3 h-3 text-[#0e7490]" />,
           badgeText: 'Data store',
           tone: 'text-[#0e7490]',
+        };
+      case 'http_request':
+        return {
+          icon: <Globe className="w-3 h-3 text-[#0369a1]" />,
+          badgeText: `HTTP ${(node as any).request?.method || 'GET'}`,
+          tone: 'text-[#0369a1]',
         };
       case 'fork_join':
         return {
@@ -322,6 +329,20 @@ export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
             <div className="truncate text-muted">{(node as any).loopCondition}</div>
           </div>
         )}
+
+        {node.type === 'http_request' && (() => {
+          const request = (node as any).request || {};
+          const mocked = Boolean(request.mock?.enabled);
+          return (
+            <div className="space-y-1 pt-1.5 border-t border-line font-mono text-[10.5px]">
+              <div className="truncate text-ink/85">{request.url || 'No URL set'}</div>
+              <div className="flex justify-between text-faint">
+                <span>{(request.timeoutMs || 10000) / 1000}s timeout</span>
+                <span>{mocked ? 'Mock' : 'Live'}</span>
+              </div>
+            </div>
+          );
+        })()}
 
         {(node.type === 'data_store' || node.type === 'entity') && (() => {
           const skipKeys = new Set(['currency', 'unit', 'metadata', 'goal']);
