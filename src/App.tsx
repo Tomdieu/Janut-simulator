@@ -15,13 +15,17 @@ import { AiGenerateModal } from './components/modals/AiGenerateModal';
 import { SaveVideoModal } from './components/modals/SaveVideoModal';
 import { AuthModal } from './components/modals/AuthModal';
 import { SimulationsManagerModal } from './components/modals/SimulationsManagerModal';
-import { LandingPage } from './components/landing/LandingPage';
-import { DocumentationPage } from './components/docs/DocumentationPage';
-import { AboutPage } from './components/about/AboutPage';
-import { DashboardPage } from './components/dashboard/DashboardPage';
-import { PrivacyPage } from './components/legal/PrivacyPage';
-import { TermsPage } from './components/legal/TermsPage';
-import { ContactPage } from './components/contact/ContactPage';
+import {
+  AboutPage,
+  AdminPage,
+  ContactPage,
+  DashboardPage,
+  DocumentationPage,
+  LandingPage,
+  PrivacyPage,
+  TermsPage,
+} from './pages';
+import { getCanonicalRedirect, matchRoute } from './pages/routes';
 import { SimulationVideoRecorder } from './engine/videoRecorder';
 import { parseSharedSceneFromLocation } from './utils/shareUtils';
 import { useAuthStore } from './store/useAuthStore';
@@ -72,85 +76,27 @@ export default function App() {
   const navigate = useNavigate();
 
   const pathname = location.pathname;
-  const isDocsRoute = pathname === '/docs' || pathname.startsWith('/docs/');
-  const isSimulatorRoute = pathname === '/simulator' || pathname.startsWith('/simulator/');
-  const isAboutRoute = pathname === '/about';
-  const isDashboardRoute = pathname === '/dashboard';
-  const isContactRoute = pathname === '/contact';
-  const isPrivacyRoute = pathname === '/privacy';
-  const isTermsRoute = pathname === '/terms';
-  const routeSceneId =
-    isSimulatorRoute && pathname.length > '/simulator'.length
-      ? decodeURIComponent(pathname.slice('/simulator/'.length))
-      : null;
 
-  // Views are driven by the URL:
-  //   /            -> landing page
-  //   /docs        -> documentation
-  //   /simulator   -> workspace (current scene)
-  //   /simulator/:sceneId -> workspace with that simulation loaded
-  //   /dashboard   -> signed-in user's simulations
-  //   /about       -> about page
-  //   /contact     -> contact page
-  //   /privacy     -> privacy policy
-  //   /terms       -> terms of service
-  // Old links (?flow=..., ?sim=..., ?docs=true, #flow=...) still work and redirect.
-  let currentView: 'landing' | 'docs' | 'simulator' | 'about' | 'dashboard' | 'contact' | 'privacy' | 'terms' = 'landing';
-  if (isDocsRoute) {
-    currentView = 'docs';
-  } else if (isSimulatorRoute) {
-    currentView = 'simulator';
-  } else if (isAboutRoute) {
-    currentView = 'about';
-  } else if (isDashboardRoute) {
-    currentView = 'dashboard';
-  } else if (isContactRoute) {
-    currentView = 'contact';
-  } else if (isPrivacyRoute) {
-    currentView = 'privacy';
-  } else if (isTermsRoute) {
-    currentView = 'terms';
-  } else if (pathname === '/') {
-    const params = new URLSearchParams(location.search);
-    const legacySim =
-      params.get('flow') ||
-      params.get('scene') ||
-      params.get('sim') ||
-      params.get('share') ||
-      location.hash.includes('flow=') ||
-      location.hash.includes('sim=');
-    if (legacySim) currentView = 'simulator';
-    else if (params.get('docs') === 'true' || location.hash.includes('docs')) {
-      currentView = 'docs';
-    }
-  }
+  // The URL decides the page. The route table is in src/pages/routes.ts.
+  const { view: currentView, sceneId: routeSceneId } = matchRoute(
+    pathname,
+    location.search,
+    location.hash
+  );
 
   // Per-page title, description, canonical link, and social tags.
   usePageSeo(currentView);
 
   // Redirect legacy URLs and unknown paths to their canonical route
   useEffect(() => {
-    if (isDocsRoute || isSimulatorRoute || isAboutRoute || isDashboardRoute || isContactRoute || isPrivacyRoute || isTermsRoute) return;
-    if (pathname !== '/') {
-      navigate('/', { replace: true });
-      return;
-    }
-    const params = new URLSearchParams(location.search);
-    const hash = location.hash;
-    if (parseSharedSceneFromLocation() || params.get('flow') || params.get('scene') || params.get('share')) {
-      navigate(`/simulator${location.search}${hash}`, { replace: true });
-      return;
-    }
-    if (params.get('docs') === 'true' || hash.includes('docs')) {
-      navigate('/docs', { replace: true });
-      return;
-    }
-    const simId =
-      params.get('sim') || (hash.startsWith('#sim=') ? hash.slice(1).split('&')[0].slice(4) : null);
-    if (simId) {
-      navigate(`/simulator/${encodeURIComponent(simId)}`, { replace: true });
-    }
-  }, [location, pathname, isDocsRoute, isSimulatorRoute, isAboutRoute, isDashboardRoute, isContactRoute, isPrivacyRoute, isTermsRoute, navigate]);
+    const redirect = getCanonicalRedirect(
+      pathname,
+      location.search,
+      location.hash,
+      Boolean(parseSharedSceneFromLocation())
+    );
+    if (redirect) navigate(redirect, { replace: true });
+  }, [location, pathname, navigate]);
 
   // Scroll to top on route change
   useEffect(() => {
@@ -1306,6 +1252,20 @@ export default function App() {
     );
   }
 
+  // View: Admin dashboard
+  if (currentView === 'admin') {
+    return (
+      <>
+        <AdminPage onOpenAuthModal={handleOpenAuthModal} />
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          initialMode={authModalMode}
+          onClose={closeAuthModal}
+        />
+      </>
+    );
+  }
+
   // View: About Page
   if (currentView === 'about') {
     return (
@@ -1477,6 +1437,7 @@ export default function App() {
             scene={scene}
             activeNodeId={activeNodeId}
             activeNodeIds={currentStepRecord?.parallelSteps?.map((visit) => visit.nodeId)}
+            isRunFinished={status === 'completed'}
             activeEdgeId={activeEdgeId}
             activeToken={activeToken}
             parallelTokens={parallelTokens}
