@@ -40,7 +40,6 @@ export const SimulationsManagerModal: React.FC<SimulationsManagerModalProps> = (
 
   const [activeTab, setActiveTab] = useState<'my' | 'all'>('my');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>('all');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [notification, setNotification] = useState<{
     message: string;
@@ -69,9 +68,6 @@ export const SimulationsManagerModal: React.FC<SimulationsManagerModalProps> = (
     const sourceList = activeTab === 'my' ? mySimulations : allAvailableSimulations;
 
     return sourceList.filter((sim) => {
-      if (selectedTypeFilter !== 'all' && sim.flowchartType !== selectedTypeFilter) {
-        return false;
-      }
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
       return (
@@ -82,7 +78,7 @@ export const SimulationsManagerModal: React.FC<SimulationsManagerModalProps> = (
         (sim.ownerName && sim.ownerName.toLowerCase().includes(q))
       );
     });
-  }, [activeTab, mySimulations, allAvailableSimulations, selectedTypeFilter, searchQuery]);
+  }, [activeTab, mySimulations, allAvailableSimulations, searchQuery]);
 
   if (!isOpen) return null;
 
@@ -232,17 +228,6 @@ export const SimulationsManagerModal: React.FC<SimulationsManagerModalProps> = (
                 className="ds-input h-8 pl-8 text-[12px]"
               />
             </div>
-            <select
-              value={selectedTypeFilter}
-              onChange={(e) => setSelectedTypeFilter(e.target.value)}
-              className="ds-select h-8 w-auto text-[12px]"
-            >
-              <option value="all">All types</option>
-              <option value="process">Process</option>
-              <option value="swimlane">Swimlane</option>
-              <option value="dfd">Data flow</option>
-              <option value="system">System</option>
-            </select>
           </div>
         </div>
 
@@ -262,8 +247,8 @@ export const SimulationsManagerModal: React.FC<SimulationsManagerModalProps> = (
                 {activeTab === 'my'
                   ? mySimulations.length === 0
                     ? 'Create a blank canvas, or fork an example to own a copy.'
-                    : 'Try another search term or type.'
-                  : 'Try another type or clear the search.'}
+                    : 'Try another search term.'
+                  : 'Try another search term.'}
               </p>
 
               {activeTab === 'my' && (
