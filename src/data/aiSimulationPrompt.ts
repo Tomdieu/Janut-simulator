@@ -359,6 +359,7 @@ C) input_output
    - NEVER include "valueAmount", "unit", or "valueExpression" on "input_output" nodes — inputs strictly declare variables, outputs format templates.
    - Optional on "input":
      - "declaredVariables": VariableDeclaration[]  // declares ANY number of variables; earlier items can be used in later items' "expression" (chained formulas!).
+     - CRITICAL: declare each variable name ONCE in the whole scene. A name goes in the top-level "variables" array or in ONE input node's "declaredVariables", never in both, and never in two nodes. For example, if "variables" already has "purchaseOrderValue", do NOT declare it again in an input node.
    - Optional on "output":
      - "outputTemplate": string    // supports {{variableName}} or {{storeId.field}} or {{expression}}
 
@@ -486,6 +487,7 @@ Allowed port strings ONLY: "in", "out", "out_a", "out_b", "out_true", "out_false
 9. Every "process" node performs calculations/state changes via sequential "assignments" (multiple operations allowed in order).
 10. Every "data_store" uses domain-appropriate "state" fields (no forced "balance", "goal", or "currency" for non-monetary flows) and explicit "assignments" for updates.
 11. Every "http_request" node has a valid "request" object with method, URL, timeoutMs, responseFormat and responseVariable. No secret appears in the scene, and no Authorization/Cookie/X-Api-Key header is set directly.
+12. No variable name is declared twice. Each name appears in either "variables" or one node's "declaredVariables", never in both and never in two nodes.
 
 ========================================
 8. VERIFIED EXAMPLE 1 — VARIABLES, FORMULAS, THRESHOLD DECISION, STORE, TEMPLATE & INVARIANTS
