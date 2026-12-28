@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   FileJson,
   RotateCcw,
@@ -12,6 +12,9 @@ import {
   BookOpen,
   Users,
   Sparkles,
+  Pencil,
+  Check,
+  X,
 } from 'lucide-react';
 import { UserMenu } from './UserMenu';
 import { Scene } from '../types/flow';
@@ -32,6 +35,7 @@ interface HeaderProps {
   isRecording?: boolean;
   onResetScene: () => void;
   onNewBlankScene: () => void;
+  onRenameScene?: (title: string) => void;
   onForkScene?: () => void;
   onNavigateLanding?: () => void;
   onNavigateDocs?: () => void;
@@ -52,6 +56,7 @@ export const Header: React.FC<HeaderProps> = ({
   isRecording = false,
   onResetScene,
   onNewBlankScene,
+  onRenameScene,
   onForkScene,
   onNavigateLanding,
   onNavigateDocs,
@@ -62,6 +67,31 @@ export const Header: React.FC<HeaderProps> = ({
   const { getUserSimulations } = useSimulationsStore();
 
   const userSimulations = currentUser ? getUserSimulations(currentUser.id) : [];
+
+  // An imported or unsaved model is not in the list. Add it, so the select shows
+  // its own title instead of the first model in the list.
+  const isCurrentInList =
+    userSimulations.some((s) => s.id === currentSceneId) ||
+    TEMPLATES.some((t) => t.id === currentSceneId);
+
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('');
+
+  const startRename = () => {
+    setTitleDraft(scene.title);
+    setIsRenaming(true);
+  };
+
+  const cancelRename = () => {
+    setIsRenaming(false);
+  };
+
+  const commitRename = () => {
+    const nextTitle = titleDraft.trim();
+    setIsRenaming(false);
+    if (!nextTitle || nextTitle === scene.title || !onRenameScene) return;
+    onRenameScene(nextTitle);
+  };
 
   return (
     <header className="h-12 bg-panel border-b border-line px-3 sm:px-4 flex items-center justify-between gap-3 select-none shrink-0 z-30">
@@ -98,6 +128,38 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Zone 2: Model Selector */}
       <nav className="flex items-center gap-2 min-w-0">
+        {isRenaming ? (
+          <div className="flex items-center h-8 pl-2 pr-1 bg-panel border border-accent rounded-md min-w-0">
+            <label className="text-[11px] font-medium text-faint pr-1.5 hidden md:inline shrink-0">
+              Title
+            </label>
+            <input
+              autoFocus
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitRename();
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  cancelRename();
+                }
+              }}
+              maxLength={120}
+              aria-label="Simulation title"
+              className="bg-transparent text-[12px] font-medium text-ink h-full w-[150px] sm:w-[220px] focus:outline-none"
+            />
+            <button onClick={commitRename} className="ds-icon-btn w-6 h-6 shrink-0" title="Save title">
+              <Check className="w-3.5 h-3.5" />
+            </button>
+            <button onClick={cancelRename} className="ds-icon-btn w-6 h-6 shrink-0" title="Cancel">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ) : (
+        <>
         <div className="flex items-center h-8 pl-2.5 pr-1 bg-panel border border-line rounded-md min-w-0">
           <label className="text-[11px] font-medium text-faint pr-1.5 hidden md:inline shrink-0">
             Model
@@ -116,6 +178,9 @@ export const Header: React.FC<HeaderProps> = ({
             }}
             className="bg-transparent text-[12px] font-medium text-ink pr-1 h-full focus:outline-none cursor-pointer max-w-[130px] sm:max-w-[210px] truncate"
           >
+            {!isCurrentInList && (
+              <option value={currentSceneId}>{scene.title}</option>
+            )}
             {userSimulations.length > 0 && (
               <optgroup label="My saved simulations">
                 {userSimulations.map((s) => (
@@ -138,6 +203,18 @@ export const Header: React.FC<HeaderProps> = ({
             </optgroup>
           </select>
         </div>
+
+        {canModify && onRenameScene && (
+          <button
+            onClick={startRename}
+            title="Rename this simulation"
+            className="ds-icon-btn w-8 h-8 shrink-0"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
+        )}
+        </>
+        )}
 
         {onOpenSimulationsManager && (
           <button
