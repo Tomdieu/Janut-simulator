@@ -1,4 +1,5 @@
 import { Scene } from '../types/flow';
+import { EXTRA_TEMPLATES } from './extraTemplates';
 
 export const TEMPLATES: Scene[] = [
   // 1. Bank transfer: sender debit and receiver credit post at the same time
@@ -1491,4 +1492,5 @@ export const TEMPLATES: Scene[] = [
       },
     ],
   },
+  ...EXTRA_TEMPLATES,
 ];
