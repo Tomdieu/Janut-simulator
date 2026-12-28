@@ -13,8 +13,13 @@ const NODE_TYPES = new Set<FlowNodeType>([
   'actor',
   'action',
   'condition',
+  'http_request',
   'entity',
 ]);
+const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
+const HTTP_BODY_MODES = new Set(['none', 'json', 'text', 'form']);
+const HTTP_RESPONSE_FORMATS = new Set(['auto', 'json', 'text']);
+const HTTP_AUTH_MODES = new Set(['none', 'bearer', 'basic', 'api_key']);
 const PORTS = new Set<FlowPort>([
   'in',
   'out',
@@ -125,6 +130,47 @@ export function validateScene(input: unknown): { ok: boolean; errors: string[]; 
         }
       }
     }
+    if (type === 'http_request') {
+      if (!isObject(node.request)) {
+        errors.push(`nodes[${index}] of type "http_request" needs a "request" object.`);
+      } else {
+        const request = node.request as Record<string, unknown>;
+        if (!HTTP_METHODS.has(String(request.method))) {
+          errors.push(`nodes[${index}].request.method must be GET, POST, PUT, PATCH or DELETE.`);
+        }
+        if (typeof request.url !== 'string' || !request.url.trim()) {
+          errors.push(`nodes[${index}].request.url must be a non-empty string.`);
+        }
+        if (
+          request.timeoutMs !== undefined &&
+          (typeof request.timeoutMs !== 'number' || request.timeoutMs < 1000 || request.timeoutMs > 60000)
+        ) {
+          errors.push(`nodes[${index}].request.timeoutMs must be between 1000 and 60000.`);
+        }
+        if (request.bodyMode !== undefined && !HTTP_BODY_MODES.has(String(request.bodyMode))) {
+          errors.push(`nodes[${index}].request.bodyMode must be none, json, text or form.`);
+        }
+        if (
+          request.responseFormat !== undefined &&
+          !HTTP_RESPONSE_FORMATS.has(String(request.responseFormat))
+        ) {
+          errors.push(`nodes[${index}].request.responseFormat must be auto, json or text.`);
+        }
+        if (isObject(request.auth) && !HTTP_AUTH_MODES.has(String(request.auth.mode))) {
+          errors.push(`nodes[${index}].request.auth.mode must be none, bearer, basic or api_key.`);
+        }
+        if (request.headers !== undefined && !Array.isArray(request.headers)) {
+          errors.push(`nodes[${index}].request.headers must be an array.`);
+        }
+        if (request.queryParams !== undefined && !Array.isArray(request.queryParams)) {
+          errors.push(`nodes[${index}].request.queryParams must be an array.`);
+        }
+        if (request.mock !== undefined && !isObject(request.mock)) {
+          errors.push(`nodes[${index}].request.mock must be an object.`);
+        }
+      }
+    }
+
     if (type === 'data_store' || type === 'entity') {
       if (typeof node.storageType !== 'string') {
         errors.push(`nodes[${index}] of type "${type}" needs "storageType".`);
