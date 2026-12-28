@@ -8,6 +8,7 @@ import {
   Database,
   GitFork,
   User,
+  Globe,
   Plus,
   Lightbulb,
   Lock,
@@ -88,6 +89,12 @@ export const PaletteToolbar: React.FC<PaletteToolbarProps> = ({
           title: 'Data store',
           desc: 'State, database or store',
           icon: <Database className="w-3.5 h-3.5 text-[#0e7490]" />,
+        },
+        {
+          type: 'http_request',
+          title: 'HTTP request',
+          desc: 'Call an API and read the response',
+          icon: <Globe className="w-3.5 h-3.5 text-[#0369a1]" />,
         },
         {
           type: 'actor',
