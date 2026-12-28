@@ -14,7 +14,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { Scene } from '../../types/flow';
-import { getShareableUrl } from '../../utils/shareUtils';
+import { getShareableUrl, getShortShareableUrl } from '../../utils/shareUtils';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useSimulationsStore } from '../../store/useSimulationsStore';
 import posthog, { isPostHogConfigured } from '../../lib/posthog';
@@ -44,6 +44,21 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
   const isOwner = Boolean(isAuthenticated && currentUser && scene.ownerId === currentUser.id);
 
+  // The self-contained link packs the whole scene in the URL. It is compressed,
+  // so it stays as short as possible.
+  const stepValue = includeStep && currentStepIndex > 0 ? currentStepIndex : undefined;
+  const [longUrl, setLongUrl] = useState<string>(() => getShareableUrl(scene, stepValue));
+
+  useEffect(() => {
+    let active = true;
+    void getShortShareableUrl(scene, stepValue).then((url) => {
+      if (active) setLongUrl(url);
+    });
+    return () => {
+      active = false;
+    };
+  }, [scene, stepValue]);
+
   useEffect(() => {
     setPublicSlug(scene.shareSlug || null);
   }, [scene.id, scene.shareSlug]);
@@ -52,7 +67,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
   const stepSuffix =
     includeStep && currentStepIndex > 0 ? `&step=${currentStepIndex}` : '';
-  const encodedUrl = getShareableUrl(scene, includeStep && currentStepIndex > 0 ? currentStepIndex : undefined);
+  const encodedUrl = longUrl;
   const publicUrl = publicSlug
     ? `${window.location.origin}/simulator?share=${publicSlug}${stepSuffix}`
     : null;
@@ -287,7 +302,7 @@ ${scene.swimlanes ? `- **Swimlanes**: ${scene.swimlanes.map((s) => s.name).join(
           {!publicUrl && (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-3">
-                <label className="ds-label !mb-0">Long link (works without sign-in)</label>
+                <label className="ds-label !mb-0">Self-contained link (works without sign-in)</label>
                 {currentStepIndex > 0 && (
                   <label className="flex items-center gap-1.5 text-[11.5px] text-muted cursor-pointer hover:text-ink">
                     <input
@@ -316,16 +331,20 @@ ${scene.swimlanes ? `- **Swimlanes**: ${scene.swimlanes.map((s) => s.name).join(
                   {copied ? (
                     <>
                       <Check className="w-3.5 h-3.5" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy link</span>
-                    </>
-                  )}
+                                          <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy link</span>
+                  </>
+                )}
                 </button>
               </div>
+              <p className="text-[11.5px] text-muted">
+                Compressed link, {shareUrl.length} characters. It carries the whole model, so it
+                works for anyone. Publish a public link to get the shortest link.
+              </p>
             </div>
           )}
 
