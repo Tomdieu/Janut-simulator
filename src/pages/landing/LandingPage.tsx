@@ -19,8 +19,8 @@ import { TEMPLATES } from '../../data/defaultTemplates';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useSimulationsStore } from '../../store/useSimulationsStore';
 import { Scene } from '../../types/flow';
-import { SiteHeader } from '../SiteHeader';
-import { SiteFooter } from '../SiteFooter';
+import { SiteHeader } from '../../components/SiteHeader';
+import { SiteFooter } from '../../components/SiteFooter';
 
 interface LandingPageProps {
   onOpenSimulator: (sceneId?: string) => void;
