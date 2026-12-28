@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Copy, FolderOpen, Lock, Play, Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, FolderOpen, Lock, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import { SiteHeader } from '../../components/SiteHeader';
 import { SiteFooter } from '../../components/SiteFooter';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -21,9 +21,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenAuthModal })
     createBlankSimulation,
     duplicateSimulation,
     deleteSimulation,
+    renameSimulation,
   } = useSimulationsStore();
   const navigate = useNavigate();
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftSubtitle, setDraftSubtitle] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
 
   const simulations = currentUser ? getUserSimulations(currentUser.id) : [];
@@ -58,6 +62,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenAuthModal })
     if (isPostHogConfigured) posthog.capture('simulation_duplicated', { scene_id: sim.id, source: 'dashboard' });
     duplicateSimulation(sim, currentUser);
     showNotice(`Duplicated "${sim.title}" to your dashboard.`);
+  };
+
+  const handleStartRename = (sim: Scene) => {
+    setDeletingId(null);
+    setEditingId(sim.id);
+    setDraftTitle(sim.title);
+    setDraftSubtitle(sim.subtitle || '');
+  };
+
+  const handleRename = (sim: Scene) => {
+    const title = draftTitle.trim();
+    if (!title) {
+      showNotice('Enter a title before you save.');
+      return;
+    }
+    renameSimulation(sim.id, title, draftSubtitle.trim());
+    setEditingId(null);
+    showNotice(`Renamed to "${title}".`);
   };
 
   const handleDelete = (sim: Scene) => {
@@ -161,6 +183,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenAuthModal })
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {simulations.map((sim) => {
                   const isDeleting = deletingId === sim.id;
+                  const isEditing = editingId === sim.id;
                   return (
                     <article key={sim.id} className="ds-card p-5 flex flex-col">
                       <div className="flex items-center justify-between gap-2 mb-4">
@@ -170,11 +193,54 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenAuthModal })
                         )}
                       </div>
 
-                      <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-ink">
-                        {sim.title}
-                      </h2>
-                      {sim.subtitle && (
-                        <p className="text-[13px] font-medium text-ink/80 mt-1">{sim.subtitle}</p>
+                      {isEditing ? (
+                        <form
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            handleRename(sim);
+                          }}
+                          className="flex flex-col gap-2"
+                        >
+                          <input
+                            className="ds-input"
+                            value={draftTitle}
+                            onChange={(event) => setDraftTitle(event.target.value)}
+                            placeholder="Simulation title"
+                            aria-label="Simulation title"
+                            maxLength={120}
+                            autoFocus
+                          />
+                          <input
+                            className="ds-input"
+                            value={draftSubtitle}
+                            onChange={(event) => setDraftSubtitle(event.target.value)}
+                            placeholder="Short subtitle (optional)"
+                            aria-label="Simulation subtitle"
+                            maxLength={160}
+                          />
+                          <div className="flex items-center gap-1.5">
+                            <button type="submit" className="ds-btn ds-btn-sm ds-btn-primary">
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Save</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingId(null)}
+                              className="ds-btn ds-btn-sm"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-ink">
+                            {sim.title}
+                          </h2>
+                          {sim.subtitle && (
+                            <p className="text-[13px] font-medium text-ink/80 mt-1">{sim.subtitle}</p>
+                          )}
+                        </>
                       )}
                       {sim.description && (
                         <p className="text-[13px] text-muted mt-1.5 leading-relaxed line-clamp-2 flex-1">
@@ -221,6 +287,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenAuthModal })
                       ) : (
                         <div className="mt-5 pt-4 border-t border-line flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => handleStartRename(sim)}
+                              title="Rename simulation"
+                              className="ds-icon-btn"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
                             <button
                               onClick={() => handleDuplicate(sim)}
                               title="Duplicate simulation"
