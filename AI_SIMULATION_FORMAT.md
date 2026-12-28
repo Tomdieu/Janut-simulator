@@ -15,7 +15,7 @@ You can ask any AI model to write a Janut Simulator scene as JSON, then paste it
 
 - `id`, `title`, `subtitle`, `description`, `category` (required strings)
 - `flowchartType` (required): `process` | `swimlane` | `dfd` | `system`
-- `variables` (optional): `{ id, name, type ("number"|"string"|"boolean"), initialValue, expression?, description? }[]`
+- `variables` (optional): `{ id, name, type ("number"|"string"|"boolean"|"object"), initialValue, expression?, description? }[]` — use `"object"` for JSON values; read them with a field path such as `payload.tier`
 - `swimlanes` (optional): `{ id, name, role, color, y, height }[]`
 - `stateBoundaries` (optional): `{ preConditions: string[], postConditions: string[] }`
 - `invariants` (optional): `{ id, description, evaluate }[]`
