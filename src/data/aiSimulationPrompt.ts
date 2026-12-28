@@ -406,6 +406,11 @@ G) fork_join (parallel concurrency)
    - Required: "subType": "fork" | "join", "threadsCount": number (usually 2)
    - Fork outgoing edge ports: "out_a" and "out_b" with "isParallelBranch": true.
    - Both parallel branches MUST converge into the matching join node's "in" port.
+   - CRITICAL JOIN RULE: a join waits until EVERY incoming edge brings a token. Give the join exactly ONE incoming edge per parallel branch.
+   - NEVER connect two alternatives (for example a success path and a failure path) into the same join. Only one alternative fires, so the join waits forever and the run stops at the join.
+   - Keep each branch a straight line: fork -> process -> store -> join. Put the decision that checks success or failure AFTER the join, not before it.
+   - Example: fork -> (branch A: prepare documents -> shipping records) and (branch B: create invoice -> financial records) -> join -> "All requirements met?" decision.
+   - To keep counters correct when a branch can fail, use a boolean as a number: { "target": "records.prepared", "expression": "records.prepared + preparedOk" }.
 
 H) data_store (persistent state)
    - Required: "storageType": "relational_db" | "document_store" | "in_memory" | "escrow" | "campaign" | "bank_account" | "platform_treasury"
@@ -455,6 +460,12 @@ Allowed port strings ONLY: "in", "out", "out_a", "out_b", "out_true", "out_false
 - Comparisons: ==  !=  <  <=  >  >=
 - Logic: &&  ||  !
 - Functions: min(...), max(...), abs(x), round(x), floor(x), ceil(x), pow(a, b)
+- NO conditional operator: there is NO "? :" and NO "if". An expression with "?" or ":" is an error and the step fails at run time.
+  - A boolean counts as 1 (true) or 0 (false) in math. That is how you count conditionally:
+    - Count successes: "count + (status == \"ok\")"
+    - Add money only when paid: "revenue + amount * (paid == true)"
+    - Add a penalty when late: "fee + 5 * (daysLate > 3)"
+  - To pick a value by condition, use a decision node with two process nodes, not an expression.
 - Identifiers:
   - Scene or Input variable: varName  (e.g. subtotal, taxRate, discount)
   - Store field: <storeId>.<field>  (e.g. sales_ledger.balance, sales_ledger.recordsCount)
@@ -488,6 +499,9 @@ Allowed port strings ONLY: "in", "out", "out_a", "out_b", "out_true", "out_false
 10. Every "data_store" uses domain-appropriate "state" fields (no forced "balance", "goal", or "currency" for non-monetary flows) and explicit "assignments" for updates.
 11. Every "http_request" node has a valid "request" object with method, URL, timeoutMs, responseFormat and responseVariable. No secret appears in the scene, and no Authorization/Cookie/X-Api-Key header is set directly.
 12. No variable name is declared twice. Each name appears in either "variables" or one node's "declaredVariables", never in both and never in two nodes.
+13. No expression contains "? :" or "if". Conditional counts use a boolean as 1 or 0, for example "failedCount + (status == \"failed\")".
+14. Every fork_join node with subType "join" has exactly one incoming edge per parallel branch. No decision sends two alternatives into the same join, and every branch is a straight line (process -> store -> join).
+15. Every branch reaches the matching join, and the join reaches the next node. A run must end at an end node.
 
 ========================================
 8. VERIFIED EXAMPLE 1 — VARIABLES, FORMULAS, THRESHOLD DECISION, STORE, TEMPLATE & INVARIANTS
