@@ -1,0 +1,29 @@
+# Janut Simulator
+
+> Janut Simulator is a free browser tool that models system logic as a flow diagram. Build actors, branches, loops, and ledgers on a canvas, then step through each token to watch variables and invariants change. It runs in the browser, needs no backend, and is made by Tomdieu Ivan.
+
+Janut Simulator is a diagram and simulation tool for software and business processes. It is not a video game, and it has no link to products with similar names (Janitor Simulator, Janusz Simulator, Yandere Simulator).
+
+- Price: free, no credit card.
+- Account: optional. Guest work stays in browser storage.
+- Platform: web app, runs in current Chrome, Edge, Firefox, and Safari. Needs JavaScript.
+- Source code: https://github.com/Tomdieu/Janut-simulator
+
+## Pages
+
+- [Home](https://janut-simulator.vercel.app/): what the tool does, live examples, and the app itself.
+- [FAQ](https://janut-simulator.vercel.app/faq): what Janut Simulator is, that it is not a game, cost, account, supported browsers, and sharing.
+- [Documentation](https://janut-simulator.vercel.app/docs): user guide for building models, variables, invariants, running, sharing, and video export.
+- [About](https://janut-simulator.vercel.app/about): the maker and the reason for the tool.
+- [Simulator](https://janut-simulator.vercel.app/simulator): the canvas workspace.
+- [Contact](https://janut-simulator.vercel.app/contact): feedback and support.
+- [Privacy](https://janut-simulator.vercel.app/privacy) and [Terms](https://janut-simulator.vercel.app/terms).
+
+## Features
+
+- Discrete-event simulation with token stepping
+- Live invariants that pass or fail on each step
+- Variables and ledgers with recorded state changes
+- Share links with an optional step bookmark
+- 1080p WebM recording of a full run
+- Six preset architectures
