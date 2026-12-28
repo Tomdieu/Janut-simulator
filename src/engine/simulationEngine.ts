@@ -25,7 +25,19 @@ import {
   ExecutionIssueCategory,
   NodeExecutionStatus,
   ConditionEvaluation,
+  HttpRequestConfig,
+  HttpRequestNode,
 } from '../types/flow';
+import {
+  HttpExecutionResult,
+  HttpRuntimeOptions,
+  PreparedHttpRequest,
+  buildHttpRequest,
+  checkUrlSafety,
+  executeHttpRequest,
+  isSensitiveHeaderName,
+  nodeToConfig,
+} from './httpRequest';
 import {
   buildDecisionExpression,
   coerceVariableValue,
@@ -81,8 +93,68 @@ interface PendingToken {
   arrivalTokens?: TokenPacketData[];
 }
 
+/** One HTTP call the engine wants the caller to perform. */
+export interface PendingHttpTask {
+  kind: 'http-task';
+  nodeId: string;
+  config: HttpRequestConfig;
+  request: PreparedHttpRequest;
+}
+
+type FlowYield = SimulationStepRecord | PendingHttpTask;
+
+const isHttpTask = (item: FlowYield): item is PendingHttpTask =>
+  (item as PendingHttpTask).kind === 'http-task';
+
+export interface CompileOptions extends HttpRuntimeOptions {}
+
 export class SimulationCompiler {
+  /**
+   * Compiles a run without sending network requests. HTTP nodes appear as
+   * preview steps and are sent when `compileSceneAsync` runs the scene.
+   */
   static compileScene(scene: Scene): SimulationStepRecord[] {
+    const steps: SimulationStepRecord[] = [];
+    const generator = this.runScene(scene);
+    let next = generator.next();
+    while (!next.done) {
+      const item = next.value;
+      next = generator.next();
+      if (!isHttpTask(item)) steps.push(item);
+    }
+    return steps;
+  }
+
+  /** Compiles a run and performs the HTTP request nodes in order. */
+  static async compileSceneAsync(
+    scene: Scene,
+    options: CompileOptions = {}
+  ): Promise<SimulationStepRecord[]> {
+    const steps: SimulationStepRecord[] = [];
+    const generator = this.runScene(scene, options);
+    let next = generator.next();
+    while (!next.done) {
+      const item = next.value;
+      if (isHttpTask(item)) {
+        const result = await executeHttpRequest(item.request, options);
+        next = generator.next(result);
+        continue;
+      }
+      steps.push(item);
+      next = generator.next();
+    }
+    return steps;
+  }
+
+  /** True when the scene has at least one HTTP request node. */
+  static hasHttpNodes(scene: Scene): boolean {
+    return scene.nodes.some((node) => node.type === 'http_request');
+  }
+
+  private static *runScene(
+    scene: Scene,
+    options: CompileOptions = {}
+  ): Generator<FlowYield, void, HttpExecutionResult | undefined> {
     // 1. Initialize data store / entity state
     const initialEntityState: Record<string, Record<string, any>> = {};
     scene.nodes.forEach((node) => {
@@ -106,7 +178,7 @@ export class SimulationCompiler {
     });
 
     // Universal engine supporting Start/End, Variables, Loops, Forks, Conditions, and Stores
-    return this.compileUniversalFlowchart(scene, initialEntityState, nodeMap, outgoingEdges);
+    yield* this.runUniversalFlowchart(scene, initialEntityState, nodeMap, outgoingEdges, options);
   }
 
   /**
@@ -204,6 +276,57 @@ export class SimulationCompiler {
         }
       }
 
+      if (node.type === 'http_request') {
+        const config = nodeToConfig(node as HttpRequestNode);
+        if (!config.url.trim()) {
+          add({
+            severity: 'error',
+            nodeId: node.id,
+            message: `HTTP node "${node.title}" has no URL.`,
+          });
+        } else if (!config.url.includes('{{')) {
+          const safety = checkUrlSafety(config.url.trim());
+          if (!safety.ok) {
+            add({ severity: 'error', nodeId: node.id, message: `HTTP node "${node.title}": ${safety.reason}` });
+          }
+        }
+        if (config.auth.mode !== 'none' && !(config.auth.credentialRef || '').trim()) {
+          add({
+            severity: 'warning',
+            nodeId: node.id,
+            message: `HTTP node "${node.title}" uses auth but has no credential reference.`,
+          });
+        }
+        const secretHeader = config.headers.find(
+          (entry) => entry.key && entry.enabled !== false && isSensitiveHeaderName(entry.key)
+        );
+        if (secretHeader) {
+          add({
+            severity: 'error',
+            nodeId: node.id,
+            message: `HTTP node "${node.title}" sets the "${secretHeader.key}" header directly. Use the Auth settings with a credential reference.`,
+          });
+        }
+        if (config.bodyMode !== 'none' && (config.method === 'GET' || config.method === 'DELETE')) {
+          add({
+            severity: 'warning',
+            nodeId: node.id,
+            message: `HTTP node "${node.title}" is a ${config.method} request, so its body is ignored.`,
+          });
+        }
+        if (
+          config.responseVariable &&
+          config.responseVariable !== 'response' &&
+          !isValidVariableName(config.responseVariable)
+        ) {
+          add({
+            severity: 'warning',
+            nodeId: node.id,
+            message: `HTTP node "${node.title}" uses an invalid response variable name. It falls back to "response".`,
+          });
+        }
+      }
+
       if (node.type === 'loop' && outgoing.length < 2) {
         add({
           severity: 'warning',
@@ -294,12 +417,13 @@ export class SimulationCompiler {
    * Universal Flowchart Interpreter
    * Runs any user-built model from its graph, rules, and state updates.
    */
-  private static compileUniversalFlowchart(
+  private static *runUniversalFlowchart(
     scene: Scene,
     initialEntityState: Record<string, Record<string, any>>,
     nodeMap: Map<string, FlowNode>,
-    outgoingEdges: Map<string, FlowEdge[]>
-  ): SimulationStepRecord[] {
+    outgoingEdges: Map<string, FlowEdge[]>,
+    httpOptions: CompileOptions = {}
+  ): Generator<FlowYield, void, HttpExecutionResult | undefined> {
     const steps: SimulationStepRecord[] = [];
     const state: Record<string, Record<string, any>> = JSON.parse(JSON.stringify(initialEntityState));
     const globalVars: Record<string, VariableValue> = buildInitialVars(scene);
@@ -361,7 +485,7 @@ export class SimulationCompiler {
       }
     });
 
-    if (seeds.length === 0) return steps;
+    if (seeds.length === 0) return;
 
     let queue: PendingToken[] = seeds.map((id) => ({ nodeId: id }));
     // Tokens from fork branches run together as a group. Each pass moves every
@@ -784,6 +908,7 @@ export class SimulationCompiler {
       }
       let summary = node.title;
       let detail = node.description || '';
+      const outputValues: Record<string, any> = {};
       let branchTaken: SimulationStepRecord['branchTaken'];
       let iterationNumber: number | undefined = token.iteration;
       let outAmount: number | undefined = token.amount;
@@ -911,6 +1036,98 @@ export class SimulationCompiler {
         } else {
           summary = `Data store: ${node.title}`;
         }
+        guardedEdges(outgoingOf(node.id), incomingToken, iterationNumber, issues).forEach((e) =>
+          dispatches.push(edgeToken(e, outAmount, undefined, iterationNumber))
+        );
+      } else if (node.type === 'http_request') {
+        const httpNode = node as HttpRequestNode;
+        const config = nodeToConfig(httpNode);
+        const prepared = buildHttpRequest(
+          httpNode,
+          config,
+          { state, vars: makeVarsScope(token.vars), token: incomingToken, iteration: iterationNumber },
+          httpOptions
+        );
+
+        let httpResult: HttpExecutionResult | undefined;
+        if (prepared.ok) {
+          httpResult = yield {
+            kind: 'http-task',
+            nodeId: node.id,
+            config,
+            request: prepared.request,
+          };
+        }
+
+        const responseVariable = prepared.ok
+          ? prepared.request.responseVariable
+          : config.responseVariable || 'response';
+
+        if (!prepared.ok) {
+          // A request that cannot be built or is blocked never runs, so the step fails.
+          issues.push({
+            severity: 'error',
+            category: 'invalid_configuration',
+            message: prepared.error.message,
+          });
+          summary = `HTTP ${config.method}: not sent`;
+          detail = prepared.error.message;
+          outputValues.executed = false;
+        } else if (!httpResult) {
+          summary = `HTTP ${config.method} ${prepared.request.displayUrl}`;
+          detail = 'Preview only. This request is sent when the simulation starts.';
+          outputValues.executed = false;
+          outputValues.url = prepared.request.displayUrl;
+        } else {
+          const responseValue: Record<string, any> = {
+            status: httpResult.status ?? 0,
+            ok: httpResult.ok,
+            statusText: httpResult.statusText,
+            durationMs: httpResult.durationMs,
+            headers: httpResult.headers,
+            body: httpResult.body,
+            mocked: httpResult.mocked,
+          };
+          if (httpResult.error) responseValue.error = httpResult.error.message;
+          if (!token.vars) token.vars = {};
+          token.vars[responseVariable] = responseValue;
+          globalVars[responseVariable] = responseValue;
+          mutations.push({
+            entityId: '__vars__',
+            entityTitle: 'HTTP response',
+            property: responseVariable,
+            previousValue: undefined,
+            newValue: responseValue,
+            deltaText:
+              httpResult.status === null
+                ? `${responseVariable}.status = none`
+                : `${responseVariable}.status = ${httpResult.status} (${httpResult.durationMs} ms)`,
+          });
+
+          if (httpResult.error) {
+            issues.push(makeExecutionIssue('execution_error', `HTTP ${config.method} ${prepared.request.displayUrl}: ${httpResult.error.message}`));
+          } else if (httpResult.status !== null && httpResult.status >= 400) {
+            issues.push({
+              severity: prepared.request.failOnHttpError ? 'error' : 'warning',
+              category: 'execution_error',
+              message: `HTTP ${httpResult.status} from ${prepared.request.displayUrl}.`,
+            });
+          }
+
+          summary = `HTTP ${config.method} → ${httpResult.status ?? 'no response'}${
+            httpResult.mocked ? ' (mock)' : ''
+          }`;
+          detail = `${prepared.request.displayUrl} · ${httpResult.durationMs} ms${
+            httpResult.error ? ` · ${httpResult.error.message}` : ''
+          }`;
+          outputValues.executed = true;
+          outputValues.status = httpResult.status;
+          outputValues.durationMs = httpResult.durationMs;
+          outputValues.mocked = httpResult.mocked;
+          outputValues.requestUrl = prepared.request.displayUrl;
+          outputValues.responseVariable = responseVariable;
+        }
+
         guardedEdges(outgoingOf(node.id), incomingToken, iterationNumber, issues).forEach((e) =>
           dispatches.push(edgeToken(e, outAmount, undefined, iterationNumber))
         );
@@ -1233,7 +1450,6 @@ export class SimulationCompiler {
       }
 
       const durationMs = nowMs() - nodeStartedAt;
-      const outputValues: Record<string, any> = {};
       if (outAmount !== undefined) outputValues.amount = outAmount;
       if (iterationNumber !== undefined) outputValues.iteration = iterationNumber;
       if (dispatches.length > 0) {
@@ -1289,7 +1505,7 @@ export class SimulationCompiler {
           (all, v) => (v.arrivalTokens ? all.concat(v.arrivalTokens) : all),
           []
         );
-        steps.push({
+        const emittedStep: SimulationStepRecord = {
           stepIndex: steps.length,
           nodeId: primary.nodeId,
           nodeTitle: primary.nodeTitle,
@@ -1316,7 +1532,9 @@ export class SimulationCompiler {
           issues: stepIssues,
           conditionEvaluation: primary.conditionEvaluation,
           durationMs: nowMs() - waveStartedAt,
-        });
+        };
+        steps.push(emittedStep);
+        yield emittedStep;
       }
 
       if (waveParallelNext.length > 0) {
@@ -1333,7 +1551,7 @@ export class SimulationCompiler {
       const stopMessage =
         stoppedReason ||
         `Stopped after ${MAX_STEPS} steps. Check for a loop without a loop node or an exit condition.`;
-      steps.push({
+      const stoppedStep: SimulationStepRecord = {
         stepIndex: steps.length,
         nodeId: last?.id || '',
         nodeTitle: last?.title || 'Simulation',
@@ -1347,10 +1565,10 @@ export class SimulationCompiler {
         status: 'failed',
         issues: [makeExecutionIssue('execution_error', stopMessage)],
         durationMs: 0,
-      });
+      };
+      steps.push(stoppedStep);
+      yield stoppedStep;
     }
-
-    return steps;
   }
 }
 
