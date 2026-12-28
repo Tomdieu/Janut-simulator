@@ -18,11 +18,22 @@ export type AppView =
   | 'simulator'
   | 'about'
   | 'dashboard'
+  | 'admin'
   | 'contact'
   | 'privacy'
   | 'terms';
 
 function pageForView(view: AppView): SeoPage {
+  if (view === 'admin') {
+    // Admin pages are private. Keep them out of search engines.
+    return {
+      path: '/admin',
+      title: 'Admin dashboard · Janut Simulator',
+      description: 'Private admin area.',
+      robots: 'noindex, nofollow',
+      indexable: false,
+    };
+  }
   const path = view === 'landing' ? '/' : `/${view}`;
   return SEO_PAGES.find((page) => page.path === path) ?? SEO_PAGES[0];
 }
