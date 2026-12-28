@@ -17,6 +17,7 @@ export type AppView =
   | 'docs'
   | 'simulator'
   | 'about'
+  | 'faq'
   | 'dashboard'
   | 'admin'
   | 'contact'

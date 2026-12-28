@@ -4,7 +4,7 @@ import { ArrowRight, LogIn, UserPlus } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 import { UserMenu } from './UserMenu';
 
-type Section = 'home' | 'docs' | 'about' | 'dashboard' | 'admin' | 'contact' | 'privacy' | 'terms';
+type Section = 'home' | 'docs' | 'about' | 'faq' | 'dashboard' | 'admin' | 'contact' | 'privacy' | 'terms';
 
 interface SiteHeaderProps {
   active?: Section;
@@ -15,6 +15,7 @@ const NAV_LINKS: Array<{ id: Section; label: string; to: string }> = [
   { id: 'home', label: 'Home', to: '/' },
   { id: 'docs', label: 'Documentation', to: '/docs' },
   { id: 'about', label: 'About', to: '/about' },
+  { id: 'faq', label: 'FAQ', to: '/faq' },
   // { id: 'dashboard', label: 'Dashboard', to: '/dashboard' },
 ];
 

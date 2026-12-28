@@ -6,6 +6,7 @@ export type AppView =
   | 'docs'
   | 'simulator'
   | 'about'
+  | 'faq'
   | 'dashboard'
   | 'admin'
   | 'contact'
@@ -54,6 +55,9 @@ export function matchRoute(pathname: string, search: string, hash: string): Rout
   }
   if (pathname === '/about') {
     return { view: 'about', sceneId: null, isKnownPath: true, isSimulator: false };
+  }
+  if (pathname === '/faq') {
+    return { view: 'faq', sceneId: null, isKnownPath: true, isSimulator: false };
   }
   if (pathname === '/dashboard') {
     return { view: 'dashboard', sceneId: null, isKnownPath: true, isSimulator: false };

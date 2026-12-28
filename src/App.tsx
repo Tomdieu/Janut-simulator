@@ -22,6 +22,7 @@ import {
   ContactPage,
   DashboardPage,
   DocumentationPage,
+  FaqPage,
   LandingPage,
   PrivacyPage,
   TermsPage,
@@ -1299,6 +1300,24 @@ export default function App() {
             handleNewBlankScene();
           }}
           onSimulationDeleted={handleSimulationDeleted}
+        />
+      </>
+    );
+  }
+
+  // View: FAQ Page
+  if (currentView === 'faq') {
+    return (
+      <>
+        <FaqPage
+          onOpenSimulator={handleOpenSimulatorFromLanding}
+          onOpenAuthModal={handleOpenAuthModal}
+          onNavigateDocs={() => navigate('/docs')}
+        />
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          initialMode={authModalMode}
+          onClose={closeAuthModal}
         />
       </>
     );

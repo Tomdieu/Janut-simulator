@@ -3,6 +3,7 @@
 export { LandingPage } from './landing/LandingPage';
 export { DocumentationPage } from './docs/DocumentationPage';
 export { AboutPage } from './about/AboutPage';
+export { FaqPage } from './faq/FaqPage';
 export { DashboardPage } from './dashboard/DashboardPage';
 export { AdminPage } from './admin/AdminPage';
 export { ContactPage } from './contact/ContactPage';
