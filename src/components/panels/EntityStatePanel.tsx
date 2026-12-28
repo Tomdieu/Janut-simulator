@@ -22,7 +22,9 @@ import {
   StateVariableRow,
   buildStateVariableRows,
   formatDisplayValue,
+  sameValue,
 } from '../../engine/executionAnalysis';
+import { JsonFieldInput } from './JsonFieldInput';
 
 interface EntityStatePanelProps {
   scene?: Scene;
@@ -42,7 +44,7 @@ interface EntityStatePanelProps {
 const isComplexValue = (value: unknown) => typeof value === 'object' && value !== null;
 
 const defaultValueFor = (type: VariableType): VariableValue =>
-  type === 'number' ? 0 : type === 'boolean' ? false : '';
+  type === 'number' ? 0 : type === 'boolean' ? false : type === 'object' ? {} : '';
 
 const ModifierLink: React.FC<{
   modifiedBy?: StateVariableRow['modifiedBy'];
@@ -401,7 +403,7 @@ export const EntityStatePanel: React.FC<EntityStatePanelProps> = ({
                   name && Object.prototype.hasOwnProperty.call(stepVariables, name)
                     ? stepVariables[name]
                     : v.initialValue;
-                const changed = Boolean(name) && liveVal !== v.initialValue;
+                const changed = Boolean(name) && !sameValue(liveVal, v.initialValue);
 
                 return (
                   <div
@@ -441,6 +443,7 @@ export const EntityStatePanel: React.FC<EntityStatePanelProps> = ({
                         <option value="number">num</option>
                         <option value="string">text</option>
                         <option value="boolean">bool</option>
+                        <option value="object">json</option>
                       </select>
                       {canModify && onUpdateSceneVariables && (
                         <button
@@ -457,7 +460,19 @@ export const EntityStatePanel: React.FC<EntityStatePanelProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {v.type === 'boolean' ? (
+                      {v.type === 'object' ? (
+                        <JsonFieldInput
+                          value={v.initialValue}
+                          rows={4}
+                          disabled={!canModify || !onUpdateSceneVariables}
+                          onChange={(parsed) => {
+                            if (!onUpdateSceneVariables) return;
+                            const next = [...sceneVariables];
+                            next[idx] = { ...next[idx], initialValue: parsed as any };
+                            onUpdateSceneVariables(next);
+                          }}
+                        />
+                      ) : v.type === 'boolean' ? (
                         <select
                           value={v.initialValue ? 'true' : 'false'}
                           onChange={(e) => {
