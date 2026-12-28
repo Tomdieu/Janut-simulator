@@ -35,6 +35,28 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** True when the text uses "? :" outside a string literal. The app has no conditional operator. */
+export function containsTernary(text: string): boolean {
+  let quote: string | null = null;
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i];
+    if (quote) {
+      if (char === '\\') i += 1;
+      else if (char === quote) quote = null;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+      continue;
+    }
+    if (char === '?') return true;
+  }
+  return false;
+}
+
+const TERNARY_HINT =
+  'uses "? :". This app has no conditional operator. Use a boolean as 1 or 0 instead, for example "count + (status == \"ok\")".';
+
 export function validateScene(input: unknown): { ok: boolean; errors: string[]; scene?: Scene } {
   const errors: string[] = [];
   if (!isObject(input)) {
@@ -196,6 +218,32 @@ export function validateScene(input: unknown): { ok: boolean; errors: string[]; 
       if (typeof node.role !== 'string') errors.push(`nodes[${index}] of type "actor" needs "role".`);
       if (typeof node.avatarColor !== 'string') errors.push(`nodes[${index}] of type "actor" needs "avatarColor".`);
     }
+
+    const expressions: Array<[string, unknown]> = [
+      ['conditionExpression', node.conditionExpression],
+      ['loopCondition', node.loopCondition],
+      ['thresholdValueExpression', node.thresholdValueExpression],
+      ['splitPercentageAExpression', node.splitPercentageAExpression],
+    ];
+    if (Array.isArray(node.assignments)) {
+      node.assignments.forEach((assignment, aIdx) => {
+        if (isObject(assignment)) {
+          expressions.push([`assignments[${aIdx}].expression`, assignment.expression]);
+        }
+      });
+    }
+    if (Array.isArray(node.declaredVariables)) {
+      node.declaredVariables.forEach((variable, vIdx) => {
+        if (isObject(variable)) {
+          expressions.push([`declaredVariables[${vIdx}].expression`, variable.expression]);
+        }
+      });
+    }
+    expressions.forEach(([field, value]) => {
+      if (typeof value === 'string' && containsTernary(value)) {
+        errors.push(`nodes[${index}].${field} ${TERNARY_HINT}`);
+      }
+    });
   });
 
   const edges = Array.isArray(scene.edges) ? scene.edges : [];
@@ -222,7 +270,32 @@ export function validateScene(input: unknown): { ok: boolean; errors: string[]; 
     if (!PORTS.has(edge.targetPort as FlowPort)) {
       errors.push(`edges[${index}].targetPort is not a valid port.`);
     }
+    if (typeof edge.condition === 'string' && containsTernary(edge.condition)) {
+      errors.push(`edges[${index}].condition ${TERNARY_HINT}`);
+    }
   });
+
+  const checkExpression = (where: string, value: unknown) => {
+    if (typeof value === 'string' && containsTernary(value)) {
+      errors.push(`${where} ${TERNARY_HINT}`);
+    }
+  };
+
+  if (Array.isArray(scene.invariants)) {
+    scene.invariants.forEach((invariant, idx) => {
+      if (isObject(invariant)) checkExpression(`invariants[${idx}].evaluate`, invariant.evaluate);
+    });
+  }
+
+  if (isObject(scene.stateBoundaries)) {
+    const boundaries = scene.stateBoundaries;
+    for (const key of ['preConditions', 'postConditions']) {
+      const list = boundaries[key];
+      if (Array.isArray(list)) {
+        list.forEach((item, idx) => checkExpression(`stateBoundaries.${key}[${idx}]`, item));
+      }
+    }
+  }
 
   if (scene.variables !== undefined) {
     if (!Array.isArray(scene.variables)) {
