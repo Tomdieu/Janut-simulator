@@ -314,8 +314,8 @@ export const AI_BASE_PROMPT = `You are a Janut Simulator scene generator. Conver
     {
       "id": string,
       "name": string,              // valid identifier, e.g. "taxRate"
-      "type": "number" | "string" | "boolean",
-      "initialValue": number | string | boolean,
+      "type": "number" | "string" | "boolean" | "object",
+      "initialValue": number | string | boolean | object, // "object" holds JSON
       "expression"?: string,       // optional formula evaluated at initialization
       "description"?: string
     }
