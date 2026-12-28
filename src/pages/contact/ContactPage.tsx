@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Github, Globe, Mail, MessageSquare, Copy } from 'lucide-react';
-import { SiteHeader } from '../SiteHeader';
-import { SiteFooter } from '../SiteFooter';
+import { SiteHeader } from '../../components/SiteHeader';
+import { SiteFooter } from '../../components/SiteFooter';
 
 interface ContactPageProps {
   onOpenAuthModal?: (mode?: 'signin' | 'signup') => void;
