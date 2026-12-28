@@ -13,6 +13,7 @@ import { buildDecisionExpression, getDecisionParenBalance } from '../../engine/e
 import { getNodeExecutions } from '../../engine/executionAnalysis';
 import { AvailableVariableInfo, VariableChips } from './VariableChips';
 import { JsonFieldInput } from './JsonFieldInput';
+import { HttpRequestPanel } from './HttpRequestPanel';
 import { ExecutionDetailsCard, ExecutionStatusBadge } from './ExecutionDetailsCard';
 
 type StateFieldKind = 'number' | 'string' | 'boolean' | 'json';
@@ -294,6 +295,16 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
             </div>
           )}
         </div>
+
+        {/* HTTP request */}
+        {node.type === 'http_request' && (
+          <HttpRequestPanel
+            node={node}
+            canModify={canModify}
+            lastExecution={latestExecution}
+            onChange={(next) => handleChange({ request: next } as any)}
+          />
+        )}
 
         {/* Start / End */}
         {node.type === 'start_end' && (
