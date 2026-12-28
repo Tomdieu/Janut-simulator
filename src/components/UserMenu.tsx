@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronDown, LayoutDashboard, LogOut } from 'lucide-react';
+import { ChevronDown, LayoutDashboard, LogOut, ShieldCheck } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 
 interface UserMenuProps {
@@ -87,6 +87,20 @@ export const UserMenu: React.FC<UserMenuProps> = ({ compact = false }) => {
             <LayoutDashboard className="w-3.5 h-3.5 text-muted" />
             <span>Dashboard</span>
           </button>
+          {currentUser.isAdmin && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                navigate('/admin');
+              }}
+              className="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-md text-[13px] text-ink hover:bg-inset transition-colors text-left"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-muted" />
+              <span>Admin dashboard</span>
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"
