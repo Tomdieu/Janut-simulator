@@ -400,6 +400,7 @@ export default function App() {
       assignments: (n as any).assignments,
       stateConstraint: (n as any).stateConstraint,
       ioType: (n as any).ioType,
+      request: (n as any).request,
     })),
     edges: scene.edges,
   });
@@ -508,24 +509,37 @@ export default function App() {
     applyStepIndex(0);
   }, [applyStepIndex]);
 
-  // Play Continuous Simulation
-  const handlePlay = useCallback(() => {
+  // Play Continuous Simulation. Scenes with HTTP nodes send their requests first.
+  const handlePlay = useCallback(async () => {
     if (stepRecords.length === 0) return;
+
+    let records = stepRecords;
+    if (SimulationCompiler.hasHttpNodes(scene)) {
+      try {
+        records = await SimulationCompiler.compileSceneAsync(scene);
+        setStepRecords(records);
+        applyStepIndex(0, records);
+      } catch (err) {
+        console.error('HTTP simulation run failed:', err);
+      }
+    }
+
     setStatus('running');
     if (isPostHogConfigured) {
       posthog.capture('simulation_played', {
         scene_id: scene.id,
         flowchart_type: scene.flowchartType,
-        total_steps: stepRecords.length,
+        total_steps: records.length,
         speed_multiplier: speedMultiplier,
+        http_requests: records.filter((r) => r.nodeType === 'http_request').length,
       });
     }
 
     // If already at end, restart from beginning
-    if (currentStepIndex >= stepRecords.length - 1) {
-      applyStepIndex(0);
+    if (currentStepIndex >= records.length - 1) {
+      applyStepIndex(0, records);
     }
-  }, [stepRecords.length, currentStepIndex, applyStepIndex, scene.id, scene.flowchartType, speedMultiplier]);
+  }, [stepRecords, currentStepIndex, applyStepIndex, scene, speedMultiplier]);
 
   // A run reached its last step (autoplay or manual stepping)
   useEffect(() => {
@@ -1019,6 +1033,28 @@ export default function App() {
         declaredVariables: [
           { id: `dv-${Date.now()}`, name: 'inputValue', type: 'number', initialValue: 100 },
         ],
+        position: { x, y },
+      };
+    } else if (type === 'http_request') {
+      newNode = {
+        id,
+        type: 'http_request',
+        title: 'HTTP Request',
+        description: 'Calls an API and stores the response',
+        request: {
+          method: 'GET',
+          url: 'https://api.example.com/items',
+          headers: [],
+          queryParams: [],
+          bodyMode: 'none',
+          body: '',
+          auth: { mode: 'none' },
+          timeoutMs: 10000,
+          responseFormat: 'auto',
+          responseVariable: 'response',
+          mock: { enabled: true, status: 200, body: '{ "ok": true }' },
+          failOnHttpError: false,
+        },
         position: { x, y },
       };
     } else if (type === 'data_store' || type === 'entity') {
