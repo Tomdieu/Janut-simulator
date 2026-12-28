@@ -1546,10 +1546,21 @@ export class SimulationCompiler {
       }
     }
 
-    if (queue.length > 0 || parallelGroup.length > 0 || stoppedReason) {
+    // A join holds its tokens until every incoming edge arrives. If the run ends
+    // with tokens still held, some branch can never arrive: say so.
+    const stalledJoins = [...joinArrivals.keys()];
+
+    if (queue.length > 0 || parallelGroup.length > 0 || stoppedReason || stalledJoins.length > 0) {
       const last = nodeMap.get(steps[steps.length - 1]?.nodeId || '') || nodeMap.get(seeds[0]);
-      const stopMessage =
-        stoppedReason ||
+      let stopMessage = stoppedReason;
+      if (!stopMessage && stalledJoins.length > 0 && queue.length === 0 && parallelGroup.length === 0) {
+        const names = stalledJoins
+          .map((id) => `"${nodeMap.get(id)?.title || id}"`)
+          .join(', ');
+        stopMessage = `The run stopped before ${names}. This join waits for all its incoming edges, and at least one branch never arrived. Send one edge from each parallel branch into the join, and check success or failure after the join.`;
+      }
+      stopMessage =
+        stopMessage ||
         `Stopped after ${MAX_STEPS} steps. Check for a loop without a loop node or an exit condition.`;
       const stoppedStep: SimulationStepRecord = {
         stepIndex: steps.length,
