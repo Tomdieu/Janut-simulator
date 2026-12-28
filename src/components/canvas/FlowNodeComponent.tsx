@@ -20,6 +20,8 @@ import { FlowNode, FlowPort } from '../../types/flow';
 interface FlowNodeComponentProps {
   node: FlowNode;
   isActive: boolean;
+  /** The run finished on this node: draw it orange instead of blue. */
+  isFinished?: boolean;
   isSelected: boolean;
   hasError?: boolean;
   canModify?: boolean;
@@ -35,6 +37,7 @@ interface FlowNodeComponentProps {
 export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
   node,
   isActive,
+  isFinished = false,
   isSelected,
   hasError = false,
   canModify = true,
@@ -137,6 +140,8 @@ export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
         isActive
           ? hasError
             ? 'border-danger ring-2 ring-danger/25 shadow-[0_4px_16px_-4px_rgba(200,37,26,0.35)]'
+            : isFinished
+            ? 'border-finish ring-2 ring-finish/30 shadow-[0_4px_16px_-4px_rgba(234,88,12,0.4)]'
             : 'border-accent ring-2 ring-accent/25 shadow-[0_4px_16px_-4px_rgba(11,108,240,0.35)]'
           : hasError
           ? 'border-danger ring-1 ring-danger/20 shadow-[0_1px_2px_rgba(200,37,26,0.08)]'
