@@ -35,8 +35,9 @@ export interface Swimlane {
   height: number;
 }
 
-export type VariableType = 'number' | 'string' | 'boolean';
-export type VariableValue = number | string | boolean;
+export type VariableType = 'number' | 'string' | 'boolean' | 'object';
+/** Primitive values, or a parsed JSON object / array when the type is `object`. */
+export type VariableValue = number | string | boolean | Record<string, any> | any[];
 
 export interface VariableDeclaration {
   id: string;
