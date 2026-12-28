@@ -49,6 +49,8 @@ const nodeTypeLabel = (type: string): string => {
       return 'Decision';
     case 'input_output':
       return 'Input / Output';
+    case 'http_request':
+      return 'HTTP request';
     case 'data_store':
     case 'entity':
       return 'Data store';
