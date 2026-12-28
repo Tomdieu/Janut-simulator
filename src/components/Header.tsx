@@ -228,17 +228,6 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         )}
 
-        {onNavigateAbout && (
-          <button
-            onClick={onNavigateAbout}
-            title="Open the about page"
-            className="ds-btn ds-btn-ghost ds-btn-sm hidden sm:inline-flex"
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>About</span>
-          </button>
-        )}
-
         {isAuthenticated && currentUser ? (
           <div className="pl-2 ml-1 border-l border-line">
             <UserMenu compact />
