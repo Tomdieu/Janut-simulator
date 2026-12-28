@@ -143,6 +143,8 @@ export interface DataStoreNode extends BaseNode {
     unit?: string;
     recordsCount?: number;
     metadata?: Record<string, any>;
+    /** Example scenes may store their own fields, e.g. stock or requestCount. */
+    [field: string]: any;
   };
 }
 
