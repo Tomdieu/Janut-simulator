@@ -17,13 +17,24 @@
  */
 
 export type ExprValue = number | string | boolean;
+/** A variable value: an expression value, or a parsed JSON object / array. */
+export type StoredValue = ExprValue | Record<string, unknown> | unknown[];
 
 export interface ExprContext {
   state: Record<string, Record<string, any>>;
-  vars?: Record<string, ExprValue>;
+  vars?: Record<string, unknown>;
   token?: { amount?: number; label?: string };
   iteration?: number;
-  extra?: Record<string, ExprValue>;
+  extra?: Record<string, unknown>;
+}
+
+/** Converts a stored value to an expression value. JSON objects must be read by field. */
+function toExprValue(value: unknown, label: string): ExprValue {
+  if (typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean') {
+    return value;
+  }
+  if (value === undefined || value === null) return 0;
+  throw new ExpressionError(`"${label}" is a JSON object. Read one field, for example ${label}.key`);
 }
 
 const RESERVED_VAR_NAMES = new Set([
@@ -48,10 +59,27 @@ export function isValidVariableName(name: string): boolean {
   return /^[A-Za-z_][A-Za-z0-9_]*$/.test(trimmed) && !RESERVED_VAR_NAMES.has(trimmed);
 }
 
+export function coerceVariableValue(type: 'object', raw: unknown): StoredValue;
+export function coerceVariableValue(type: 'number' | 'string' | 'boolean', raw: unknown): ExprValue;
+export function coerceVariableValue(type: 'number' | 'string' | 'boolean' | 'object', raw: unknown): StoredValue;
 export function coerceVariableValue(
-  type: 'number' | 'string' | 'boolean',
+  type: 'number' | 'string' | 'boolean' | 'object',
   raw: unknown
-): ExprValue {
+): StoredValue {
+  if (type === 'object') {
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (!trimmed) return {};
+      try {
+        const parsed = JSON.parse(trimmed);
+        return parsed === null ? {} : parsed;
+      } catch {
+        return {};
+      }
+    }
+    if (raw !== null && typeof raw === 'object') return raw as Record<string, unknown> | unknown[];
+    return {};
+  }
   if (type === 'number') {
     if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
     if (typeof raw === 'boolean') return raw ? 1 : 0;
@@ -364,16 +392,28 @@ class Parser {
 
     const extra = this.ctx.extra || {};
     const vars = this.ctx.vars || {};
-    if (Object.prototype.hasOwnProperty.call(extra, name)) return extra[name];
-    if (Object.prototype.hasOwnProperty.call(vars, name)) return vars[name];
+    if (Object.prototype.hasOwnProperty.call(extra, name)) return toExprValue(extra[name], name);
+    if (Object.prototype.hasOwnProperty.call(vars, name)) return toExprValue(vars[name], name);
 
     let path = name;
     if (path.startsWith('state.')) path = path.slice(6);
     if (path.startsWith('vars.')) {
-      const key = path.slice(5);
-      if (Object.prototype.hasOwnProperty.call(vars, key)) return vars[key];
-      if (Object.prototype.hasOwnProperty.call(extra, key)) return extra[key];
-      throw new ExpressionError(`Unknown variable "${key}"`);
+      const parts = path.slice(5).split('.');
+      const key = parts[0];
+      let current: unknown;
+      if (Object.prototype.hasOwnProperty.call(vars, key)) current = vars[key];
+      else if (Object.prototype.hasOwnProperty.call(extra, key)) current = extra[key];
+      else throw new ExpressionError(`Unknown variable "${key}"`);
+      for (let i = 1; i < parts.length; i++) {
+        if (current === null || current === undefined || typeof current !== 'object') {
+          throw new ExpressionError(`Unknown field "${parts[i]}" on "${key}"`);
+        }
+        if (!Object.prototype.hasOwnProperty.call(current, parts[i])) {
+          throw new ExpressionError(`Unknown field "${parts[i]}" on "${key}"`);
+        }
+        current = (current as Record<string, unknown>)[parts[i]];
+      }
+      return toExprValue(current, name);
     }
 
     const parts = path.split('.');
@@ -400,6 +440,27 @@ class Parser {
       throw new ExpressionError(`"${name}" is not a number or text value`);
     }
 
+    // Bare nested path into a JSON variable, e.g. "payload.tier".
+    if (
+      parts.length > 1 &&
+      (Object.prototype.hasOwnProperty.call(vars, root) ||
+        Object.prototype.hasOwnProperty.call(extra, root))
+    ) {
+      let current: unknown = Object.prototype.hasOwnProperty.call(vars, root)
+        ? vars[root]
+        : extra[root];
+      for (let i = 1; i < parts.length; i++) {
+        if (current === null || current === undefined || typeof current !== 'object') {
+          throw new ExpressionError(`Unknown field "${parts[i]}" on "${root}"`);
+        }
+        if (!Object.prototype.hasOwnProperty.call(current, parts[i])) {
+          throw new ExpressionError(`Unknown field "${parts[i]}" on "${root}"`);
+        }
+        current = (current as Record<string, unknown>)[parts[i]];
+      }
+      return toExprValue(current, name);
+    }
+
     throw new ExpressionError(`Unknown name "${name}"`);
   }
 }
@@ -419,9 +480,16 @@ export function evaluateExpression(
   }
 }
 
-export function valueToText(value: ExprValue): string {
+export function valueToText(value: unknown): string {
   if (typeof value === 'number') {
     return Number.isInteger(value) ? String(value) : String(Math.round(value * 10000) / 10000);
+  }
+  if (value !== null && typeof value === 'object') {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
   }
   return String(value);
 }
