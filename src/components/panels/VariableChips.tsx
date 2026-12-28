@@ -34,6 +34,12 @@ export function collectAvailableVariables(scene: Scene): AvailableVariableInfo[]
         map.set(lv, { name: lv, source: 'loop', type: 'number' });
       }
     }
+    if (n.type === 'http_request') {
+      const rv = ((n as any).request?.responseVariable || 'response').trim();
+      if (rv && isValidVariableName(rv) && !map.has(rv)) {
+        map.set(rv, { name: rv, source: 'assigned', type: 'object' });
+      }
+    }
     (n.assignments || []).forEach((a) => {
       const raw = (a.target || '').trim();
       if (!raw) return;
