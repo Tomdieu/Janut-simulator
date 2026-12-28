@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { SiteHeader } from '../SiteHeader';
-import { SiteFooter } from '../SiteFooter';
+import { SiteHeader } from '../../components/SiteHeader';
+import { SiteFooter } from '../../components/SiteFooter';
 import {
   ArrowRight,
   BookOpen,
