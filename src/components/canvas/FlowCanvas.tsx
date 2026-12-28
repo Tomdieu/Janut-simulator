@@ -31,6 +31,8 @@ interface FlowCanvasProps {
   scene: Scene;
   activeNodeId: string | null;
   activeNodeIds?: string[];
+  /** The simulation run reached its end, so the active node is the last one. */
+  isRunFinished?: boolean;
   activeEdgeId: string | null;
   activeToken: TokenPacketData | null;
   parallelTokens?: TokenPacketData[];
@@ -58,6 +60,7 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
   scene,
   activeNodeId,
   activeNodeIds,
+  isRunFinished = false,
   activeEdgeId,
   activeToken,
   parallelTokens,
@@ -817,6 +820,7 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
                 key={node.id}
                 node={node}
                 isActive={isNodeActive}
+                isFinished={isRunFinished && isNodeActive}
                 isSelected={isNodeSelected}
                 hasError={hasError}
                 canModify={canModify}
