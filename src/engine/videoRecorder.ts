@@ -26,6 +26,13 @@ export class SimulationVideoRecorder {
   private audioCtx: AudioContext | null = null;
   private audioDest: MediaStreamAudioDestinationNode | null = null;
   private startTime: number = 0;
+  private baseTransform: { scale: number; offsetX: number; offsetY: number } = {
+    scale: 1,
+    offsetX: 0,
+    offsetY: 0,
+  };
+  private camera = { scale: 1, offsetX: 0, offsetY: 0 };
+  private lastFrameTime = 0;
 
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -102,8 +109,11 @@ export class SimulationVideoRecorder {
 
       this.mediaRecorder.start(100);
 
-      // 3. Compute optimal viewport transformation to fit all nodes cleanly
-      const transform = this.computeSceneTransform(scene);
+      // 3. Compute the viewport. Small scenes show as a whole; big scenes get a
+      //    camera that follows the active step, like the live canvas does.
+      this.baseTransform = this.computeSceneTransform(scene);
+      this.camera = this.computeFocusTransform(scene, stepRecords[0] || null);
+      this.lastFrameTime = performance.now();
 
       // 4. Drive the animation loop across steps
       let currentStepIdx = 0;
@@ -148,8 +158,13 @@ export class SimulationVideoRecorder {
         const currentStep = stepRecords[currentStepIdx] || null;
         const totalElapsedSec = (now - this.startTime) / 1000;
 
-        // Render scene to canvas
-        this.drawSceneFrame(scene, currentStep, currentStepIdx, totalSteps, tokenProgress, totalElapsedSec, transform);
+        // Move the camera toward the active step, then render the scene
+        this.updateCamera(scene, currentStep, now);
+        this.drawSceneFrame(scene, currentStep, currentStepIdx, totalSteps, tokenProgress, totalElapsedSec, {
+          scale: this.camera.scale,
+          offsetX: this.camera.offsetX,
+          offsetY: this.camera.offsetY,
+        });
 
         this.animationFrameId = requestAnimationFrame(renderFrame);
       };
@@ -249,12 +264,96 @@ export class SimulationVideoRecorder {
     const availableWidth = 1920 - 160;
     const availableHeight = 1080 - 240; // leave room for top HUD and bottom step bar
 
-    const scale = Math.min(1.4, Math.max(0.65, Math.min(availableWidth / contentWidth, availableHeight / contentHeight)));
+    const scale = Math.min(1.4, Math.max(0.2, Math.min(availableWidth / contentWidth, availableHeight / contentHeight)));
 
     const offsetX = (1920 - contentWidth * scale) / 2 - minX * scale + 80 * scale;
     const offsetY = (1080 - contentHeight * scale) / 2 - minY * scale + 100 * scale;
 
     return { scale, offsetX, offsetY };
+  }
+
+  private getStepNodeIds(step: SimulationStepRecord | null): Set<string> {
+    const parallelVisits = step?.parallelSteps || [];
+    if (parallelVisits.length > 1) {
+      return new Set(parallelVisits.map((visit) => visit.nodeId));
+    }
+    return new Set(step?.nodeId ? [step.nodeId] : []);
+  }
+
+  /**
+   * Camera view for one step: the active node, its direct neighbours, and the
+   * incoming token are kept in frame. Uses the full-scene view when everything
+   * already fits, so small scenes look the same as before.
+   */
+  private computeFocusTransform(
+    scene: Scene,
+    step: SimulationStepRecord | null
+  ): { scale: number; offsetX: number; offsetY: number } {
+    const base = this.baseTransform;
+    if (base.scale >= 0.85) return base;
+
+    const activeIds = this.getStepNodeIds(step);
+    if (activeIds.size === 0) return base;
+
+    const relatedIds = new Set<string>(activeIds);
+    scene.edges.forEach((edge) => {
+      if (activeIds.has(edge.sourceNodeId) || activeIds.has(edge.targetNodeId)) {
+        relatedIds.add(edge.sourceNodeId);
+        relatedIds.add(edge.targetNodeId);
+      }
+    });
+
+    const region = scene.nodes.filter((n) => relatedIds.has(n.id));
+    if (region.length === 0) return base;
+
+    let minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
+    region.forEach((n) => {
+      minX = Math.min(minX, n.position.x);
+      minY = Math.min(minY, n.position.y);
+      maxX = Math.max(maxX, n.position.x + 240);
+      maxY = Math.max(maxY, n.position.y + 160);
+    });
+
+    const pad = 90;
+    const regionWidth = Math.max(320, maxX - minX + pad * 2);
+    const regionHeight = Math.max(240, maxY - minY + pad * 2);
+
+    // Safe area: below the top HUD and above the bottom step banner.
+    const safeTop = 92;
+    const safeBottom = 1080 - 150;
+
+    const scale = Math.min(
+      1.2,
+      Math.max(0.35, Math.min(1920 / regionWidth, (safeBottom - safeTop) / regionHeight))
+    );
+
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+
+    return {
+      scale,
+      offsetX: 1920 / 2 - centerX * scale,
+      offsetY: (safeTop + safeBottom) / 2 - centerY * scale,
+    };
+  }
+
+  /** Eases the camera toward the active step, so the view pans and zooms smoothly. */
+  private updateCamera(scene: Scene, step: SimulationStepRecord | null, now: number): void {
+    const target = this.computeFocusTransform(scene, step);
+    const dt = Math.max(0, Math.min(100, now - this.lastFrameTime));
+    this.lastFrameTime = now;
+    const k = 1 - Math.exp(-dt / 160);
+
+    this.camera.scale += (target.scale - this.camera.scale) * k;
+    this.camera.offsetX += (target.offsetX - this.camera.offsetX) * k;
+    this.camera.offsetY += (target.offsetY - this.camera.offsetY) * k;
+
+    if (Math.abs(this.camera.scale - target.scale) < 0.0005) this.camera.scale = target.scale;
+    if (Math.abs(this.camera.offsetX - target.offsetX) < 0.05) this.camera.offsetX = target.offsetX;
+    if (Math.abs(this.camera.offsetY - target.offsetY) < 0.05) this.camera.offsetY = target.offsetY;
   }
 
   private drawSceneFrame(
@@ -479,10 +578,7 @@ export class SimulationVideoRecorder {
     });
 
     // 6. Draw Nodes
-    const activeNodeIds =
-      parallelVisits.length > 1
-        ? new Set(parallelVisits.map((visit) => visit.nodeId))
-        : new Set(currentStep?.nodeId ? [currentStep.nodeId] : []);
+    const activeNodeIds = this.getStepNodeIds(currentStep);
     const liveEntities = currentStep?.entitySnapshot || {};
 
     scene.nodes.forEach((node) => {
