@@ -12,7 +12,10 @@ import {
 import { buildDecisionExpression, getDecisionParenBalance } from '../../engine/expression';
 import { getNodeExecutions } from '../../engine/executionAnalysis';
 import { AvailableVariableInfo, VariableChips } from './VariableChips';
+import { JsonFieldInput } from './JsonFieldInput';
 import { ExecutionDetailsCard, ExecutionStatusBadge } from './ExecutionDetailsCard';
+
+type StateFieldKind = 'number' | 'string' | 'boolean' | 'json';
 
 interface NodeInspectorPanelProps {
   node: FlowNode;
@@ -886,7 +889,7 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
               const setDeclared = (next: VariableDeclaration[]) =>
                 handleChange({ declaredVariables: next } as any);
               const defaultValueFor = (type: VariableType) =>
-                type === 'number' ? 0 : type === 'boolean' ? false : '';
+                type === 'number' ? 0 : type === 'boolean' ? false : type === 'object' ? {} : '';
 
               return (
                 <div className="space-y-2.5 pt-3 border-t border-line">
@@ -957,6 +960,7 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                               <option value="number">num</option>
                               <option value="string">text</option>
                               <option value="boolean">bool</option>
+                              <option value="object">json</option>
                             </select>
                             {canModify && (
                               <button
@@ -971,7 +975,18 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                           </div>
 
                           <div className="grid grid-cols-1 gap-1.5">
-                            {v.type === 'boolean' ? (
+                            {v.type === 'object' ? (
+                              <JsonFieldInput
+                                value={v.initialValue}
+                                rows={4}
+                                disabled={!canModify}
+                                onChange={(parsed) => {
+                                  const next = [...declared];
+                                  next[idx] = { ...next[idx], initialValue: parsed as any };
+                                  setDeclared(next);
+                                }}
+                              />
+                            ) : v.type === 'boolean' ? (
                               <select
                                 value={v.initialValue ? 'true' : 'false'}
                                 onChange={(e) => {
@@ -1040,13 +1055,20 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
         {/* Data store */}
         {(node.type === 'data_store' || node.type === 'entity') && (() => {
           const stateObj: Record<string, any> = (node as any).state || {};
-          const entries = Object.entries(stateObj).filter(([, val]) =>
-            val === null || val === undefined || ['number', 'string', 'boolean'].includes(typeof val)
-          );
-          const getKind = (val: any): 'number' | 'string' | 'boolean' =>
-            typeof val === 'number' ? 'number' : typeof val === 'boolean' ? 'boolean' : 'string';
-          const defaultFor = (kind: 'number' | 'string' | 'boolean') =>
-            kind === 'number' ? 0 : kind === 'boolean' ? false : '';
+          const entries = Object.entries(stateObj).filter(([, val]) => {
+            if (val === null || val === undefined) return true;
+            return ['number', 'string', 'boolean', 'object'].includes(typeof val);
+          });
+          const getKind = (val: any): StateFieldKind =>
+            val !== null && typeof val === 'object'
+              ? 'json'
+              : typeof val === 'number'
+                ? 'number'
+                : typeof val === 'boolean'
+                  ? 'boolean'
+                  : 'string';
+          const defaultFor = (kind: StateFieldKind): unknown =>
+            kind === 'number' ? 0 : kind === 'boolean' ? false : kind === 'json' ? {} : '';
           const setStateObj = (next: Record<string, any>) => handleChange({ state: next } as any);
 
           return (
@@ -1108,7 +1130,7 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                           <select
                             value={kind}
                             onChange={(e) => {
-                              const nextKind = e.target.value as 'number' | 'string' | 'boolean';
+                              const nextKind = e.target.value as StateFieldKind;
                               setStateObj({ ...stateObj, [key]: defaultFor(nextKind) });
                             }}
                             disabled={!canModify}
@@ -1117,6 +1139,7 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                             <option value="number">num</option>
                             <option value="string">text</option>
                             <option value="boolean">bool</option>
+                            <option value="json">json</option>
                           </select>
                           {canModify && (
                             <button
@@ -1133,7 +1156,13 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                             </button>
                           )}
                         </div>
-                        {kind === 'boolean' ? (
+                        {kind === 'json' ? (
+                          <JsonFieldInput
+                            value={val}
+                            disabled={!canModify}
+                            onChange={(parsed) => setStateObj({ ...stateObj, [key]: parsed })}
+                          />
+                        ) : kind === 'boolean' ? (
                           <select
                             value={String(Boolean(val))}
                             onChange={(e) =>
