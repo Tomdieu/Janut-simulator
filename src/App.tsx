@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { Analytics } from '@vercel/analytics/react';
 import { Scene, FlowNode, FlowEdge, FlowNodeType, SimulationStepRecord, StateBoundaries, TokenPacketData, VariableDeclaration, VariableValue } from './types/flow';
 import { TEMPLATES } from './data/defaultTemplates';
 import { SimulationCompiler } from './engine/simulationEngine';
@@ -1586,6 +1587,9 @@ export default function App() {
         onCreateNewSimulation={handleNewBlankScene}
         onSimulationDeleted={handleSimulationDeleted}
       />
+
+      {/* Vercel Web Analytics */}
+      <Analytics />
     </div>
   );
 }
