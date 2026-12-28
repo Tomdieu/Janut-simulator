@@ -1,6 +1,7 @@
 // Single list of pages for SEO, prerendered HTML meta tags, JSON-LD, and the sitemap.
 // To add a page: add an entry here. The sitemap generator, prerender script, and
 // client-side SEO hook all read from this list.
+import { FAQ_ITEMS } from './faq';
 
 export interface SeoPage {
   path: string;
@@ -15,13 +16,18 @@ export interface SeoPage {
   /** OpenGraph og:type. Defaults to 'website'. */
   ogType?: 'website' | 'article';
   /** Primary Schema.org entity type for this page. */
-  schemaType?: 'WebApplication' | 'TechArticle' | 'AboutPage' | 'ContactPage' | 'WebPage';
+  schemaType?: 'WebApplication' | 'TechArticle' | 'AboutPage' | 'ContactPage' | 'WebPage' | 'FAQPage';
   /** Human-readable breadcrumb label for subpages. */
   breadcrumb?: string;
 }
 
 export const SITE_NAME = 'Janut Simulator';
 export const SITE_URL = 'https://janut-simulator.vercel.app';
+export const AUTHOR_NAME = 'Tomdieu Ivan';
+export const AUTHOR_SITE_URL = 'https://ivantomdieu.vercel.app/';
+export const REPO_URL = 'https://github.com/Tomdieu/Janut-simulator';
+export const SITE_DEFINITION =
+  'Janut Simulator is a free browser tool that models system logic as a flow diagram. Build actors, branches, loops, and ledgers, then step through each token to watch variables and invariants change. It is a diagram and simulation tool, not a video game.';
 export const OG_IMAGE_PATH = '/og-image.jpg';
 export const OG_IMAGE_WIDTH = 1376;
 export const OG_IMAGE_HEIGHT = 768;
@@ -33,7 +39,7 @@ export const SEO_PAGES: SeoPage[] = [
     path: '/',
     title: 'Janut Simulator — Visual Flow and System Logic Modeler',
     description:
-      'Build actors, branches, loops, and ledgers on a canvas, step through every token, check live invariants, and record your run as video.',
+      'Janut Simulator is a free browser tool to model system logic. Build actors, branches, loops, and ledgers on a canvas, step through every token, check live invariants, and record the run as video.',
     changeFrequency: 'weekly',
     priority: 1.0,
     robots: 'index, follow',
@@ -94,6 +100,19 @@ export const SEO_PAGES: SeoPage[] = [
     breadcrumb: 'About',
   },
   {
+    path: '/faq',
+    title: 'Janut Simulator FAQ — What It Is, Cost, and Use Cases',
+    description:
+      'Answers about Janut Simulator: what it does, that it is a free browser tool and not a game, if you need an account, what you can model, and how to share or record a run.',
+    changeFrequency: 'monthly',
+    priority: 0.7,
+    robots: 'index, follow',
+    indexable: true,
+    ogType: 'website',
+    schemaType: 'FAQPage',
+    breadcrumb: 'FAQ',
+  },
+  {
     path: '/contact',
     title: 'Contact Us — Janut Simulator Support & Feedback',
     description:
@@ -148,19 +167,39 @@ export function buildJsonLd(page: SeoPage, baseUrl: string = SITE_URL): Record<s
   const pageUrl = getAbsoluteUrl(page.path, normalizedBase);
   const imageUrl = getOgImageUrl(normalizedBase);
 
+  // Named entity. The alternate names and sameAs links help search engines link
+  // the brand "Janut" to this site and not to unrelated products.
+  const organizationNode = {
+    '@type': 'Organization',
+    '@id': `${normalizedBase}/#organization`,
+    name: SITE_NAME,
+    alternateName: ['Janut', 'Janut flow simulator'],
+    url: `${normalizedBase}/`,
+    logo: {
+      '@type': 'ImageObject',
+      url: `${normalizedBase}/favicon-192x192.png`,
+      width: 192,
+      height: 192,
+    },
+    description: SITE_DEFINITION,
+    founder: {
+      '@type': 'Person',
+      name: AUTHOR_NAME,
+      url: AUTHOR_SITE_URL,
+    },
+    sameAs: [REPO_URL, AUTHOR_SITE_URL],
+  };
+
   const websiteNode = {
     '@type': 'WebSite',
     '@id': `${normalizedBase}/#website`,
     url: `${normalizedBase}/`,
     name: SITE_NAME,
+    alternateName: 'Janut',
     description:
       'Visual discrete-event flow modeler and interactive simulation engine for tracing variables, tokens, invariants, and state transitions.',
-    publisher: {
-      '@type': 'Person',
-      name: 'Tomdieu Ivan',
-      email: 'ivan.tomdieu@gmail.com',
-      url: 'https://github.com/Tomdieu/Janut-simulator',
-    },
+    publisher: { '@id': `${normalizedBase}/#organization` },
+    inLanguage: 'en',
   };
 
   const appNode = {
@@ -179,13 +218,40 @@ export function buildJsonLd(page: SeoPage, baseUrl: string = SITE_URL): Record<s
       price: '0',
       priceCurrency: 'USD',
     },
+    featureList: [
+      'Discrete-event flow simulation',
+      'Live invariants',
+      'Variable and ledger tracking',
+      'Share links with step bookmarks',
+      '1080p WebM run recording',
+    ],
+    author: { '@type': 'Person', name: AUTHOR_NAME, url: AUTHOR_SITE_URL },
+    publisher: { '@id': `${normalizedBase}/#organization` },
     isPartOf: { '@id': `${normalizedBase}/#website` },
   };
 
-  const graph: Record<string, unknown>[] = [websiteNode];
+  // The app node is on every page so that "about" references always resolve.
+  const graph: Record<string, unknown>[] = [organizationNode, websiteNode, appNode];
 
-  if (page.schemaType === 'WebApplication') {
-    graph.push(appNode);
+  if (page.schemaType === 'FAQPage') {
+    graph.push({
+      '@type': 'FAQPage',
+      '@id': `${pageUrl}#faq`,
+      url: pageUrl,
+      name: page.title,
+      description: page.description,
+      inLanguage: 'en',
+      isPartOf: { '@id': `${normalizedBase}/#website` },
+      about: { '@id': `${normalizedBase}/#app` },
+      mainEntity: FAQ_ITEMS.map((item) => ({
+        '@type': 'Question',
+        name: item.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.answer,
+        },
+      })),
+    });
   } else if (page.schemaType === 'TechArticle') {
     graph.push({
       '@type': 'TechArticle',
@@ -203,8 +269,9 @@ export function buildJsonLd(page: SeoPage, baseUrl: string = SITE_URL): Record<s
       about: { '@id': `${normalizedBase}/#app` },
     });
   } else {
+    // The home page already carries #app (WebApplication), so its page node is a plain WebPage.
     graph.push({
-      '@type': page.schemaType || 'WebPage',
+      '@type': page.schemaType === 'WebApplication' ? 'WebPage' : page.schemaType || 'WebPage',
       '@id': `${pageUrl}#webpage`,
       name: page.title,
       description: page.description,
