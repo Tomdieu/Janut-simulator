@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Play,
   Share2,
@@ -16,6 +17,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { TEMPLATES } from '../../data/defaultTemplates';
+import { SITE_DEFINITION } from '../../data/seoPages';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useSimulationsStore } from '../../store/useSimulationsStore';
 import { Scene } from '../../types/flow';
@@ -281,6 +283,35 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Definition block: a plain answer to "what is Janut Simulator?" */}
+      <section id="what-is-janut" className="border-b border-line">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-14">
+          <div className="max-w-[62ch]">
+            <p className="ds-eyebrow mb-2">What is Janut Simulator?</p>
+            <h2 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.025em] leading-tight">
+              A flow modeler that runs the model.
+            </h2>
+            <p className="mt-3 text-[14px] text-muted leading-relaxed">{SITE_DEFINITION}</p>
+            <p className="mt-3 text-[14px] text-muted leading-relaxed">
+              Engineers, analysts, and students use it to show how a process behaves: where a
+              token stops, which branch ran, and whether the numbers still add up. It runs in your
+              browser and needs no backend.
+            </p>
+            <p className="mt-4 text-[13px] text-muted">
+              New here? Read the{' '}
+              <Link to="/faq" className="text-accent hover:underline">
+                frequently asked questions
+              </Link>{' '}
+              or the{' '}
+              <Link to="/docs" className="text-accent hover:underline">
+                user guide
+              </Link>
+              .
+            </p>
           </div>
         </div>
       </section>
