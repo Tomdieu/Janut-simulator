@@ -801,6 +801,50 @@ export default function App() {
     navigate(`/simulator/${encodeURIComponent(forked.id)}`);
   };
 
+  // Load imported JSON as a new simulation owned by the signed-in user.
+  // The old code kept the foreign id, so the library and the title did not match.
+  const handleImportJsonScene = (loaded: Scene) => {
+    handlePause();
+    const fresh: Scene = {
+      ...(JSON.parse(JSON.stringify(loaded)) as Scene),
+      id: currentUser
+        ? `sim-${currentUser.id.slice(0, 8)}-${Date.now()}`
+        : `sim-import-${Date.now()}`,
+      title: loaded.title?.trim() || 'Imported Flowchart',
+      ownerId: currentUser?.id,
+      ownerName: currentUser?.name,
+      isPublicTemplate: false,
+      isPublicShare: false,
+      shareSlug: undefined,
+      category: 'Custom',
+    };
+    saveSimulation(fresh);
+    replaceScene(fresh);
+    setSelectedNodeId(null);
+    setSelectedEdgeId(null);
+    navigate(`/simulator/${encodeURIComponent(fresh.id)}`);
+    setForkNotice(`Imported "${fresh.title}" as a new simulation.`);
+    if (isPostHogConfigured) {
+      posthog.capture('simulation_imported', {
+        scene_id: fresh.id,
+        flowchart_type: fresh.flowchartType,
+        node_count: fresh.nodes.length,
+      });
+    }
+  };
+
+  // Rename the active simulation from the workspace header.
+  const handleRenameScene = (nextTitle: string) => {
+    const title = nextTitle.trim();
+    if (!title || title === scene.title) return;
+    const next: Scene = { ...scene, title };
+    commitScene(next);
+    saveSimulation(next);
+    if (isPostHogConfigured) {
+      posthog.capture('simulation_renamed', { scene_id: scene.id, source: 'workspace' });
+    }
+  };
+
   const handleAuthSuccess = () => {
     if (authActionAfterLogin === 'open_simulator') {
       navigate('/simulator');
@@ -1382,6 +1426,7 @@ export default function App() {
         isRecording={isRecording}
         onResetScene={handleResetSceneToDefault}
         onNewBlankScene={handleNewBlankScene}
+        onRenameScene={handleRenameScene}
         onForkScene={handleForkCurrentScene}
         onNavigateLanding={() => navigate('/')}
         onNavigateDocs={() => navigate('/docs')}
@@ -1553,13 +1598,7 @@ export default function App() {
         scene={scene}
         isOpen={isJsonModalOpen}
         onClose={() => setIsJsonModalOpen(false)}
-        onLoadScene={(loaded) => {
-          handlePause();
-          replaceScene(loaded);
-          setSelectedNodeId(null);
-          setSelectedEdgeId(null);
-          navigate(`/simulator/${encodeURIComponent(loaded.id)}`);
-        }}
+        onLoadScene={handleImportJsonScene}
       />
 
       {/* Share Simulation Modal */}
