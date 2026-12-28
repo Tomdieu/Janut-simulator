@@ -8,6 +8,7 @@ import './index.css';
 import './lib/posthog';
 import { setSupabaseTokenGetter } from './lib/supabase';
 import { useAuthStore } from './store/useAuthStore';
+import { loadSharedSceneFromUrl } from './utils/shareUtils';
 import { Analytics } from "@vercel/analytics/react"
 const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 export const isClerkConfigured = Boolean(clerkPublishableKey);
@@ -87,7 +88,8 @@ const appTree = (
   </BrowserRouter>
 );
 
-createRoot(document.getElementById('root')!).render(
+function renderApp() {
+  createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {clerkPublishableKey ? (
       <ClerkProvider publishableKey={clerkPublishableKey} afterSignOutUrl="/">
@@ -101,4 +103,9 @@ createRoot(document.getElementById('root')!).render(
       </>
     )}
   </StrictMode>
-);
+  );
+}
+
+// A compressed share link (?flowz=...) holds the scene. Decode it first so the
+// app can read the scene synchronously on its first render.
+void loadSharedSceneFromUrl().finally(renderApp);
