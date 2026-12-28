@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { ArrowRight, BookOpen, Code, Globe, Github, Play, Shield, Share2, UserPlus, Users, Video } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
-import { SiteHeader } from '../SiteHeader';
-import { SiteFooter } from '../SiteFooter';
+import { SiteHeader } from '../../components/SiteHeader';
+import { SiteFooter } from '../../components/SiteFooter';
 
 interface AboutPageProps {
   onOpenSimulator: () => void;
