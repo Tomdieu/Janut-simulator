@@ -11,6 +11,8 @@ export interface User {
   role: string;
   avatarColor: string;
   createdAt: string;
+  /** True when this user can open the admin dashboard. */
+  isAdmin: boolean;
 }
 
 const AVATAR_COLORS = ['#0284c7', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899', '#06b6d4'];
@@ -20,6 +22,7 @@ interface ProfileRow {
   name: string | null;
   role: string | null;
   avatar_color: string | null;
+  is_admin?: boolean | null;
 }
 
 /** The parts of the Clerk user object that this app needs. */
@@ -69,6 +72,7 @@ function mapClerkUser(clerkUser: ClerkUserLike, profile: ProfileRow | null): Use
     role: profile?.role || 'Workflow Designer',
     avatarColor: profile?.avatar_color || AVATAR_COLORS[0],
     createdAt: created,
+    isAdmin: Boolean(profile?.is_admin),
   };
 }
 
@@ -76,7 +80,8 @@ async function fetchProfile(userId: string): Promise<ProfileRow | null> {
   if (!isSupabaseConfigured) return null;
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, name, role, avatar_color')
+    // select * keeps this working before the is_admin migration runs.
+    .select('*')
     .eq('id', userId)
     .maybeSingle();
   if (error) {
