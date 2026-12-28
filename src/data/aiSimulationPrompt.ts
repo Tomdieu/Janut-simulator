@@ -414,13 +414,33 @@ H) data_store (persistent state)
    - IMPORTANT: Connect every data_store node inside the flow with incoming and outgoing edges (no floating/orphan stores).
    - IMPORTANT: Always use explicit "assignments" to update custom state fields when a token visits the store (e.g. { "target": "warehouse.stock", "expression": "warehouse.stock + reorderQty" }). Without assignments, the engine only adds token.amount to "balance".
 
+I) http_request (outbound API call)
+   - Required: "request": object with:
+     - "method": "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
+     - "url": string  // full http:// or https:// address; may contain {{variable}} placeholders
+     - "timeoutMs": number between 1000 and 60000 (use 10000 when unsure)
+     - "responseFormat": "auto" | "json" | "text"
+     - "responseVariable": string  // identifier that receives the response object, e.g. "response"
+     - Optional: "headers": [{ "key": string, "value": string }]  // values may use {{var}}
+     - Optional: "queryParams": [{ "key": string, "value": string }]
+     - Optional: "bodyMode": "none" | "json" | "text" | "form" and "body": string (JSON body may use {{var}})
+     - Optional: "auth": { "mode": "none" | "bearer" | "basic" | "api_key", "credentialRef": string, "username"?: string, "headerName"?: string }
+     - Optional: "mock": { "enabled": boolean, "status": number, "body": string }
+     - Optional: "failOnHttpError": boolean
+   - SECURITY: NEVER write a token, password or API key in the scene. Set "auth.mode" and a "credentialRef" name only; the user stores the secret in the app.
+   - SECURITY: NEVER set the "Authorization", "Cookie" or "X-Api-Key" header directly. Use "auth".
+   - Security: localhost and private network addresses (127.x, 10.x, 192.168.x, 172.16-31.x) are blocked at run time.
+   - For demos or tests where no API exists, set "mock.enabled": true with a realistic "status" and "body" so the flow still runs offline.
+   - Response access in later nodes: <responseVariable>.status (number), <responseVariable>.ok (boolean), <responseVariable>.body.<field> (parsed JSON).
+   - Outgoing edge ports: in, out
+
 ========================================
 4. VALID PORTS
 ========================================
 Allowed port strings ONLY: "in", "out", "out_a", "out_b", "out_true", "out_false", "loop_continue", "loop_exit".
 - start_end (start): out
 - start_end (end): in
-- actor, input_output, process, data_store, fork_join (join): in, out
+- actor, input_output, process, data_store, http_request, fork_join (join): in, out
 - decision (binary_branch / threshold): in, out_true, out_false
 - decision (percentage_split): in, out_a, out_b
 - fork_join (fork): in, out_a, out_b
@@ -437,6 +457,7 @@ Allowed port strings ONLY: "in", "out", "out_a", "out_b", "out_true", "out_false
 - Identifiers:
   - Scene or Input variable: varName  (e.g. subtotal, taxRate, discount)
   - Store field: <storeId>.<field>  (e.g. sales_ledger.balance, sales_ledger.recordsCount)
+  - HTTP response field: <responseVariable>.status / .ok / .body.<field>  (e.g. response.status >= 200 && response.ok == true)
   - Token amount: token.amount  (or amount)
   - Current loop iteration: iteration
 - Output templates ("outputTemplate"): wrap any expression in double braces: "Total: \${{total}}, Status: {{status}}"
@@ -464,6 +485,7 @@ Allowed port strings ONLY: "in", "out", "out_a", "out_b", "out_true", "out_false
 8. No "input_output" node uses "valueAmount", "unit", or "valueExpression" — all inputs declare variables in "declaredVariables" and all outputs use "outputTemplate".
 9. Every "process" node performs calculations/state changes via sequential "assignments" (multiple operations allowed in order).
 10. Every "data_store" uses domain-appropriate "state" fields (no forced "balance", "goal", or "currency" for non-monetary flows) and explicit "assignments" for updates.
+11. Every "http_request" node has a valid "request" object with method, URL, timeoutMs, responseFormat and responseVariable. No secret appears in the scene, and no Authorization/Cookie/X-Api-Key header is set directly.
 
 ========================================
 8. VERIFIED EXAMPLE 1 — VARIABLES, FORMULAS, THRESHOLD DECISION, STORE, TEMPLATE & INVARIANTS
