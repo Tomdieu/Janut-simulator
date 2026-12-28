@@ -19,6 +19,7 @@ export type FlowNodeType =
   | 'actor'          // Persona / Role initiating flow
   | 'action'         // Backward-compatible alias for process
   | 'condition'      // Backward-compatible alias for decision
+  | 'http_request'   // Outbound HTTP API call
   | 'entity';        // Backward-compatible state entity
 
 export interface Position {
@@ -171,6 +172,63 @@ export interface ActorNode extends BaseNode {
   avatarColor: string;
 }
 
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+export type HttpAuthMode = 'none' | 'bearer' | 'basic' | 'api_key';
+export type HttpBodyMode = 'none' | 'json' | 'text' | 'form';
+export type HttpResponseFormat = 'auto' | 'json' | 'text';
+
+/** A header or query parameter. Values may contain {{expr}} templates. */
+export interface HttpKeyValue {
+  id?: string;
+  key: string;
+  value: string;
+  enabled?: boolean;
+}
+
+/**
+ * Auth settings. The secret itself is never part of the scene: `credentialRef`
+ * names a credential kept in the browser's session store.
+ */
+export interface HttpAuthConfig {
+  mode: HttpAuthMode;
+  credentialRef?: string;
+  /** Header name used by the api_key mode. Defaults to X-Api-Key. */
+  headerName?: string;
+  /** Plain user name for basic auth. The password comes from credentialRef. */
+  username?: string;
+}
+
+/** Offline response, used for demos and tests. Sends no network request. */
+export interface HttpMockConfig {
+  enabled: boolean;
+  status: number;
+  body: string;
+  delayMs?: number;
+}
+
+export interface HttpRequestConfig {
+  method: HttpMethod;
+  url: string; // may contain {{expr}} placeholders
+  headers: HttpKeyValue[];
+  queryParams: HttpKeyValue[];
+  bodyMode: HttpBodyMode;
+  body: string; // may contain {{expr}} placeholders
+  auth: HttpAuthConfig;
+  timeoutMs: number;
+  responseFormat: HttpResponseFormat;
+  /** Variable that receives the response object. Defaults to "response". */
+  responseVariable: string;
+  mock: HttpMockConfig;
+  /** When true, any status >= 400 fails the step. */
+  failOnHttpError?: boolean;
+}
+
+// 9. HTTP Request Node (outbound API call)
+export interface HttpRequestNode extends BaseNode {
+  type: 'http_request';
+  request: HttpRequestConfig;
+}
+
 export type FlowNode =
   | StartEndNode
   | ProcessNode
@@ -179,7 +237,8 @@ export type FlowNode =
   | DataStoreNode
   | ForkJoinNode
   | LoopNode
-  | ActorNode;
+  | ActorNode
+  | HttpRequestNode;
 
 export type FlowPort = 'in' | 'out' | 'out_a' | 'out_b' | 'out_true' | 'out_false' | 'loop_continue' | 'loop_exit';
 
