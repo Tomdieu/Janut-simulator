@@ -700,6 +700,12 @@ export class SimulationVideoRecorder {
         ctx.fillStyle = '#18181b';
         ctx.fillText(`${firstEntry[0]}: ${String(firstEntry[1])}`, x + 12 * scale, y + h - 16 * scale);
       }
+    } else if (node.type === 'http_request') {
+      const request = (node as any).request || {};
+      const line = `${request.method || 'GET'} ${request.url || 'no url'}${request.mock?.enabled ? ' · mock' : ''}`;
+      ctx.font = `600 ${Math.max(9, 10.5 * scale)}px "Geist Mono", monospace`;
+      ctx.fillStyle = '#0369a1';
+      ctx.fillText(this.truncateText(ctx, line, w - 24 * scale), x + 12 * scale, y + h - 16 * scale);
     } else if ((node.type === 'process' || node.type === 'action') && ops && ops.length > 0) {
       const firstOp = `${ops[0].target || '?'} = ${ops[0].expression || '?'}`;
       const suffix = ops.length > 1 ? ` (+${ops.length - 1})` : '';
@@ -950,6 +956,8 @@ export class SimulationVideoRecorder {
         return '#7c3aed';
       case 'input_output':
         return '#4338ca';
+      case 'http_request':
+        return '#0369a1';
       case 'fork_join':
         return '#0f766e';
       case 'actor':
@@ -973,6 +981,8 @@ export class SimulationVideoRecorder {
         return 'Loop';
       case 'input_output':
         return 'Input / Output';
+      case 'http_request':
+        return 'HTTP request';
       case 'fork_join':
         return 'Fork / Join';
       case 'actor':
