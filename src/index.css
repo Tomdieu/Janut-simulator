@@ -25,6 +25,8 @@
   --color-warn-soft: #fdf3e0;
   --color-danger: #c8251a;
   --color-danger-soft: #fcebe9;
+  --color-finish: #ea580c;
+  --color-finish-soft: #fff2e8;
 
   --radius-ds: 8px;
 }
