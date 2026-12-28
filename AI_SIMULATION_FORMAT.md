@@ -32,6 +32,7 @@ You can ask any AI model to write a Janut Simulator scene as JSON, then paste it
 - `loop`: `loopVariable`, `maxIterations`, `loopCondition` (**exit condition** — loop stops when `true`; `iteration` starts at 1, so for N passes use `iteration > N` or a counter like `ledger.recordsCount >= N`), optional `maxIterationsExpression`
 - `fork_join`: `subType` (`fork` | `join`), `threadsCount`
 - `data_store`: `storageType` (`relational_db` | `document_store` | `in_memory` | `escrow` | `campaign` | `bank_account` | `platform_treasury`), `state` (object with domain-appropriate fields or `{}` — do not force `balance`/`goal`/`currency` for non-monetary flows; use explicit `assignments` to update custom fields)
+- `http_request`: `request` object — `method` (`GET` | `POST` | `PUT` | `PATCH` | `DELETE`), `url` (full http/https URL; `{{var}}` allowed), `timeoutMs` (1000–60000), `responseFormat` (`auto` | `json` | `text`), `responseVariable` (identifier, e.g. `response`), optional `headers`/`queryParams` (`{ key, value }[]`), `bodyMode` (`none` | `json` | `text` | `form`) with `body`, `auth` (`{ mode: none|bearer|basic|api_key, credentialRef?, username?, headerName? }`), `mock` (`{ enabled, status, body }`), `failOnHttpError`. Never put secrets in the scene; use `auth.credentialRef` and a credential stored in the app. Later nodes read `<responseVariable>.status`, `.ok`, `.body.<field>`.
 
 All nodes support optional `description`, `swimlaneId`, `unit`, and `assignments` (`{ target, expression }[]`).
 
