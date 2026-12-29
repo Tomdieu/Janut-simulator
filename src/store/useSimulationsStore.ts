@@ -5,6 +5,7 @@ import type { User } from './useAuthStore';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import posthog, { isPostHogConfigured } from '../lib/posthog';
 import { appLogger } from '../lib/logger';
+import { createSimulationId } from '../lib/simulationId';
 
 const STORAGE_SIMULATIONS_KEY = 'janut_user_simulations';
 
@@ -539,7 +540,7 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
     duplicateSimulation: (sourceScene: Scene, currentUser: User) => {
       const newSim: Scene = {
         ...JSON.parse(JSON.stringify(sourceScene)),
-        id: `sim-${currentUser.id.slice(0, 8)}-${Date.now()}`,
+        id: createSimulationId('sim', currentUser.id),
         title: `${sourceScene.title} (Copy)`,
         subtitle: sourceScene.subtitle || 'Customized Workflow Instance',
         ownerId: currentUser.id,
@@ -569,7 +570,7 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
       flowchartType: FlowchartType = 'process'
     ) => {
       const newSim: Scene = {
-        id: `sim-${currentUser.id.slice(0, 8)}-${Date.now()}`,
+        id: createSimulationId('sim', currentUser.id),
         title: title || 'Untitled Flowchart',
         subtitle: 'Custom 2D Multi-Axis Workspace',
         description: 'New workflow simulation created from scratch.',
