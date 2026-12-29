@@ -3,6 +3,16 @@ import { Buffer } from 'node:buffer';
 export const MCP_RESOURCE_URL = 'https://janut-simulator.vercel.app/api/mcp';
 export const MCP_PROTECTED_RESOURCE_METADATA_URL =
   'https://janut-simulator.vercel.app/.well-known/oauth-protected-resource/api/mcp';
+export const MCP_OAUTH_SCOPE = 'openid';
+
+export function getMcpOAuthChallenge(error?: 'invalid_token'): string {
+  const parameters = [
+    `resource_metadata="${MCP_PROTECTED_RESOURCE_METADATA_URL}"`,
+    `scope="${MCP_OAUTH_SCOPE}"`,
+  ];
+  if (error) parameters.push(`error="${error}"`);
+  return `Bearer ${parameters.join(', ')}`;
+}
 
 export function getClerkAuthorizationServer(publishableKey: string): string {
   const prefix = publishableKey.startsWith('pk_test_')

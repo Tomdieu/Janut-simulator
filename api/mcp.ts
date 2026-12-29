@@ -4,8 +4,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { authenticateMcpOAuthToken } from '../src/lib/mcp/backend.js';
 import {
+  getMcpOAuthChallenge,
   isPublicMcpRequest,
-  MCP_PROTECTED_RESOURCE_METADATA_URL,
 } from '../src/lib/mcp/oauth.js';
 import {
   createFlow,
@@ -130,7 +130,7 @@ export default async function handler(request: VercelRequest, response: ServerRe
     const token = typeof authorization === 'string'
       ? /^Bearer\s+(.+)$/i.exec(authorization)?.[1]?.trim() || ''
       : '';
-    const challenge = `Bearer resource_metadata="${MCP_PROTECTED_RESOURCE_METADATA_URL}"`;
+    const challenge = getMcpOAuthChallenge();
     if (!token) {
       response.setHeader('WWW-Authenticate', challenge);
       sendJson(response, 401, { error: 'OAuth authorization is required.' });
@@ -145,7 +145,7 @@ export default async function handler(request: VercelRequest, response: ServerRe
       return;
     }
     if (!ownerId) {
-      response.setHeader('WWW-Authenticate', `${challenge}, error="invalid_token"`);
+      response.setHeader('WWW-Authenticate', getMcpOAuthChallenge('invalid_token'));
       sendJson(response, 401, { error: 'The Clerk OAuth token is invalid or expired.' });
       return;
     }

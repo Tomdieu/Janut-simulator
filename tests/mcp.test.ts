@@ -5,6 +5,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createMcpServer } from '../api/mcp';
 import {
   getClerkAuthorizationServer,
+  getMcpOAuthChallenge,
   isPublicMcpRequest,
   MCP_RESOURCE_URL,
 } from '../src/lib/mcp/oauth';
@@ -24,6 +25,8 @@ test('OAuth metadata uses the Clerk instance host from its publishable key', () 
     getClerkAuthorizationServer('pk_test_Y2xlcmsuZXhhbXBsZS5jb20k'),
     'https://clerk.example.com',
   );
+  assert.match(getMcpOAuthChallenge(), /scope="openid"/);
+  assert.match(getMcpOAuthChallenge('invalid_token'), /error="invalid_token"/);
   assert.throws(() => getClerkAuthorizationServer('not-a-publishable-key'));
   assert.equal(MCP_RESOURCE_URL, 'https://janut-simulator.vercel.app/api/mcp');
 });
