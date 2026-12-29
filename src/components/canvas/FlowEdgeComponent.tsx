@@ -1,77 +1,33 @@
 import React from 'react';
-import { FlowEdge, FlowNode } from '../../types/flow';
+import { FlowEdge, FlowNode, FlowPoint } from '../../types/flow';
+import {
+  EDGE_ARROW_COLORS,
+  buildEdgeGeometry,
+  getEdgeMarkerKey,
+} from '../../lib/edgeGeometry';
 
 interface FlowEdgeComponentProps {
   edge: FlowEdge;
   sourceNode?: FlowNode;
   targetNode?: FlowNode;
   isActive: boolean;
+  canModify?: boolean;
   onDeleteEdge?: (edgeId: string) => void;
   onSelectEdge?: (edgeId: string) => void;
   isSelected?: boolean;
-}
-
-export function getNodePortCoords(node: FlowNode, port: string): { x: number; y: number } {
-  const width = 230;
-
-  if (port === 'in') {
-    return {
-      x: node.position.x,
-      y: node.position.y + 45,
-    };
-  }
-
-  if (port === 'out_a' || port === 'out_true' || port === 'loop_continue') {
-    return {
-      x: node.position.x + width,
-      y: node.position.y + 38,
-    };
-  }
-
-  if (port === 'out_b' || port === 'out_false' || port === 'loop_exit') {
-    return {
-      x: node.position.x + width,
-      y: node.position.y + 88,
-    };
-  }
-
-  return {
-    x: node.position.x + width,
-    y: node.position.y + 45,
-  };
-}
-
-export function calculateBezierPath(
-  source: { x: number; y: number },
-  target: { x: number; y: number },
-  isLoopBack: boolean = false
-): { d: string; midX: number; midY: number } {
-  if (isLoopBack || target.x < source.x) {
-    const loopDip = Math.max(source.y, target.y) + 90;
-    const cx1 = source.x + 80;
-    const cy1 = loopDip;
-    const cx2 = target.x - 80;
-    const cy2 = loopDip;
-
-    const d = `M ${source.x} ${source.y} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${target.x} ${target.y}`;
-    const midX = (source.x + target.x) / 2;
-    const midY = loopDip - 10;
-    return { d, midX, midY };
-  }
-
-  const dx = Math.abs(target.x - source.x);
-  const curvature = Math.max(60, dx * 0.45);
-
-  const cx1 = source.x + curvature;
-  const cy1 = source.y;
-  const cx2 = target.x - curvature;
-  const cy2 = target.y;
-
-  const d = `M ${source.x} ${source.y} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${target.x} ${target.y}`;
-  const midX = (source.x + target.x) / 2;
-  const midY = (source.y + target.y) / 2;
-
-  return { d, midX, midY };
+  onStartWaypointDrag?: (edgeId: string, index: number, e: React.MouseEvent) => void;
+  onStartAddWaypoint?: (
+    edgeId: string,
+    insertIndex: number,
+    point: FlowPoint,
+    e: React.MouseEvent
+  ) => void;
+  onRemoveWaypoint?: (edgeId: string, index: number) => void;
+  onStartReconnect?: (
+    edgeId: string,
+    endpoint: 'source' | 'target',
+    e: React.MouseEvent
+  ) => void;
 }
 
 export const FlowEdgeComponent: React.FC<FlowEdgeComponentProps> = ({
@@ -79,36 +35,53 @@ export const FlowEdgeComponent: React.FC<FlowEdgeComponentProps> = ({
   sourceNode,
   targetNode,
   isActive,
+  canModify = true,
   onDeleteEdge,
   onSelectEdge,
   isSelected,
+  onStartWaypointDrag,
+  onStartAddWaypoint,
+  onRemoveWaypoint,
+  onStartReconnect,
 }) => {
   if (!sourceNode || !targetNode) return null;
 
-  const sourcePos = getNodePortCoords(sourceNode, edge.sourcePort);
-  const targetPos = getNodePortCoords(targetNode, edge.targetPort);
+  const geometry = buildEdgeGeometry(edge, sourceNode, targetNode);
+  const { d, source, target, labelPoint, addHandles } = geometry;
+  const midX = labelPoint.x;
+  const midY = labelPoint.y;
 
-  const isLoop = edge.isLoopBack || targetPos.x < sourcePos.x;
-  const { d, midX, midY } = calculateBezierPath(sourcePos, targetPos, isLoop);
-
-  const strokeColor = isActive
-    ? '#0b6cf0'
-    : isSelected
-    ? '#18181b'
-    : isLoop
-    ? '#9a5b00'
-    : edge.isParallelBranch
-    ? '#0f766e'
-    : '#a1a1aa';
-
+  const isLoop = Boolean(edge.isLoopBack || target.x < source.x);
+  const markerKey = getEdgeMarkerKey(edge, isActive, isSelected ?? false, isLoop);
+  const strokeColor = EDGE_ARROW_COLORS[markerKey];
   const strokeWidth = isActive ? 2.5 : isSelected ? 2 : 1.5;
+  const waypoints = edge.waypoints || [];
+  const interactive = isSelected && canModify;
+  const displayLabel = edge.label ? (isLoop ? `↺ ${edge.label}` : edge.label) : '';
+  const labelWidth = displayLabel ? Math.max(28, displayLabel.length * 6.6 + 16) : 0;
+  const deletePoint = {
+    x: displayLabel ? midX + labelWidth / 2 + 15 : midX + 22,
+    y: displayLabel ? midY : midY - 18,
+  };
 
   return (
-    <g className="cursor-pointer group" onClick={() => onSelectEdge?.(edge.id)}>
+    <g
+      className="cursor-pointer group"
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelectEdge?.(edge.id);
+      }}
+    >
       {/* Hit area */}
-      <path d={d} fill="none" stroke="transparent" strokeWidth="20" className="pointer-events-auto" />
+      <path
+        d={d}
+        fill="none"
+        stroke="transparent"
+        strokeWidth="20"
+        className="pointer-events-auto"
+      />
 
-      {/* Main edge */}
+      {/* Main edge with direction arrow at the target end */}
       <path
         d={d}
         fill="none"
@@ -116,19 +89,20 @@ export const FlowEdgeComponent: React.FC<FlowEdgeComponentProps> = ({
         strokeWidth={strokeWidth}
         strokeDasharray={isLoop ? '5 4' : isActive ? '6 4' : undefined}
         strokeLinecap="round"
+        markerEnd={`url(#edge-arrow-${markerKey})`}
         className={isActive ? 'animate-[dash_1s_linear_infinite]' : 'transition-colors'}
       />
 
-      {/* Target end cap */}
-      <circle cx={targetPos.x - 2.5} cy={targetPos.y} r="2.5" fill={strokeColor} />
+      {/* Start end cap */}
+      <circle cx={source.x} cy={source.y} r="3" fill={strokeColor} />
 
       {/* Label */}
-      {edge.label && (
+      {displayLabel && (
         <g transform={`translate(${midX}, ${midY})`}>
           <rect
-            x={-edge.label.length * 3.3 - 8}
+            x={-labelWidth / 2}
             y="-10"
-            width={edge.label.length * 6.6 + 16}
+            width={labelWidth}
             height="20"
             rx="4"
             fill="#ffffff"
@@ -140,12 +114,12 @@ export const FlowEdgeComponent: React.FC<FlowEdgeComponentProps> = ({
             y="0.5"
             textAnchor="middle"
             dominantBaseline="central"
-            fill={isActive ? '#0b6cf0' : '#66666e'}
+            fill={isActive ? '#0b6cf0' : '#52525b'}
             fontSize="10"
             fontWeight="500"
             className="select-none font-mono"
           >
-            {isLoop ? `↺ ${edge.label}` : edge.label}
+            {displayLabel}
           </text>
         </g>
       )}
@@ -153,12 +127,13 @@ export const FlowEdgeComponent: React.FC<FlowEdgeComponentProps> = ({
       {/* Delete control when selected */}
       {isSelected && (
         <g
-          transform={`translate(${midX + 25}, ${midY - 18})`}
+          transform={`translate(${deletePoint.x}, ${deletePoint.y})`}
           onClick={(e) => {
             e.stopPropagation();
             onDeleteEdge?.(edge.id);
           }}
           className="cursor-pointer"
+          style={{ pointerEvents: 'auto' }}
         >
           <circle r="8" fill="#c8251a" />
           <text
@@ -173,6 +148,98 @@ export const FlowEdgeComponent: React.FC<FlowEdgeComponentProps> = ({
             ×
           </text>
         </g>
+      )}
+
+      {/* Draw.io-style routing handles for the selected edge */}
+      {interactive && (
+        <>
+          {/* Endpoint reconnect handles */}
+          <g
+            transform={`translate(${source.x}, ${source.y})`}
+            className="cursor-crosshair"
+            style={{ pointerEvents: 'auto' }}
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              onStartReconnect?.(edge.id, 'source', e);
+            }}
+          >
+            <title>Drag to reconnect the start of this edge</title>
+            <circle r="5.5" fill="#ffffff" stroke="#0b6cf0" strokeWidth="2" />
+          </g>
+          <g
+            transform={`translate(${target.x}, ${target.y})`}
+            className="cursor-crosshair"
+            style={{ pointerEvents: 'auto' }}
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              onStartReconnect?.(edge.id, 'target', e);
+            }}
+          >
+            <title>Drag to reconnect the end of this edge</title>
+            <circle r="5.5" fill="#ffffff" stroke="#0b6cf0" strokeWidth="2" />
+          </g>
+
+          {/* Existing bend points */}
+          {waypoints.map((waypoint, index) => (
+            <g
+              key={`waypoint-${index}`}
+              transform={`translate(${waypoint.x}, ${waypoint.y})`}
+              className="cursor-move"
+              style={{ pointerEvents: 'auto' }}
+              onMouseDown={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                onStartWaypointDrag?.(edge.id, index, e);
+              }}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                onRemoveWaypoint?.(edge.id, index);
+              }}
+            >
+              <title>Drag to move · Double-click to remove bend</title>
+              <circle r="6" fill="#ffffff" stroke="#0b6cf0" strokeWidth="2" />
+              <circle r="2" fill="#0b6cf0" />
+            </g>
+          ))}
+
+          {/* Add-bend handles: drag one to create a new bend */}
+          {addHandles.map((handle) => (
+            <g
+              key={`add-waypoint-${handle.index}`}
+              transform={`translate(${handle.point.x}, ${handle.point.y})`}
+              className="cursor-copy"
+              style={{ pointerEvents: 'auto' }}
+              onMouseDown={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                onStartAddWaypoint?.(edge.id, handle.index, handle.point, e);
+              }}
+            >
+              <title>Drag to add a bend in the connector</title>
+              <circle
+                r="6"
+                fill="#ffffff"
+                stroke="#0b6cf0"
+                strokeWidth="1.25"
+                strokeDasharray="2 1.5"
+              />
+              <text
+                x="0"
+                y="0.5"
+                textAnchor="middle"
+                dominantBaseline="central"
+                fill="#0b6cf0"
+                fontSize="11"
+                fontWeight="600"
+                className="select-none"
+              >
+                +
+              </text>
+            </g>
+          ))}
+        </>
       )}
     </g>
   );
