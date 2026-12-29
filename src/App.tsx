@@ -350,7 +350,19 @@ export default function App() {
       ioType: (n as any).ioType,
       request: (n as any).request,
     })),
-    edges: scene.edges,
+    edges: scene.edges.map((edge) => ({
+      id: edge.id,
+      sourceNodeId: edge.sourceNodeId,
+      sourcePort: edge.sourcePort,
+      targetNodeId: edge.targetNodeId,
+      targetPort: edge.targetPort,
+      label: edge.label,
+      condition: edge.condition,
+      isDefault: edge.isDefault,
+      isLoopBack: edge.isLoopBack,
+      isParallelBranch: edge.isParallelBranch,
+      valuePayload: edge.valuePayload,
+    })),
   });
 
   // Only recompile when graph topology or properties change
@@ -1089,13 +1101,23 @@ export default function App() {
   }, [canModify, commitScene]);
 
   const handleBatchUpdatePositions = useCallback(
-    (positions: Record<string, { x: number; y: number }>) => {
+    (
+      positions: Record<string, { x: number; y: number }>,
+      options?: { clearWaypoints?: boolean }
+    ) => {
       if (!canModify) return;
       commitScene((prev) => ({
         ...prev,
         nodes: prev.nodes.map((n) =>
           positions[n.id] ? { ...n, position: positions[n.id] } : n
         ),
+        edges: options?.clearWaypoints
+          ? prev.edges.map((edge) => {
+              if (!edge.waypoints || edge.waypoints.length === 0) return edge;
+              const { waypoints: _waypoints, ...rest } = edge;
+              return rest;
+            })
+          : prev.edges,
       }));
     },
     [canModify, commitScene]
@@ -1522,6 +1544,7 @@ export default function App() {
             onUpdateNodePosition={handleUpdateNodePosition}
             onBatchUpdatePositions={handleBatchUpdatePositions}
             onAddEdge={handleAddEdge}
+            onUpdateEdge={handleUpdateEdge}
             onDeleteNode={handleDeleteNode}
             onDeleteEdge={handleDeleteEdge}
             canUndo={canUndo}
