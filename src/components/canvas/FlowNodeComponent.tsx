@@ -329,8 +329,19 @@ export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
         {node.type === 'loop' && (
           <div className="pt-1.5 border-t border-line font-mono text-[10px] space-y-1">
             <div className="flex justify-between text-ink/85">
-              <span className="text-faint">Max iterations</span>
-              <span className="font-medium">{(node as any).maxIterations}</span>
+              <span className="text-faint">
+                {(node as any).maxIterationsExpression ? 'Limit formula' : 'Max iterations'}
+              </span>
+              <span
+                className="font-medium truncate max-w-[60%]"
+                title={
+                  (node as any).maxIterationsExpression
+                    ? `Fallback max iterations: ${(node as any).maxIterations}`
+                    : undefined
+                }
+              >
+                {(node as any).maxIterationsExpression || (node as any).maxIterations}
+              </span>
             </div>
             <div className="truncate text-muted">{(node as any).loopCondition}</div>
           </div>
