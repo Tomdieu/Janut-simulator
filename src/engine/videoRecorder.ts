@@ -5,8 +5,12 @@
  * real-time balance meters, and cinematic HUD.
  */
 
-import { Scene, FlowNode, FlowEdge, SimulationStepRecord, TokenPacketData } from '../types/flow';
-import { getNodePortCoords, calculateBezierPath } from '../components/canvas/FlowEdgeComponent';
+import { Scene, FlowNode, SimulationStepRecord, TokenPacketData, FlowPoint } from '../types/flow';
+import {
+  buildEdgeGeometry,
+  getSegmentsPointAtProgress,
+  type CubicSegment,
+} from '../lib/edgeGeometry';
 
 export interface RecordSessionOptions {
   scene: Scene;
@@ -436,51 +440,48 @@ export class SimulationVideoRecorder {
       activeEdgeIds.add(currentStep.edgeTraversedId);
     }
 
-    interface BezierCoords {
-      source: { x: number; y: number };
-      p1: { x: number; y: number };
-      p2: { x: number; y: number };
-      target: { x: number; y: number };
-      label?: string;
-    }
-    const activeEdgeBeziers: Record<string, BezierCoords> = {};
+    const activeEdgePaths: Record<string, CubicSegment[]> = {};
+    const mapPoint = (point: FlowPoint): FlowPoint => ({
+      x: point.x * scale + offsetX,
+      y: point.y * scale + offsetY,
+    });
+    const mapSegment = (segment: CubicSegment): CubicSegment => ({
+      p0: mapPoint(segment.p0),
+      p1: mapPoint(segment.p1),
+      p2: mapPoint(segment.p2),
+      p3: mapPoint(segment.p3),
+    });
 
     for (const edge of scene.edges) {
       const sourceNode = scene.nodes.find((n) => n.id === edge.sourceNodeId);
       const targetNode = scene.nodes.find((n) => n.id === edge.targetNodeId);
       if (!sourceNode || !targetNode) continue;
 
-      const sPosRaw = getNodePortCoords(sourceNode, edge.sourcePort);
-      const tPosRaw = getNodePortCoords(targetNode, edge.targetPort);
+      const geometry = buildEdgeGeometry(edge, sourceNode, targetNode);
+      const segments = geometry.segments.map(mapSegment);
+      if (segments.length === 0) continue;
 
-      const sPos = { x: sPosRaw.x * scale + offsetX, y: sPosRaw.y * scale + offsetY };
-      const tPos = { x: tPosRaw.x * scale + offsetX, y: tPosRaw.y * scale + offsetY };
-
-      const isLoop = edge.isLoopBack || tPos.x < sPos.x;
+      const sPos = mapPoint(geometry.source);
+      const isLoop = edge.isLoopBack || geometry.target.x < geometry.source.x;
       const isActive = activeEdgeIds.has(edge.id);
 
-      let p1 = { x: 0, y: 0 };
-      let p2 = { x: 0, y: 0 };
-
-      if (isLoop) {
-        const loopDip = Math.max(sPos.y, tPos.y) + 90 * scale;
-        p1 = { x: sPos.x + 80 * scale, y: loopDip };
-        p2 = { x: tPos.x - 80 * scale, y: loopDip };
-      } else {
-        const dx = Math.abs(tPos.x - sPos.x);
-        const curvature = Math.max(60 * scale, dx * 0.45);
-        p1 = { x: sPos.x + curvature, y: sPos.y };
-        p2 = { x: tPos.x - curvature, y: tPos.y };
-      }
-
       if (isActive) {
-        activeEdgeBeziers[edge.id] = { source: sPos, p1, p2, target: tPos, label: edge.label };
+        activeEdgePaths[edge.id] = segments;
       }
 
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(sPos.x, sPos.y);
-      ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, tPos.x, tPos.y);
+      ctx.moveTo(segments[0].p0.x, segments[0].p0.y);
+      segments.forEach((segment) => {
+        ctx.bezierCurveTo(
+          segment.p1.x,
+          segment.p1.y,
+          segment.p2.x,
+          segment.p2.y,
+          segment.p3.x,
+          segment.p3.y
+        );
+      });
 
       if (isActive) {
         ctx.strokeStyle = '#0b6cf0';
@@ -489,20 +490,30 @@ export class SimulationVideoRecorder {
         ctx.setLineDash([12 * scale, 6 * scale]);
         ctx.lineDashOffset = -totalElapsedSec * 40;
       } else {
-        ctx.strokeStyle = isLoop ? '#9a5b00' : '#a1a1aa';
+        ctx.strokeStyle = isLoop ? '#9a5b00' : '#71717a';
         ctx.lineWidth = 1.75 * scale;
         ctx.shadowBlur = 0;
         ctx.setLineDash([]);
       }
       ctx.stroke();
 
-      // Edge Arrow Head
-      this.drawArrowHead(ctx, p2, tPos, isActive ? '#0b6cf0' : isLoop ? '#9a5b00' : '#a1a1aa', scale);
+      const edgeColor = isActive ? '#0b6cf0' : isLoop ? '#9a5b00' : '#71717a';
+
+      // Source marker
+      ctx.fillStyle = edgeColor;
+      ctx.beginPath();
+      ctx.arc(sPos.x, sPos.y, 2.5 * scale, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Edge Arrow Head at the target end
+      const lastSegment = segments[segments.length - 1];
+      this.drawArrowHead(ctx, lastSegment.p2, lastSegment.p3, edgeColor, scale);
 
       // Edge Label Badge
       if (edge.label) {
-        const midX = (sPos.x + tPos.x) / 2;
-        const midY = isLoop ? Math.max(sPos.y, tPos.y) + 70 * scale : (sPos.y + tPos.y) / 2 - 12 * scale;
+        const labelPoint = mapPoint(geometry.labelPoint);
+        const midX = labelPoint.x;
+        const midY = labelPoint.y;
 
         ctx.font = `500 ${Math.max(10, 12 * scale)}px "Geist Mono", monospace`;
         const textWidth = ctx.measureText(edge.label).width;
@@ -514,7 +525,7 @@ export class SimulationVideoRecorder {
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = isActive ? '#0b6cf0' : '#66666e';
+        ctx.fillStyle = isActive ? '#0b6cf0' : '#52525b';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(edge.label, midX, midY);
@@ -522,20 +533,14 @@ export class SimulationVideoRecorder {
       ctx.restore();
     }
 
-    // 5. Draw Flying Tokens along active bezier curves (several at once for a parallel step)
+    // 5. Draw Flying Tokens along active connector paths (several at once for a parallel step)
     activeTokenItems.forEach((token) => {
-      const activeBezier =
-        (token.edgeId && activeEdgeBeziers[token.edgeId]) ||
-        (currentStep?.edgeTraversedId ? activeEdgeBeziers[currentStep.edgeTraversedId] : undefined);
-      if (!activeBezier) return;
+      const activePath =
+        (token.edgeId && activeEdgePaths[token.edgeId]) ||
+        (currentStep?.edgeTraversedId ? activeEdgePaths[currentStep.edgeTraversedId] : undefined);
+      if (!activePath) return;
 
-      const pt = this.evalCubicBezier(
-        activeBezier.source,
-        activeBezier.p1,
-        activeBezier.p2,
-        activeBezier.target,
-        tokenProgress
-      );
+      const pt = getSegmentsPointAtProgress(activePath, tokenProgress);
 
       ctx.save();
       // Soft halo
@@ -876,14 +881,21 @@ export class SimulationVideoRecorder {
     scale: number
   ): void {
     const angle = Math.atan2(to.y - from.y, to.x - from.x);
-    const arrowLen = 10 * scale;
+    const arrowLen = 15 * scale;
+    const halfWidth = 6.8 * scale;
+    const notchLen = 11.8 * scale;
+    const ux = Math.cos(angle);
+    const uy = Math.sin(angle);
+    const px = -uy;
+    const py = ux;
 
     ctx.save();
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(to.x, to.y);
-    ctx.lineTo(to.x - arrowLen * Math.cos(angle - Math.PI / 6), to.y - arrowLen * Math.sin(angle - Math.PI / 6));
-    ctx.lineTo(to.x - arrowLen * Math.cos(angle + Math.PI / 6), to.y - arrowLen * Math.sin(angle + Math.PI / 6));
+    ctx.lineTo(to.x - arrowLen * ux + px * halfWidth, to.y - arrowLen * uy + py * halfWidth);
+    ctx.lineTo(to.x - notchLen * ux, to.y - notchLen * uy);
+    ctx.lineTo(to.x - arrowLen * ux - px * halfWidth, to.y - arrowLen * uy - py * halfWidth);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
