@@ -130,6 +130,7 @@ export const FlowNodeComponent: React.FC<FlowNodeComponentProps> = ({
 
   return (
     <div
+      data-node-id={node.id}
       style={{
         transform: `translate3d(${node.position.x}px, ${node.position.y}px, 0)`,
         width: 230,
