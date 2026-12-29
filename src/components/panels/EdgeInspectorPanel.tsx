@@ -1,6 +1,7 @@
 import React from 'react';
-import { Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Trash2, X } from 'lucide-react';
 import { FlowEdge, FlowNode } from '../../types/flow';
+import { defaultOutputPortForNode } from '../../lib/edgeGeometry';
 import { AvailableVariableInfo, VariableChips } from './VariableChips';
 
 interface EdgeInspectorPanelProps {
@@ -34,6 +35,25 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
   const sourceIsDecision =
     sourceNode?.type === 'decision' || sourceNode?.type === 'condition';
 
+  const routing = edge.routing === 'orthogonal' ? 'orthogonal' : 'curved';
+  const waypointCount = edge.waypoints?.length || 0;
+
+  const handleReverse = () => {
+    if (!canModify || !sourceNode || !targetNode) return;
+    onUpdateEdge({
+      ...edge,
+      sourceNodeId: edge.targetNodeId,
+      sourcePort: defaultOutputPortForNode(targetNode),
+      targetNodeId: edge.sourceNodeId,
+      targetPort: 'in',
+      waypoints:
+        edge.waypoints && edge.waypoints.length > 0
+          ? [...edge.waypoints].reverse()
+          : undefined,
+      isLoopBack: undefined,
+    });
+  };
+
   return (
     <div className="text-[13px]">
       <div className="flex items-center justify-between px-4 h-10 border-b border-line sticky top-0 bg-panel z-10">
@@ -66,6 +86,70 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = ({
         </div>
 
         <div className="space-y-3">
+          <div>
+            <label className="ds-label">Direction</label>
+            <div className="flex items-start justify-between gap-3">
+              <p className="text-[11px] text-muted leading-snug">
+                The arrow points at the target (end) node. Reverse swaps the start and end of this connector.
+              </p>
+              <button
+                onClick={handleReverse}
+                disabled={!canModify || !sourceNode || !targetNode}
+                className="ds-btn ds-btn-sm shrink-0"
+              >
+                <ArrowLeftRight className="w-3.5 h-3.5" />
+                <span>Reverse</span>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label className="ds-label">Connector path</label>
+            <div className="ds-tabs w-full">
+              {(
+                [
+                  { id: 'curved', label: 'Curved' },
+                  { id: 'orthogonal', label: 'Orthogonal' },
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.id}
+                  onClick={() =>
+                    handleChange({ routing: option.id === 'curved' ? undefined : option.id })
+                  }
+                  disabled={!canModify}
+                  data-active={routing === option.id}
+                  className="ds-tab flex-1 justify-center"
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-muted mt-1 leading-snug">
+              Switch between smooth curves and draw.io-style right-angle connectors.
+            </p>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <label className="ds-label mb-0">Bends</label>
+              {waypointCount > 0 && (
+                <button
+                  onClick={() => handleChange({ waypoints: undefined })}
+                  disabled={!canModify}
+                  className="text-[11px] text-muted hover:text-ink underline underline-offset-2 disabled:opacity-50"
+                >
+                  Clear bends
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-muted mt-1 leading-snug">
+              {waypointCount > 0
+                ? `${waypointCount} custom bend${waypointCount === 1 ? '' : 's'} on this connector. Drag them on the canvas, or double-click a bend to remove it.`
+                : 'Select this edge on the canvas, then drag the + handle to bend the connector around nodes. Drag the endpoint circles to reconnect it.'}
+            </p>
+          </div>
+
           <div>
             <label className="ds-label">Label</label>
             <input
