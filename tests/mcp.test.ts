@@ -64,6 +64,9 @@ test('MCP server negotiates the protocol and exposes its flow tools', async () =
     const schema = await client.callTool({ name: 'get_flow_schema', arguments: {} });
     assert.equal(schema.isError, undefined);
     assert.match(getTextContent(schema.content), /nodeTypes/);
+    assert.match(getTextContent(schema.content), /STRICT OUTPUT RULES/);
+    assert.match(getTextContent(schema.content), /create_flow creates and saves an empty shell only/);
+    assert.match(getTextContent(schema.content), /call get_flow and verify the saved node and edge counts/);
   } finally {
     await client.close();
     await server.close();
@@ -81,10 +84,23 @@ test('validate_flow is exposed as an MCP tool and returns scene validation error
   try {
     const result = await client.callTool({
       name: 'validate_flow',
-      arguments: { scene: {} },
+      arguments: {
+        scene: {
+          id: 'empty-flow',
+          title: 'Empty flow',
+          subtitle: 'No nodes',
+          description: 'A structurally valid but empty flow.',
+          category: 'Custom',
+          flowchartType: 'process',
+          nodes: [],
+          edges: [],
+        },
+      },
     });
     assert.equal(result.isError, undefined);
-    assert.match(getTextContent(result.content), /"ok":false/);
+    const text = getTextContent(result.content);
+    assert.match(text, /"ok":false/);
+    assert.match(text, /has no nodes yet/);
   } finally {
     await client.close();
     await server.close();

@@ -41,24 +41,30 @@ function addCorsHeaders(response: ServerResponse) {
 export function createMcpServer(ownerId: string) {
   const server = new McpServer(
     { name: 'janut-simulator', version: '1.0.0' },
-    { instructions: 'Manage the authenticated user’s Janut Simulator flows. Flow runs are always dry-run.' },
+    {
+      instructions:
+        'Manage the authenticated user’s Janut Simulator flows. Before generating or editing a simulation, call get_flow_schema and follow its aiGeneration prompt and workflow. New flows are blank shells; validate the complete scene before update_flow, then call get_flow and verify the saved nodes and edges. Flow runs are always dry-run.',
+    },
   );
   const result = (value: unknown) => ({
     content: [{ type: 'text' as const, text: JSON.stringify(value) ?? 'null' }],
   });
 
   server.registerTool('get_flow_schema', {
-    description: 'Get supported flow node and edge types.',
+    description:
+      'Read the full Janut scene schema and AI generation prompt before creating or editing a simulation. Includes the required validate, save, and persistence-verification workflow.',
     inputSchema: z.object({}),
   }, async () => result(getFlowSchema()));
 
   server.registerTool('validate_flow', {
-    description: 'Validate a flow scene without saving it.',
+    description:
+      'Validate a complete flow scene without saving it. Fix every reported error and rerun validation until ok is true before calling update_flow.',
     inputSchema: z.object({ scene: z.unknown() }),
   }, async ({ scene }) => result(validateFlow(scene)));
 
   server.registerTool('create_flow', {
-    description: 'Create and save a blank flow in your account.',
+    description:
+      'Create and save an empty flow shell only. It has no nodes or edges until a complete scene is validated and saved with update_flow.',
     inputSchema: z.object({
       title: z.string().max(120).optional(),
       flowchartType: z.enum(['process', 'swimlane', 'dfd', 'system']).optional(),
@@ -67,7 +73,8 @@ export function createMcpServer(ownerId: string) {
     result(await createFlow(ownerId, title, flowchartType)));
 
   server.registerTool('update_flow', {
-    description: 'Replace a flow you own with a validated scene.',
+    description:
+      'Replace a flow you own with a complete scene. Call validate_flow first; scene.id must equal sceneId. After saving, call get_flow and verify nodes and edges persisted.',
     inputSchema: z.object({
       sceneId: z.string().min(1),
       scene: z.record(z.string(), z.unknown()),
@@ -98,7 +105,8 @@ export function createMcpServer(ownerId: string) {
   }, async ({ sceneId }) => result(await shareFlow(ownerId, sceneId)));
 
   server.registerTool('layout_flow', {
-    description: 'Calculate a horizontal tree layout for a valid scene.',
+    description:
+      'Calculate node positions for a valid scene. Returns a positions map only; apply those coordinates to the scene nodes yourself before calling update_flow.',
     inputSchema: z.object({ scene: z.unknown() }),
   }, async ({ scene }) => result(layoutScene(scene)));
 

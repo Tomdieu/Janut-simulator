@@ -1,8 +1,7 @@
 import { Scene } from '../types/flow';
 
 /**
- * Extra example scenes: API request processing, inventory replenishment and
- * e-commerce fulfilment. Each one shows checks, branching, stores and reports.
+ * Extra example scenes for APIs, inventory, e-commerce and algorithms.
  */
 export const EXTRA_TEMPLATES: Scene[] = [
   {
@@ -1839,6 +1838,141 @@ export const EXTRA_TEMPLATES: Scene[] = [
         targetNodeId: 'end-order',
         targetPort: 'in',
       },
+    ],
+  },
+  {
+    id: 'bubble-sort-list',
+    title: 'Bubble Sort a List',
+    subtitle: 'Nested loops, comparisons and list updates',
+    description:
+      'Sorts an editable numeric list in ascending order using BubbleSort. The run shows each adjacent comparison and swap before reporting the sorted list.',
+    category: 'Algorithms',
+    flowchartType: 'process',
+    isPublicTemplate: true,
+    variables: [],
+    nodes: [
+      {
+        id: 'sort-start',
+        type: 'start_end',
+        subType: 'start',
+        title: 'Start BubbleSort',
+        position: { x: 40, y: 200 },
+      },
+      {
+        id: 'sort-input',
+        type: 'input_output',
+        ioType: 'input',
+        resourceType: 'user_entry',
+        title: 'Input Numeric List',
+        description: 'Edit the list values to try another sorting example.',
+        declaredVariables: [
+          {
+            id: 'sort-values',
+            name: 'values',
+            type: 'list',
+            initialValue: [5, 1, 4, 2, 8],
+            description: 'Numbers to sort in ascending order',
+          },
+        ],
+        position: { x: 250, y: 200 },
+      },
+      {
+        id: 'sort-outer-loop',
+        type: 'loop',
+        title: 'Start Next Pass',
+        loopVariable: 'pass',
+        maxIterations: 20,
+        maxIterationsExpression: 'max(0, length(values) - 1)',
+        loopCondition: '',
+        continueBranchLabel: 'Run pass',
+        exitBranchLabel: 'All passes complete',
+        position: { x: 500, y: 200 },
+      },
+      {
+        id: 'sort-inner-loop',
+        type: 'loop',
+        title: 'Compare Adjacent Values',
+        loopVariable: 'compareIndex',
+        maxIterations: 20,
+        maxIterationsExpression: 'max(0, length(values) - pass)',
+        loopCondition: '',
+        continueBranchLabel: 'Compare pair',
+        exitBranchLabel: 'Pass complete',
+        position: { x: 770, y: 200 },
+      },
+      {
+        id: 'sort-compare',
+        type: 'decision',
+        ruleType: 'binary_branch',
+        title: 'Out of Order?',
+        conditionExpression: 'get(values, compareIndex - 1) > get(values, compareIndex)',
+        trueBranchLabel: 'Swap',
+        falseBranchLabel: 'Keep order',
+        position: { x: 1030, y: 200 },
+      },
+      {
+        id: 'sort-swap',
+        type: 'process',
+        title: 'Swap Adjacent Values',
+        assignments: [
+          { target: 'swapTemp', expression: 'get(values, compareIndex - 1)' },
+          {
+            target: 'values',
+            expression: 'set(values, compareIndex - 1, get(values, compareIndex))',
+          },
+          { target: 'values', expression: 'set(values, compareIndex, swapTemp)' },
+        ],
+        position: { x: 1280, y: 100 },
+      },
+      {
+        id: 'sort-keep',
+        type: 'process',
+        title: 'Keep Pair in Order',
+        position: { x: 1280, y: 300 },
+      },
+      {
+        id: 'sort-output',
+        type: 'input_output',
+        ioType: 'output',
+        resourceType: 'document',
+        title: 'Sorted List',
+        outputTemplate: 'Sorted values: {{values}}',
+        position: { x: 1530, y: 200 },
+      },
+      {
+        id: 'sort-end',
+        type: 'start_end',
+        subType: 'end',
+        title: 'Sorting Complete',
+        position: { x: 1760, y: 200 },
+      },
+    ],
+    edges: [
+      { id: 'sort-e1', sourceNodeId: 'sort-start', sourcePort: 'out', targetNodeId: 'sort-input', targetPort: 'in' },
+      { id: 'sort-e2', sourceNodeId: 'sort-input', sourcePort: 'out', targetNodeId: 'sort-outer-loop', targetPort: 'in' },
+      { id: 'sort-e3', sourceNodeId: 'sort-outer-loop', sourcePort: 'loop_continue', targetNodeId: 'sort-inner-loop', targetPort: 'in' },
+      { id: 'sort-e4', sourceNodeId: 'sort-inner-loop', sourcePort: 'loop_continue', targetNodeId: 'sort-compare', targetPort: 'in' },
+      {
+        id: 'sort-e5',
+        sourceNodeId: 'sort-compare',
+        sourcePort: 'out_true',
+        targetNodeId: 'sort-swap',
+        targetPort: 'in',
+        label: 'Left value is larger',
+      },
+      {
+        id: 'sort-e6',
+        sourceNodeId: 'sort-compare',
+        sourcePort: 'out_false',
+        targetNodeId: 'sort-keep',
+        targetPort: 'in',
+        label: 'Pair already ordered',
+      },
+      { id: 'sort-e7', sourceNodeId: 'sort-swap', sourcePort: 'out', targetNodeId: 'sort-inner-loop', targetPort: 'in', isLoopBack: true },
+      { id: 'sort-e8', sourceNodeId: 'sort-keep', sourcePort: 'out', targetNodeId: 'sort-inner-loop', targetPort: 'in', isLoopBack: true },
+      { id: 'sort-e9', sourceNodeId: 'sort-inner-loop', sourcePort: 'loop_exit', targetNodeId: 'sort-outer-loop', targetPort: 'in', isLoopBack: true },
+      { id: 'sort-e10', sourceNodeId: 'sort-outer-loop', sourcePort: 'loop_exit', targetNodeId: 'sort-output', targetPort: 'in' },
+      { id: 'sort-e11', sourceNodeId: 'sort-output', sourcePort: 'out', targetNodeId: 'sort-end', targetPort: 'in' },
     ],
   },
 ];

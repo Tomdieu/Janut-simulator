@@ -294,10 +294,10 @@ export const AI_BASE_PROMPT = `You are a Janut Simulator scene generator. Conver
 ========================================
 - Return ONLY a single raw JSON object. No markdown fences (\`\`\`json), no comments, no explanations before or after.
 - Use ONLY the exact field names, node types, port names, and enum values defined below.
-- Never use legacy node aliases ("action", "condition", "entity").
+- Prefer native node types; do not use the legacy aliases "action" or "condition". "entity" is supported for persistent state, but prefer "data_store" for new scenes.
 - Every node MUST have a unique non-empty "id", a valid "type", a non-empty "title", and numeric "position": { "x": number, "y": number }.
 - Every edge MUST have a unique non-empty "id", valid "sourceNodeId" and "targetNodeId" pointing to existing node ids, and valid "sourcePort" and "targetPort".
-- Write variable names in camelCase or snake_case matching /^[A-Za-z_][A-Za-z0-9_]*$/. Do NOT use reserved names: true, false, iteration, amount, token, state, vars, min, max, abs, round, floor, ceil, pow.
+- Write variable names in camelCase or snake_case matching /^[A-Za-z_][A-Za-z0-9_]*$/. Do NOT use reserved names: true, false, iteration, amount, token, state, vars, min, max, abs, round, floor, ceil, pow, length, get, set.
 - Data store ids used inside expressions should use letters, numbers, and underscores/hyphens (e.g. "sales_ledger"). Always put SPACES around the subtraction operator: write "a - b", NEVER "a-b".
 
 ========================================
@@ -314,8 +314,8 @@ export const AI_BASE_PROMPT = `You are a Janut Simulator scene generator. Conver
     {
       "id": string,
       "name": string,              // valid identifier, e.g. "taxRate"
-      "type": "number" | "string" | "boolean" | "object",
-      "initialValue": number | string | boolean | object, // "object" holds JSON
+      "type": "number" | "string" | "boolean" | "object" | "list",
+      "initialValue": number | string | boolean | object | array, // "object" holds JSON objects; "list" holds JSON arrays of primitive values
       "expression"?: string,       // optional formula evaluated at initialization
       "description"?: string
     }
@@ -396,7 +396,7 @@ E) decision (branching)
 
 F) loop (iteration)
    - Required: "loopVariable": string, "maxIterations": number, "loopCondition": string
-   - CRITICAL: "loopCondition" is an EXIT condition — when it evaluates to TRUE, the loop EXITS via "loop_exit". When FALSE (and below "maxIterations"), it runs the body via "loop_continue". Note that "iteration" starts at 1 on the first visit, so to run N times write "iteration > N" OR check a counter store like "ledger.recordsCount >= N".
+   - CRITICAL: "loopCondition" is an EXIT condition — when it evaluates to TRUE, the loop EXITS via "loop_exit". When FALSE (and below "maxIterations"), it runs the body via "loop_continue". Note that "iteration" starts at 1 on the first visit, so to run N times write "iteration > N" OR check a counter store like "ledger.recordsCount >= N". Use an empty string when the loop should run only according to its max iteration count.
    - Optional: "maxIterationsExpression": string (variable/formula overriding maxIterations)
    - Optional: "continueBranchLabel": string, "exitBranchLabel": string
    - Outgoing edge ports: "loop_continue" (body) and "loop_exit" (after loop)
@@ -420,7 +420,11 @@ H) data_store (persistent state)
    - IMPORTANT: Connect every data_store node inside the flow with incoming and outgoing edges (no floating/orphan stores).
    - IMPORTANT: Always use explicit "assignments" to update custom state fields when a token visits the store (e.g. { "target": "warehouse.stock", "expression": "warehouse.stock + reorderQty" }). Without assignments, the engine only adds token.amount to "balance".
 
-I) http_request (outbound API call)
+I) entity (backward-compatible persistent state node)
+   - Required: "storageType" and "state", with the same fields and connection rules as "data_store".
+   - Prefer "data_store" unless the user specifically asks for an entity node.
+
+J) http_request (outbound API call)
    - Required: "request": object with:
      - "method": "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
      - "url": string  // full http:// or https:// address; may contain {{variable}} placeholders
@@ -460,6 +464,7 @@ Allowed port strings ONLY: "in", "out", "out_a", "out_b", "out_true", "out_false
 - Comparisons: ==  !=  <  <=  >  >=
 - Logic: &&  ||  !
 - Functions: min(...), max(...), abs(x), round(x), floor(x), ceil(x), pow(a, b)
+- List functions: length(list), get(list, index), set(list, index, value). Lists are zero-indexed; get/set require an existing integer index, and set returns a new list.
 - NO conditional operator: there is NO "? :" and NO "if". An expression with "?" or ":" is an error and the step fails at run time.
   - A boolean counts as 1 (true) or 0 (false) in math. That is how you count conditionally:
     - Count successes: "count + (status == \"ok\")"

@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { env } from 'node:process';
+import { AI_BASE_PROMPT } from '../../data/aiSimulationPrompt.js';
 import { getMcpAdminClient } from './backend.js';
 import { compileSceneSteps } from './compiler.js';
 import { layoutFlow } from './layout.js';
@@ -67,12 +68,27 @@ function requireValidScene(input: unknown): Scene {
 
 export function getFlowSchema() {
   return {
-    description: 'Janut Simulator flow schema. Validate scenes before saving them.',
+    description:
+      'Janut Simulator scene-generation documentation. Read aiGeneration before creating or editing a simulation.',
     nodeTypes: [
       'start_end', 'process', 'decision', 'input_output', 'data_store',
-      'fork_join', 'loop', 'actor', 'action', 'condition', 'http_request', 'entity',
+      'fork_join', 'loop', 'actor', 'http_request', 'entity',
     ],
+    legacyNodeTypes: ['action', 'condition'],
     edgeType: 'connector',
+    aiGeneration: {
+      prompt: AI_BASE_PROMPT,
+      workflow: [
+        'create_flow creates and saves an empty shell only; it does not generate nodes or edges.',
+        'Build a complete scene using the exact scene id returned by create_flow. Include non-empty nodes and edges, valid numeric positions, unique ids, correct node-to-port connections, one start, at least one end, and a connected path.',
+        'Call validate_flow with the complete scene. If ok is false, fix every reported error and validate again. Do not save an invalid scene.',
+        'layout_flow returns a positions map only and does not change or save the scene. If used, copy each returned position into its matching scene node before validation and saving.',
+        'Call update_flow with sceneId and the complete validated scene. The scene.id must equal sceneId.',
+        'After update_flow, call get_flow and verify the saved node and edge counts and ids. Do not claim success based only on the update response.',
+        'Run run_flow as a dry-run to check the default path reaches an end. HTTP requests are never sent by run_flow.',
+        'When loading an existing flow into an already-open canvas, refresh or reopen it so the canvas can fit the updated scene.',
+      ],
+    },
   };
 }
 

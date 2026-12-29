@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { Check } from 'lucide-react';
-import { Scene } from '../../types/flow';
+import { Scene, VariableType } from '../../types/flow';
 import { isValidVariableName } from '../../engine/expression';
 
 export interface AvailableVariableInfo {
   name: string;
   source: 'scene' | 'input' | 'loop' | 'assigned';
-  type?: 'number' | 'string' | 'boolean' | 'object';
+  type?: VariableType;
 }
 
 export function collectAvailableVariables(scene: Scene): AvailableVariableInfo[] {

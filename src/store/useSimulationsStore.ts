@@ -262,6 +262,7 @@ function rowToScene(row: SimulationRow): Scene {
     isPublicTemplate: false,
     isPublicShare: Boolean(row.is_public),
     shareSlug: row.share_slug || undefined,
+    updatedAt: row.updated_at ?? data.updatedAt,
     nodes: Array.isArray(data.nodes) ? data.nodes : [],
     edges: Array.isArray(data.edges) ? data.edges : [],
   };
@@ -321,11 +322,14 @@ export async function fetchPublicSimulationBySlug(slug: string): Promise<Scene |
 
 // Module-level active user id. Null means guest (local storage) mode.
 let activeUserId: string | null = null;
+const lastPersistedAtByScene = new Map<string, string>();
+const pendingSavesByScene = new Map<string, Promise<void>>();
 
 interface SimulationsState {
   simulations: Scene[];
   loading: boolean;
   error: string | null;
+  clearError: () => void;
   /** Switch between guest mode (null) and cloud mode (user id). */
   syncForUser: (userId: string | null) => void;
   /** Load the signed-in user's simulations from Supabase. */
@@ -348,16 +352,55 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
   const persistScene = (scene: SceneWithTimestamp) => {
     const ownerId = activeUserId && scene.ownerId === activeUserId ? activeUserId : null;
     if (ownerId && isSupabaseConfigured) {
-      void (async () => {
-        const { error } = await supabase
-          .from('simulations')
-          .upsert(sceneToRow(scene, ownerId), { onConflict: 'id' });
-        if (error) {
-          console.warn('Could not save simulation to Supabase:', error.message);
+      const previousSave = pendingSavesByScene.get(scene.id) || Promise.resolve();
+      const nextSave = previousSave
+        .catch(() => undefined)
+        .then(async () => {
+          const expectedUpdatedAt = lastPersistedAtByScene.get(scene.id);
+          let savedAt: string | null;
+
+          if (expectedUpdatedAt) {
+            const { data, error } = await supabase
+              .from('simulations')
+              .update(sceneToRow(scene, ownerId))
+              .eq('id', scene.id)
+              .eq('owner_id', ownerId)
+              .eq('updated_at', expectedUpdatedAt)
+              .select('updated_at')
+              .maybeSingle();
+            if (error) throw error;
+            savedAt = data?.updated_at ?? null;
+          } else {
+            const { data, error } = await supabase
+              .from('simulations')
+              .insert(sceneToRow(scene, ownerId))
+              .select('updated_at')
+              .maybeSingle();
+            if (error) throw error;
+            savedAt = data?.updated_at ?? null;
+          }
+
+          if (!savedAt) {
+            const message =
+              'This simulation changed elsewhere and was not overwritten. Reload the page to get the latest saved version before editing.';
+            console.warn(message, { sceneId: scene.id });
+            set({ error: message });
+            return;
+          }
+          lastPersistedAtByScene.set(scene.id, savedAt);
+        })
+        .catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : 'Unknown save error.';
+          console.warn('Could not save simulation to Supabase:', message);
           if (isPostHogConfigured) posthog.captureException(error, { context: 'save_simulation' });
-          set({ error: error.message });
+          set({ error: `Could not save simulation: ${message}` });
+        });
+      pendingSavesByScene.set(scene.id, nextSave);
+      void nextSave.finally(() => {
+        if (pendingSavesByScene.get(scene.id) === nextSave) {
+          pendingSavesByScene.delete(scene.id);
         }
-      })();
+      });
     } else {
       persistSimulations(get().simulations);
     }
@@ -376,6 +419,7 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
     simulations: getStoredSimulations(),
     loading: false,
     error: null,
+    clearError: () => set({ error: null }),
 
     syncForUser: (userId: string | null) => {
       activeUserId = userId;
@@ -403,7 +447,11 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
           set({ loading: false, error: error.message });
           return;
         }
-        set({ simulations: (data || []).map((row) => rowToScene(row as SimulationRow)), loading: false });
+        const rows = (data || []) as SimulationRow[];
+        rows.forEach((row) => {
+          if (row.updated_at) lastPersistedAtByScene.set(row.id, row.updated_at);
+        });
+        set({ simulations: rows.map(rowToScene), loading: false });
       } catch (err) {
         console.warn('Could not load simulations from Supabase:', err);
         if (isPostHogConfigured) posthog.captureException(err, { context: 'load_simulations', user_id: userId });
@@ -583,23 +631,59 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
 
       const ownerId = activeUserId;
       try {
-        // Make sure the row exists before we set the link.
-        const { error: upsertError } = await supabase
-          .from('simulations')
-          .upsert(sceneToRow(scene, ownerId), { onConflict: 'id' });
-        if (upsertError) {
-          if (isPostHogConfigured) posthog.captureException(upsertError, { context: 'publish_share_link', scene_id: scene.id });
-          return { success: false, error: upsertError.message };
+        await pendingSavesByScene.get(scene.id);
+        const expectedUpdatedAt = lastPersistedAtByScene.get(scene.id);
+        let savedAt: string | null;
+        if (expectedUpdatedAt) {
+          const { data, error } = await supabase
+            .from('simulations')
+            .update(sceneToRow(scene, ownerId))
+            .eq('id', scene.id)
+            .eq('owner_id', ownerId)
+            .eq('updated_at', expectedUpdatedAt)
+            .select('updated_at')
+            .maybeSingle();
+          if (error) {
+            if (isPostHogConfigured) posthog.captureException(error, { context: 'publish_share_link', scene_id: scene.id });
+            return { success: false, error: error.message };
+          }
+          savedAt = data?.updated_at ?? null;
+        } else {
+          const { data, error } = await supabase
+            .from('simulations')
+            .insert(sceneToRow(scene, ownerId))
+            .select('updated_at')
+            .maybeSingle();
+          if (error) {
+            if (isPostHogConfigured) posthog.captureException(error, { context: 'publish_share_link', scene_id: scene.id });
+            return { success: false, error: error.message };
+          }
+          savedAt = data?.updated_at ?? null;
         }
+        if (!savedAt) {
+          return {
+            success: false,
+            error: 'This simulation changed elsewhere. Reload it before publishing the share link.',
+          };
+        }
+        lastPersistedAtByScene.set(scene.id, savedAt);
 
         for (let attempt = 0; attempt < 4; attempt += 1) {
           const slug = scene.shareSlug || makeShareSlug();
-          const { error } = await supabase
+          const currentVersion = lastPersistedAtByScene.get(scene.id);
+          if (!currentVersion) {
+            return { success: false, error: 'Reload this simulation before publishing its share link.' };
+          }
+          const { data, error } = await supabase
             .from('simulations')
             .update({ is_public: true, share_slug: slug })
             .eq('id', scene.id)
-            .eq('owner_id', ownerId);
-          if (!error) {
+            .eq('owner_id', ownerId)
+            .eq('updated_at', currentVersion)
+            .select('updated_at')
+            .maybeSingle();
+          if (!error && data?.updated_at) {
+            lastPersistedAtByScene.set(scene.id, data.updated_at);
             const all = get().simulations;
             const next = all.map((s) =>
               s.id === scene.id ? { ...s, isPublicShare: true, shareSlug: slug } : s
@@ -618,6 +702,12 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
               });
             }
             return { success: true, slug };
+          }
+          if (!error) {
+            return {
+              success: false,
+              error: 'This simulation changed elsewhere. Reload it before publishing the share link.',
+            };
           }
           // Unique conflict on the slug: try a new one.
           if (!error.message.toLowerCase().includes('duplicate')) {
@@ -641,15 +731,30 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
         return { success: false, error: 'Sign in to change public links.' };
       }
       try {
-        const { error } = await supabase
+        await pendingSavesByScene.get(sceneId);
+        const expectedUpdatedAt = lastPersistedAtByScene.get(sceneId);
+        if (!expectedUpdatedAt) {
+          return { success: false, error: 'Reload this simulation before removing its share link.' };
+        }
+        const { data, error } = await supabase
           .from('simulations')
           .update({ is_public: false, share_slug: null })
           .eq('id', sceneId)
-          .eq('owner_id', activeUserId);
+          .eq('owner_id', activeUserId)
+          .eq('updated_at', expectedUpdatedAt)
+          .select('updated_at')
+          .maybeSingle();
         if (error) {
           if (isPostHogConfigured) posthog.captureException(error, { context: 'unpublish_share_link', scene_id: sceneId });
           return { success: false, error: error.message };
         }
+        if (!data?.updated_at) {
+          return {
+            success: false,
+            error: 'This simulation changed elsewhere. Reload it before removing its share link.',
+          };
+        }
+        lastPersistedAtByScene.set(sceneId, data.updated_at);
         const next = get().simulations.map((s) =>
           s.id === sceneId ? { ...s, isPublicShare: false, shareSlug: undefined } : s
         );

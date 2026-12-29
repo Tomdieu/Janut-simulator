@@ -6,7 +6,7 @@
  *  - + - * / %  and unary - !
  *  - == != < <= > >=
  *  - && ||
- *  - parentheses, function calls min/max/abs/round/floor/ceil/pow
+ *  - parentheses, math functions, and list helpers length/get/set
  *  - names:
  *      token.amount, token.label, amount
  *      iteration
@@ -17,6 +17,7 @@
  */
 
 export type ExprValue = number | string | boolean;
+export type EvaluationValue = ExprValue | unknown[];
 /** A variable value: an expression value, or a parsed JSON object / array. */
 export type StoredValue = ExprValue | Record<string, unknown> | unknown[];
 
@@ -37,6 +38,10 @@ function toExprValue(value: unknown, label: string): ExprValue {
   throw new ExpressionError(`"${label}" is a JSON object. Read one field, for example ${label}.key`);
 }
 
+function toEvaluationValue(value: unknown, label: string): EvaluationValue {
+  return Array.isArray(value) ? value : toExprValue(value, label);
+}
+
 const RESERVED_VAR_NAMES = new Set([
   'true',
   'false',
@@ -52,6 +57,9 @@ const RESERVED_VAR_NAMES = new Set([
   'floor',
   'ceil',
   'pow',
+  'length',
+  'get',
+  'set',
 ]);
 
 export function isValidVariableName(name: string): boolean {
@@ -60,12 +68,24 @@ export function isValidVariableName(name: string): boolean {
 }
 
 export function coerceVariableValue(type: 'object', raw: unknown): StoredValue;
+export function coerceVariableValue(type: 'list', raw: unknown): unknown[];
 export function coerceVariableValue(type: 'number' | 'string' | 'boolean', raw: unknown): ExprValue;
-export function coerceVariableValue(type: 'number' | 'string' | 'boolean' | 'object', raw: unknown): StoredValue;
+export function coerceVariableValue(type: 'number' | 'string' | 'boolean' | 'object' | 'list', raw: unknown): StoredValue;
 export function coerceVariableValue(
-  type: 'number' | 'string' | 'boolean' | 'object',
+  type: 'number' | 'string' | 'boolean' | 'object' | 'list',
   raw: unknown
 ): StoredValue {
+  if (type === 'list') {
+    if (typeof raw === 'string') {
+      try {
+        const parsed: unknown = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return Array.isArray(raw) ? [...raw] : [];
+  }
   if (type === 'object') {
     if (typeof raw === 'string') {
       const trimmed = raw.trim();
@@ -219,15 +239,17 @@ function tokenize(input: string): Tok[] {
   return toks;
 }
 
-export function truthy(value: ExprValue): boolean {
+export function truthy(value: EvaluationValue): boolean {
   if (typeof value === 'boolean') return value;
   if (typeof value === 'number') return value !== 0 && !Number.isNaN(value);
+  if (Array.isArray(value)) return value.length > 0;
   return value.length > 0;
 }
 
-function toNumber(value: ExprValue): number {
+function toNumber(value: EvaluationValue): number {
   if (typeof value === 'number') return value;
   if (typeof value === 'boolean') return value ? 1 : 0;
+  if (Array.isArray(value)) throw new ExpressionError('A list cannot be used as a number. Use get(list, index) to read an item.');
   const n = Number(value);
   if (value.trim() === '' || Number.isNaN(n)) throw new ExpressionError(`Expected a number, got "${value}"`);
   return n;
@@ -255,14 +277,14 @@ class Parser {
     return null;
   }
 
-  parse(): ExprValue {
+  parse(): EvaluationValue {
     const value = this.parseOr();
     const t = this.peek();
     if (t.type !== 'eof') throw new ExpressionError(`Unexpected "${t.value}" at position ${t.pos + 1}`);
     return value;
   }
 
-  private parseOr(): ExprValue {
+  private parseOr(): EvaluationValue {
     let left = this.parseAnd();
     while (this.matchOp('||')) {
       const right = this.parseAnd();
@@ -271,7 +293,7 @@ class Parser {
     return left;
   }
 
-  private parseAnd(): ExprValue {
+  private parseAnd(): EvaluationValue {
     let left = this.parseEquality();
     while (this.matchOp('&&')) {
       const right = this.parseEquality();
@@ -280,12 +302,17 @@ class Parser {
     return left;
   }
 
-  private parseEquality(): ExprValue {
+  private parseEquality(): EvaluationValue {
     let left = this.parseComparison();
     for (let op = this.matchOp('==', '!='); op; op = this.matchOp('==', '!=')) {
       const right = this.parseComparison();
       let equal: boolean;
-      if (typeof left === typeof right) {
+      if (Array.isArray(left) || Array.isArray(right)) {
+        equal =
+          Array.isArray(left) &&
+          Array.isArray(right) &&
+          JSON.stringify(left) === JSON.stringify(right);
+      } else if (typeof left === typeof right) {
         equal = left === right;
       } else if (typeof left === 'boolean' || typeof right === 'boolean') {
         equal = truthy(left) === truthy(right);
@@ -297,10 +324,13 @@ class Parser {
     return left;
   }
 
-  private parseComparison(): ExprValue {
+  private parseComparison(): EvaluationValue {
     let left = this.parseAdditive();
     for (let op = this.matchOp('<', '<=', '>', '>='); op; op = this.matchOp('<', '<=', '>', '>=')) {
       const right = this.parseAdditive();
+      if (Array.isArray(left) || Array.isArray(right)) {
+        throw new ExpressionError('List values cannot be compared directly. Compare items with get(list, index).');
+      }
       if (typeof left === 'string' && typeof right === 'string') {
         left = op === '<' ? left < right : op === '<=' ? left <= right : op === '>' ? left > right : left >= right;
       } else {
@@ -312,11 +342,14 @@ class Parser {
     return left;
   }
 
-  private parseAdditive(): ExprValue {
+  private parseAdditive(): EvaluationValue {
     let left = this.parseMultiplicative();
     for (let op = this.matchOp('+', '-'); op; op = this.matchOp('+', '-')) {
       const right = this.parseMultiplicative();
       if (op === '+' && (typeof left === 'string' || typeof right === 'string')) {
+        if (Array.isArray(left) || Array.isArray(right)) {
+          throw new ExpressionError('Lists cannot be combined with text.');
+        }
         left = String(left) + String(right);
       } else {
         const a = toNumber(left);
@@ -327,7 +360,7 @@ class Parser {
     return left;
   }
 
-  private parseMultiplicative(): ExprValue {
+  private parseMultiplicative(): EvaluationValue {
     let left = this.parseUnary();
     for (let op = this.matchOp('*', '/', '%'); op; op = this.matchOp('*', '/', '%')) {
       const right = this.parseUnary();
@@ -339,14 +372,14 @@ class Parser {
     return left;
   }
 
-  private parseUnary(): ExprValue {
+  private parseUnary(): EvaluationValue {
     const op = this.matchOp('!', '-');
     if (op === '!') return !truthy(this.parseUnary());
     if (op === '-') return -toNumber(this.parseUnary());
     return this.parsePrimary();
   }
 
-  private parsePrimary(): ExprValue {
+  private parsePrimary(): EvaluationValue {
     const t = this.next();
     if (t.type === 'num') return Number(t.value);
     if (t.type === 'str') return t.value;
@@ -362,13 +395,11 @@ class Parser {
       if (t.value === 'true') return true;
       if (t.value === 'false') return false;
       if (this.peek().type === 'op' && this.peek().value === '(') {
-        const fn = FUNCTIONS[t.value];
-        if (!fn) throw new ExpressionError(`Unknown function "${t.value}"`);
         this.next(); // (
-        const args: number[] = [];
+        const args: EvaluationValue[] = [];
         if (!(this.peek().type === 'op' && this.peek().value === ')')) {
           for (;;) {
-            args.push(toNumber(this.parseOr()));
+            args.push(this.parseOr());
             if (this.matchOp(',')) continue;
             break;
           }
@@ -377,14 +408,61 @@ class Parser {
         if (close.type !== 'op' || close.value !== ')') {
           throw new ExpressionError(`Missing ")" after ${t.value}(...)`);
         }
-        return fn(...args);
+        if (t.value === 'length') {
+          if (args.length !== 1 || (typeof args[0] !== 'string' && !Array.isArray(args[0]))) {
+            throw new ExpressionError('length() expects one string or list.');
+          }
+          return args[0].length;
+        }
+        if (t.value === 'get') {
+          if (args.length !== 2 || !Array.isArray(args[0])) {
+            throw new ExpressionError('get() expects a list and an index.');
+          }
+          const index = this.listIndex(args[1], args[0].length, 'get');
+          const value = args[0][index];
+          if (
+            typeof value !== 'number' &&
+            typeof value !== 'string' &&
+            typeof value !== 'boolean'
+          ) {
+            throw new ExpressionError('get() can only read primitive list items.');
+          }
+          return value;
+        }
+        if (t.value === 'set') {
+          if (args.length !== 3 || !Array.isArray(args[0])) {
+            throw new ExpressionError('set() expects a list, an index, and a primitive value.');
+          }
+          const index = this.listIndex(args[1], args[0].length, 'set');
+          const value = args[2];
+          if (
+            Array.isArray(value) ||
+            (typeof value !== 'number' && typeof value !== 'string' && typeof value !== 'boolean')
+          ) {
+            throw new ExpressionError('set() can only store primitive list items.');
+          }
+          const updated = [...args[0]];
+          updated[index] = value;
+          return updated;
+        }
+        const fn = FUNCTIONS[t.value];
+        if (!fn) throw new ExpressionError(`Unknown function "${t.value}"`);
+        return fn(...args.map(toNumber));
       }
       return this.resolveIdentifier(t.value);
     }
     throw new ExpressionError(t.type === 'eof' ? 'Expression is incomplete' : `Unexpected "${t.value}"`);
   }
 
-  private resolveIdentifier(rawName: string): ExprValue {
+  private listIndex(value: EvaluationValue, length: number, fn: string): number {
+    const index = toNumber(value);
+    if (!Number.isInteger(index) || index < 0 || index >= length) {
+      throw new ExpressionError(`${fn}() index must be an integer from 0 to ${length - 1}.`);
+    }
+    return index;
+  }
+
+  private resolveIdentifier(rawName: string): EvaluationValue {
     const name = rawName;
     if (name === 'token.amount' || name === 'amount') return this.ctx.token?.amount ?? 0;
     if (name === 'token.label') return this.ctx.token?.label ?? '';
@@ -392,8 +470,8 @@ class Parser {
 
     const extra = this.ctx.extra || {};
     const vars = this.ctx.vars || {};
-    if (Object.prototype.hasOwnProperty.call(extra, name)) return toExprValue(extra[name], name);
-    if (Object.prototype.hasOwnProperty.call(vars, name)) return toExprValue(vars[name], name);
+    if (Object.prototype.hasOwnProperty.call(extra, name)) return toEvaluationValue(extra[name], name);
+    if (Object.prototype.hasOwnProperty.call(vars, name)) return toEvaluationValue(vars[name], name);
 
     let path = name;
     if (path.startsWith('state.')) path = path.slice(6);
@@ -413,7 +491,7 @@ class Parser {
         }
         current = (current as Record<string, unknown>)[parts[i]];
       }
-      return toExprValue(current, name);
+      return toEvaluationValue(current, name);
     }
 
     const parts = path.split('.');
@@ -433,11 +511,7 @@ class Parser {
         }
         current = current[parts[i]];
       }
-      if (typeof current === 'number' || typeof current === 'string' || typeof current === 'boolean') {
-        return current;
-      }
-      if (current === undefined || current === null) return 0;
-      throw new ExpressionError(`"${name}" is not a number or text value`);
+      return toEvaluationValue(current, name);
     }
 
     // Bare nested path into a JSON variable, e.g. "payload.tier".
@@ -458,7 +532,7 @@ class Parser {
         }
         current = (current as Record<string, unknown>)[parts[i]];
       }
-      return toExprValue(current, name);
+      return toEvaluationValue(current, name);
     }
 
     throw new ExpressionError(`Unknown name "${name}"`);
@@ -468,7 +542,7 @@ class Parser {
 export function evaluateExpression(
   expression: string,
   ctx: ExprContext
-): { ok: true; value: ExprValue } | { ok: false; error: string } {
+): { ok: true; value: EvaluationValue } | { ok: false; error: string } {
   const trimmed = expression.trim();
   if (!trimmed) return { ok: false, error: 'Expression is empty' };
   try {

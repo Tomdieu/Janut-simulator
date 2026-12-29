@@ -69,7 +69,7 @@ export const FlowNodeSchema = z.object({
   thresholdValueExpression: z.string().optional(),
   ioType: z.enum(['input', 'output']).optional(),
   resourceType: z.enum(['user_entry', 'api_payload', 'document', 'receipt', 'sensor_data']).optional(),
-  declaredVariables: z.array(z.object({ id: z.string(), name: z.string(), type: z.enum(['number', 'string', 'boolean', 'object']), initialValue: z.any(), expression: z.string().optional(), description: z.string().optional() })).optional(),
+  declaredVariables: z.array(z.object({ id: z.string(), name: z.string(), type: z.enum(['number', 'string', 'boolean', 'object', 'list']), initialValue: z.any(), expression: z.string().optional(), description: z.string().optional() })).optional(),
   storageType: z.enum(['relational_db', 'document_store', 'in_memory', 'escrow', 'campaign', 'bank_account', 'platform_treasury']).optional(),
   state: z.object({}).optional(),
   subTypeForkJoin: z.enum(['fork', 'join']).optional(),
@@ -119,7 +119,7 @@ export const SceneSchema = z.object({
   swimlanes: z.array(z.object({ id: z.string(), name: z.string(), role: z.string(), color: z.string(), y: z.number(), height: z.number() })).optional(),
   stateBoundaries: z.object({ preConditions: z.array(z.string()), postConditions: z.array(z.string()) }).optional(),
   invariants: z.array(z.object({ id: z.string(), description: z.string(), evaluate: z.string() })).optional(),
-  variables: z.array(z.object({ id: z.string(), name: z.string(), type: z.enum(['number', 'string', 'boolean', 'object']), initialValue: z.any(), expression: z.string().optional(), description: z.string().optional() })).optional(),
+  variables: z.array(z.object({ id: z.string(), name: z.string(), type: z.enum(['number', 'string', 'boolean', 'object', 'list']), initialValue: z.any(), expression: z.string().optional(), description: z.string().optional() })).optional(),
   nodes: z.array(FlowNodeSchema),
   edges: z.array(FlowEdgeSchema),
 });

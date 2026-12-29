@@ -900,7 +900,15 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
               const setDeclared = (next: VariableDeclaration[]) =>
                 handleChange({ declaredVariables: next } as any);
               const defaultValueFor = (type: VariableType) =>
-                type === 'number' ? 0 : type === 'boolean' ? false : type === 'object' ? {} : '';
+                type === 'number'
+                  ? 0
+                  : type === 'boolean'
+                  ? false
+                  : type === 'object'
+                  ? {}
+                  : type === 'list'
+                  ? []
+                  : '';
 
               return (
                 <div className="space-y-2.5 pt-3 border-t border-line">
@@ -972,6 +980,7 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                               <option value="string">text</option>
                               <option value="boolean">bool</option>
                               <option value="object">json</option>
+                              <option value="list">list</option>
                             </select>
                             {canModify && (
                               <button
@@ -986,7 +995,7 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                           </div>
 
                           <div className="grid grid-cols-1 gap-1.5">
-                            {v.type === 'object' ? (
+                            {v.type === 'object' || v.type === 'list' ? (
                               <JsonFieldInput
                                 value={v.initialValue}
                                 rows={4}

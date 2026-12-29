@@ -20,6 +20,7 @@ const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const HTTP_BODY_MODES = new Set(['none', 'json', 'text', 'form']);
 const HTTP_RESPONSE_FORMATS = new Set(['auto', 'json', 'text']);
 const HTTP_AUTH_MODES = new Set(['none', 'bearer', 'basic', 'api_key']);
+const VARIABLE_TYPES = new Set(['number', 'string', 'boolean', 'object', 'list']);
 const PORTS = new Set<FlowPort>([
   'in',
   'out',
@@ -33,6 +34,32 @@ const PORTS = new Set<FlowPort>([
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function validateVariable(raw: unknown, where: string, errors: string[]) {
+  if (!isObject(raw)) {
+    errors.push(`${where} must be an object.`);
+    return;
+  }
+  if (typeof raw.name !== 'string' || !raw.name.trim()) {
+    errors.push(`${where} needs a non-empty "name".`);
+  }
+  if (raw.type !== undefined && !VARIABLE_TYPES.has(String(raw.type))) {
+    errors.push(`${where}.type must be number, string, boolean, object or list.`);
+  }
+  if (raw.type === 'list') {
+    if (!Array.isArray(raw.initialValue)) {
+      errors.push(`${where}.initialValue must be an array for a list variable.`);
+    } else if (
+      raw.initialValue.some(
+        (value) =>
+          (typeof value !== 'number' && typeof value !== 'string' && typeof value !== 'boolean') ||
+          (typeof value === 'number' && !Number.isFinite(value))
+      )
+    ) {
+      errors.push(`${where}.initialValue list items must be primitive values.`);
+    }
+  }
 }
 
 /** True when the text uses "? :" outside a string literal. The app has no conditional operator. */
@@ -145,9 +172,7 @@ export function validateScene(input: unknown): { ok: boolean; errors: string[]; 
           errors.push(`nodes[${index}].declaredVariables must be an array.`);
         } else {
           node.declaredVariables.forEach((v, vIdx) => {
-            if (!isObject(v) || typeof v.name !== 'string' || !v.name.trim()) {
-              errors.push(`nodes[${index}].declaredVariables[${vIdx}] needs a non-empty "name".`);
-            }
+            validateVariable(v, `nodes[${index}].declaredVariables[${vIdx}]`, errors);
           });
         }
       }
@@ -322,9 +347,7 @@ export function validateScene(input: unknown): { ok: boolean; errors: string[]; 
       errors.push('"variables" must be an array.');
     } else {
       scene.variables.forEach((v, idx) => {
-        if (!isObject(v) || typeof v.name !== 'string' || !v.name.trim()) {
-          errors.push(`variables[${idx}] needs a non-empty "name".`);
-        }
+        validateVariable(v, `variables[${idx}]`, errors);
       });
     }
   }

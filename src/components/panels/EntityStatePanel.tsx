@@ -44,7 +44,15 @@ interface EntityStatePanelProps {
 const isComplexValue = (value: unknown) => typeof value === 'object' && value !== null;
 
 const defaultValueFor = (type: VariableType): VariableValue =>
-  type === 'number' ? 0 : type === 'boolean' ? false : type === 'object' ? {} : '';
+  type === 'number'
+    ? 0
+    : type === 'boolean'
+    ? false
+    : type === 'object'
+    ? {}
+    : type === 'list'
+    ? []
+    : '';
 
 const ModifierLink: React.FC<{
   modifiedBy?: StateVariableRow['modifiedBy'];
@@ -444,6 +452,7 @@ export const EntityStatePanel: React.FC<EntityStatePanelProps> = ({
                         <option value="string">text</option>
                         <option value="boolean">bool</option>
                         <option value="object">json</option>
+                        <option value="list">list</option>
                       </select>
                       {canModify && onUpdateSceneVariables && (
                         <button
@@ -460,7 +469,7 @@ export const EntityStatePanel: React.FC<EntityStatePanelProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {v.type === 'object' ? (
+                      {v.type === 'object' || v.type === 'list' ? (
                         <JsonFieldInput
                           value={v.initialValue}
                           rows={4}

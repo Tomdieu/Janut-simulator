@@ -73,7 +73,12 @@ function createBlankScene(owner?: { id?: string; name?: string }): Scene {
 
 export default function App() {
   const { currentUser, isAuthenticated, canModifySimulation } = useAuthStore();
-  const { getSimulationById, saveSimulation } = useSimulationsStore();
+  const {
+    getSimulationById,
+    saveSimulation,
+    error: simulationError,
+    clearError: clearSimulationError,
+  } = useSimulationsStore();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -1434,6 +1439,29 @@ export default function App() {
   // View: Interactive Simulator Workspace
   return (
     <div className="flex flex-col h-screen w-screen bg-canvas text-ink overflow-hidden font-sans">
+      {simulationError && (
+        <div
+          role="alert"
+          className="fixed top-14 left-1/2 z-[100] flex max-w-[min(90vw,720px)] -translate-x-1/2 items-center gap-3 rounded-lg border border-danger bg-panel px-4 py-3 text-[13px] shadow-lg"
+        >
+          <span className="min-w-0 flex-1">{simulationError}</span>
+          <button
+            type="button"
+            className="ds-btn ds-btn-sm shrink-0"
+            onClick={() => window.location.reload()}
+          >
+            Reload
+          </button>
+          <button
+            type="button"
+            className="ds-icon-btn h-7 w-7 shrink-0"
+            aria-label="Dismiss save error"
+            onClick={clearSimulationError}
+          >
+            ×
+          </button>
+        </div>
+      )}
       {/* Top Navigation Bar */}
       <Header
         currentSceneId={scene.id}
