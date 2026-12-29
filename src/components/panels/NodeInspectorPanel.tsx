@@ -775,8 +775,13 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
                 <input
                   type="number"
                   min={1}
+                  step={1}
                   value={(node as any).maxIterations ?? 3}
-                  onChange={(e) => handleChange({ maxIterations: Number(e.target.value) } as any)}
+                  onChange={(e) =>
+                    handleChange({
+                      maxIterations: Math.max(1, Math.floor(Number(e.target.value) || 1)),
+                    } as any)
+                  }
                   disabled={!canModify}
                   className="ds-input ds-input-mono"
                 />
@@ -813,7 +818,8 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = ({
               The loop stops when this condition is true or when max iterations is reached. The
               continue edge leaves the first port, the exit edge leaves the second port. In
               expressions, use the loop variable name or <code>iteration</code> for the current
-              count.
+              count. Keep max iterations positive; the formula sets the dynamic limit and this
+              value remains the safety fallback.
             </p>
           </div>
         )}
