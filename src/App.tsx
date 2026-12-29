@@ -33,6 +33,7 @@ import { SimulationVideoRecorder } from './engine/videoRecorder';
 import { parseSharedSceneFromLocation } from './utils/shareUtils';
 import { useAuthStore } from './store/useAuthStore';
 import { usePageSeo } from './lib/seo';
+import { createSimulationId } from './lib/simulationId';
 import { useSimulationsStore, fetchPublicSimulationBySlug } from './store/useSimulationsStore';
 import { CheckCircle2, Sparkles, X, Lock, GitFork, ArrowLeft } from 'lucide-react';
 import posthog, { isPostHogConfigured } from './lib/posthog';
@@ -58,7 +59,7 @@ function getShareSlugFromLocation(): string | null {
 
 function createBlankScene(owner?: { id?: string; name?: string }): Scene {
   return {
-    id: `custom-${owner?.id ? owner.id.slice(0, 8) + '-' : ''}${Date.now()}`,
+    id: createSimulationId('custom', owner?.id),
     title: 'Custom Flowchart',
     subtitle: 'Free 2D Workspace',
     description: 'Build your own flow model from scratch.',
@@ -207,7 +208,7 @@ export default function App() {
     if (scene.category === 'Custom') return;
     const forked: Scene = {
       ...JSON.parse(JSON.stringify(scene)),
-      id: `custom-${currentUser.id.slice(0, 8)}-${Date.now()}`,
+      id: createSimulationId('custom', currentUser.id),
       title: `${scene.title} (My Fork)`,
       ownerId: currentUser.id,
       ownerName: currentUser.name,
@@ -792,7 +793,7 @@ export default function App() {
 
     const forked: Scene = {
       ...JSON.parse(JSON.stringify(scene)),
-      id: `custom-${currentUser.id.slice(0, 8)}-${Date.now()}`,
+      id: createSimulationId('custom', currentUser.id),
       title: `${scene.title} (My Fork)`,
       ownerId: currentUser.id,
       ownerName: currentUser.name,
@@ -826,8 +827,8 @@ export default function App() {
     const fresh: Scene = {
       ...(JSON.parse(JSON.stringify(loaded)) as Scene),
       id: currentUser
-        ? `sim-${currentUser.id.slice(0, 8)}-${Date.now()}`
-        : `sim-import-${Date.now()}`,
+        ? createSimulationId('sim', currentUser.id)
+        : createSimulationId('sim-import'),
       title: loaded.title?.trim() || 'Imported Flowchart',
       ownerId: currentUser?.id,
       ownerName: currentUser?.name,
@@ -871,7 +872,7 @@ export default function App() {
       if (activeUser) {
         const forked: Scene = {
           ...JSON.parse(JSON.stringify(scene)),
-          id: `custom-${activeUser.id.slice(0, 8)}-${Date.now()}`,
+          id: createSimulationId('custom', activeUser.id),
           title: `${scene.title} (My Fork)`,
           ownerId: activeUser.id,
           ownerName: activeUser.name,
