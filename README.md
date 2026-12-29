@@ -110,6 +110,8 @@ The Streamable HTTP MCP endpoint is `https://janut-simulator.vercel.app/api/mcp`
 
 The client discovers OAuth metadata, opens Clerk sign-in, and receives its access token automatically; users do not create or paste personal tokens. OAuth tokens are restricted to the MCP resource and tools act only on the signed-in user's flows. MCP analytics and feedback reporting are disabled. The tools can create, list, load, update, validate, lay out, share, and delete flows. `run_flow` is a dry run and never sends HTTP requests from the server.
 
+For client-specific setup steps, see the public [MCP setup guide](/mcp).
+
 ## AI-generated simulations
 
 You can ask an AI to write a simulation as JSON. See `AI_SIMULATION_FORMAT.md` for the schema and a prompt. Paste the JSON into the simulator with the **Scene JSON** modal. The modal checks the JSON before loading it.

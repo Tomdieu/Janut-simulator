@@ -18,6 +18,9 @@ export const SiteFooter: React.FC = () => {
           <Link to="/docs" className="hover:text-ink transition-colors">
             Docs
           </Link>
+          <Link to="/mcp" className="hover:text-ink transition-colors">
+            MCP setup
+          </Link>
           <Link to="/about" className="hover:text-ink transition-colors">
             About
           </Link>

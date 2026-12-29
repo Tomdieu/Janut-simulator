@@ -61,6 +61,19 @@ export const SEO_PAGES: SeoPage[] = [
     breadcrumb: 'Documentation',
   },
   {
+    path: '/mcp',
+    title: 'Connect Janut Simulator to an AI Agent — MCP Setup',
+    description:
+      'Configure Janut Simulator as a remote MCP server in AI agents such as Claude Code, VS Code, and compatible MCP clients. Sign in with OAuth; no manual token is needed.',
+    changeFrequency: 'monthly',
+    priority: 0.7,
+    robots: 'index, follow',
+    indexable: true,
+    ogType: 'article',
+    schemaType: 'TechArticle',
+    breadcrumb: 'MCP setup',
+  },
+  {
     path: '/simulator',
     title: 'Simulator Workspace — Janut Simulator',
     description:

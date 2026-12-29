@@ -24,6 +24,7 @@ import {
   DocumentationPage,
   FaqPage,
   LandingPage,
+  McpPage,
   PrivacyPage,
   TermsPage,
 } from './pages';
@@ -1306,6 +1307,20 @@ export default function App() {
             handleNewBlankScene();
           }}
           onSimulationDeleted={handleSimulationDeleted}
+        />
+      </>
+    );
+  }
+
+  // View: MCP setup guide
+  if (currentView === 'mcp') {
+    return (
+      <>
+        <McpPage onOpenAuthModal={handleOpenAuthModal} />
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          initialMode={authModalMode}
+          onClose={closeAuthModal}
         />
       </>
     );

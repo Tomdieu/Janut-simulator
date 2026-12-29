@@ -165,6 +165,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenAuthModal })
                   <p className="text-[11px] text-muted mt-4">
                     MCP endpoint: <code>https://janut-simulator.vercel.app/api/mcp</code>
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/mcp')}
+                    className="mt-3 text-[12px] font-medium text-accent hover:underline"
+                  >
+                    Read the full MCP setup guide
+                  </button>
                 </div>
               </div>
             </section>

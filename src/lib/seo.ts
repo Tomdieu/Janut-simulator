@@ -15,6 +15,7 @@ import {
 export type AppView =
   | 'landing'
   | 'docs'
+  | 'mcp'
   | 'simulator'
   | 'about'
   | 'faq'

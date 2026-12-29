@@ -4,6 +4,7 @@
 export type AppView =
   | 'landing'
   | 'docs'
+  | 'mcp'
   | 'simulator'
   | 'about'
   | 'faq'
@@ -47,6 +48,9 @@ function readSceneId(pathname: string): string | null {
  * for example ?sim=123, ?flow=..., ?docs=true or #docs.
  */
 export function matchRoute(pathname: string, search: string, hash: string): RouteMatch {
+  if (pathname === '/mcp') {
+    return { view: 'mcp', sceneId: null, isKnownPath: true, isSimulator: false };
+  }
   if (isPath(pathname, '/docs')) {
     return { view: 'docs', sceneId: null, isKnownPath: true, isSimulator: false };
   }
@@ -106,7 +110,11 @@ export function getCanonicalRedirect(
   hash: string,
   hasSharedScene: boolean
 ): string | null {
-  if (isPath(pathname, '/docs') || isPath(pathname, SIMULATOR_PREFIX)) return null;
+  if (
+    pathname === '/mcp' ||
+    isPath(pathname, '/docs') ||
+    isPath(pathname, SIMULATOR_PREFIX)
+  ) return null;
   if (matchRoute(pathname, search, hash).isKnownPath) return null;
 
   if (pathname !== '/') return '/';

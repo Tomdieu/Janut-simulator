@@ -8,6 +8,7 @@ Every screen of the app is here. One folder per route group.
 | ------------------------- | ---------------------------------- |
 | `/`                       | `landing/LandingPage.tsx`          |
 | `/docs`, `/docs/:topic`   | `docs/DocumentationPage.tsx`       |
+| `/mcp`                     | `mcp/McpPage.tsx`                  |
 | `/simulator`              | `src/App.tsx` (workspace, in App)  |
 | `/simulator/:sceneId`     | `src/App.tsx` (workspace, in App)  |
 | `/dashboard`              | `dashboard/DashboardPage.tsx`      |
