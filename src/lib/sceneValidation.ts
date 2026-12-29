@@ -236,7 +236,13 @@ export function validateScene(input: unknown): { ok: boolean; errors: string[]; 
     }
     if (type === 'loop') {
       if (typeof node.loopVariable !== 'string') errors.push(`nodes[${index}] of type "loop" needs "loopVariable".`);
-      if (typeof node.maxIterations !== 'number') errors.push(`nodes[${index}] of type "loop" needs numeric "maxIterations".`);
+      if (
+        typeof node.maxIterations !== 'number' ||
+        !Number.isInteger(node.maxIterations) ||
+        node.maxIterations < 1
+      ) {
+        errors.push(`nodes[${index}] of type "loop" needs positive integer "maxIterations".`);
+      }
       if (typeof node.loopCondition !== 'string') errors.push(`nodes[${index}] of type "loop" needs "loopCondition".`);
     }
     if (type === 'actor') {
