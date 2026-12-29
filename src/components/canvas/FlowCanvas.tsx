@@ -6,6 +6,7 @@ import {
   RotateCcw,
   Grid,
   LayoutGrid,
+  ListTree,
   Move,
   Sparkles,
   Share2,
@@ -17,15 +18,22 @@ import {
   FlowNode,
   FlowEdge,
   FlowPort,
+  FlowPoint,
   TokenPacketData,
 } from '../../types/flow';
 import { FlowNodeComponent } from './FlowNodeComponent';
 import {
   FlowEdgeComponent,
-  getNodePortCoords,
-  calculateBezierPath,
 } from './FlowEdgeComponent';
+import {
+  EDGE_ARROW_COLORS,
+  buildEdgeGeometry,
+  calculateBezierPath,
+  defaultOutputPortForNode,
+  getNodePortCoords,
+} from '../../lib/edgeGeometry';
 import { TokenPacket } from './TokenPacket';
+import { computeHorizontalTreeLayout } from '../../lib/treeLayout';
 
 interface FlowCanvasProps {
   scene: Scene;
@@ -45,9 +53,13 @@ interface FlowCanvasProps {
   onSelectEdge: (id: string | null) => void;
   onUpdateNodePosition: (id: string, x: number, y: number) => void;
   onAddEdge: (edge: FlowEdge) => void;
+  onUpdateEdge: (edge: FlowEdge) => void;
   onDeleteNode: (id: string) => void;
   onDeleteEdge: (id: string) => void;
-  onBatchUpdatePositions?: (positions: Record<string, { x: number; y: number }>) => void;
+  onBatchUpdatePositions?: (
+    positions: Record<string, { x: number; y: number }>,
+    options?: { clearWaypoints?: boolean }
+  ) => void;
   onOpenShareModal?: () => void;
   onForkScene?: () => void;
   canUndo?: boolean;
@@ -73,6 +85,7 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
   onSelectEdge,
   onUpdateNodePosition,
   onAddEdge,
+  onUpdateEdge,
   onDeleteNode,
   onDeleteEdge,
   onBatchUpdatePositions,
@@ -100,8 +113,36 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
   useEffect(() => {
     transformRef.current = transform;
   }, [transform]);
+  const sceneRef = useRef(scene);
+  sceneRef.current = scene;
+  const onUpdateEdgeRef = useRef(onUpdateEdge);
+  onUpdateEdgeRef.current = onUpdateEdge;
+  const snapToGridRef = useRef(snapToGrid);
+  snapToGridRef.current = snapToGrid;
   const followRafRef = useRef<number | null>(null);
   const lastFollowKeyRef = useRef<string>('');
+
+  type EdgePointerDrag =
+    | {
+        kind: 'waypoint';
+        edgeId: string;
+        index: number;
+        waypoints: FlowPoint[];
+      }
+    | {
+        kind: 'reconnect';
+        edgeId: string;
+        endpoint: 'source' | 'target';
+        fixed: FlowPoint;
+      };
+
+  const edgePointerDragRef = useRef<EdgePointerDrag | null>(null);
+  const [reconnectPreview, setReconnectPreview] = useState<{
+    edgeId: string;
+    endpoint: 'source' | 'target';
+    fixed: FlowPoint;
+    cursor: FlowPoint;
+  } | null>(null);
 
   // Dragging Canvas (Panning)
   const [isPanning, setIsPanning] = useState<boolean>(false);
@@ -189,7 +230,11 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
 
   // Canvas Mouse Down: Start Pan or deselect
   const handleCanvasMouseDown = (e: React.MouseEvent) => {
-    if (e.target === containerRef.current || (e.target as HTMLElement).tagName === 'svg') {
+    const target = e.target as HTMLElement;
+    // Ignore clicks on floating controls and their SVG icons so using a
+    // toolbar button keeps the current node/edge selection.
+    if (target.closest('button, a, input, select, textarea, [role="button"]')) return;
+    if (target === containerRef.current || target.tagName.toLowerCase() === 'svg') {
       onSelectNode(null);
       onSelectEdge(null);
       setIsPanning(true);
@@ -301,11 +346,239 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
     };
   }, [isPanning, draggingNodeId, connectingState, transform, snapToGrid, onUpdateNodePosition]);
 
+  const clientToCanvasPoint = useCallback((clientX: number, clientY: number): FlowPoint => {
+    const el = containerRef.current;
+    const currentTransform = transformRef.current;
+    if (!el) return { x: 0, y: 0 };
+    const rect = el.getBoundingClientRect();
+    return {
+      x: (clientX - rect.left - currentTransform.x) / currentTransform.zoom,
+      y: (clientY - rect.top - currentTransform.y) / currentTransform.zoom,
+    };
+  }, []);
+
+  const handleStartWaypointDrag = (
+    edgeId: string,
+    index: number,
+    e: React.MouseEvent
+  ) => {
+    if (!canModify) return;
+    e.stopPropagation();
+    const edge = sceneRef.current.edges.find((item) => item.id === edgeId);
+    if (!edge) return;
+    edgePointerDragRef.current = {
+      kind: 'waypoint',
+      edgeId,
+      index,
+      waypoints: (edge.waypoints || []).map((point) => ({ ...point })),
+    };
+  };
+
+  const handleStartAddWaypoint = (
+    edgeId: string,
+    insertIndex: number,
+    point: FlowPoint,
+    e: React.MouseEvent
+  ) => {
+    if (!canModify) return;
+    e.stopPropagation();
+    const edge = sceneRef.current.edges.find((item) => item.id === edgeId);
+    if (!edge) return;
+    const waypoints = (edge.waypoints || []).map((item) => ({ ...item }));
+    const newPoint = { x: Math.round(point.x), y: Math.round(point.y) };
+    waypoints.splice(insertIndex, 0, newPoint);
+    onUpdateEdgeRef.current({ ...edge, waypoints });
+    edgePointerDragRef.current = {
+      kind: 'waypoint',
+      edgeId,
+      index: insertIndex,
+      waypoints,
+    };
+  };
+
+  const handleRemoveWaypoint = (edgeId: string, index: number) => {
+    if (!canModify) return;
+    const edge = sceneRef.current.edges.find((item) => item.id === edgeId);
+    if (!edge) return;
+    const nextWaypoints = (edge.waypoints || []).filter((_, i) => i !== index);
+    onUpdateEdgeRef.current({
+      ...edge,
+      waypoints: nextWaypoints.length > 0 ? nextWaypoints : undefined,
+    });
+  };
+
+  const handleStartReconnect = (
+    edgeId: string,
+    endpoint: 'source' | 'target',
+    e: React.MouseEvent
+  ) => {
+    if (!canModify) return;
+    e.stopPropagation();
+    const edge = sceneRef.current.edges.find((item) => item.id === edgeId);
+    if (!edge) return;
+    const sourceNode = sceneRef.current.nodes.find((node) => node.id === edge.sourceNodeId);
+    const targetNode = sceneRef.current.nodes.find((node) => node.id === edge.targetNodeId);
+    if (!sourceNode || !targetNode) return;
+    const geometry = buildEdgeGeometry(edge, sourceNode, targetNode);
+    const fixed = endpoint === 'source' ? geometry.target : geometry.source;
+    edgePointerDragRef.current = {
+      kind: 'reconnect',
+      edgeId,
+      endpoint,
+      fixed,
+    };
+    setReconnectPreview({
+      edgeId,
+      endpoint,
+      fixed,
+      cursor: fixed,
+    });
+  };
+
+  // Drag waypoint handles, endpoint reconnect handles, and edge preview wires.
+  useEffect(() => {
+    const handleEdgePointerMove = (e: MouseEvent) => {
+      const drag = edgePointerDragRef.current;
+      if (!drag) return;
+
+      const rawPoint = clientToCanvasPoint(e.clientX, e.clientY);
+
+      if (drag.kind === 'waypoint') {
+        const snapped = snapToGridRef.current
+          ? {
+              x: Math.round(rawPoint.x / 20) * 20,
+              y: Math.round(rawPoint.y / 20) * 20,
+            }
+          : {
+              x: Math.round(rawPoint.x),
+              y: Math.round(rawPoint.y),
+            };
+        const nextWaypoints = drag.waypoints.map((point, index) =>
+          index === drag.index ? snapped : point
+        );
+        drag.waypoints = nextWaypoints;
+        const edge = sceneRef.current.edges.find((item) => item.id === drag.edgeId);
+        if (edge) {
+          onUpdateEdgeRef.current({ ...edge, waypoints: nextWaypoints });
+        }
+        return;
+      }
+
+      setReconnectPreview({
+        edgeId: drag.edgeId,
+        endpoint: drag.endpoint,
+        fixed: drag.fixed,
+        cursor: rawPoint,
+      });
+    };
+
+    const handleEdgePointerUp = (e: MouseEvent) => {
+      const drag = edgePointerDragRef.current;
+      if (!drag) return;
+      edgePointerDragRef.current = null;
+
+      if (drag.kind !== 'reconnect') return;
+      setReconnectPreview(null);
+
+      const edge = sceneRef.current.edges.find((item) => item.id === drag.edgeId);
+      if (!edge) return;
+
+      const elements = document.elementsFromPoint(e.clientX, e.clientY);
+      let targetNodeId: string | null = null;
+      let targetPort: string | null = null;
+
+      for (const element of elements) {
+        const portElement = element.closest?.('[data-port]') as HTMLElement | null;
+        if (!portElement) continue;
+        const nodeElement = portElement.closest('[data-node-id]') as HTMLElement | null;
+        if (!nodeElement) continue;
+        targetNodeId = nodeElement.getAttribute('data-node-id');
+        targetPort = portElement.getAttribute('data-port');
+        if (targetNodeId) break;
+      }
+
+      if (!targetNodeId) {
+        for (const element of elements) {
+          const nodeElement = element.closest?.('[data-node-id]') as HTMLElement | null;
+          if (nodeElement) {
+            targetNodeId = nodeElement.getAttribute('data-node-id');
+            break;
+          }
+        }
+      }
+
+      if (!targetNodeId) return;
+      const node = sceneRef.current.nodes.find((item) => item.id === targetNodeId);
+      if (!node) return;
+
+      const outputPorts: FlowPort[] = [
+        'out',
+        'out_a',
+        'out_b',
+        'out_true',
+        'out_false',
+        'loop_continue',
+        'loop_exit',
+      ];
+      if (drag.endpoint === 'source') {
+        // A connector starts at an output port. Dropping on a node body or on
+        // an input port uses the node's default output port.
+        if (!targetPort || !outputPorts.includes(targetPort as FlowPort)) {
+          targetPort = defaultOutputPortForNode(node);
+        }
+      } else {
+        // Inputs are always the target end of a connector.
+        targetPort = 'in';
+      }
+
+      const otherNodeId =
+        drag.endpoint === 'source' ? edge.targetNodeId : edge.sourceNodeId;
+      if (otherNodeId === targetNodeId) return;
+
+      if (drag.endpoint === 'source') {
+        if (edge.sourceNodeId === targetNodeId && edge.sourcePort === targetPort) return;
+        onUpdateEdgeRef.current({
+          ...edge,
+          sourceNodeId: targetNodeId,
+          sourcePort: targetPort as FlowPort,
+          isLoopBack: undefined,
+        });
+      } else {
+        if (edge.targetNodeId === targetNodeId && edge.targetPort === targetPort) return;
+        onUpdateEdgeRef.current({
+          ...edge,
+          targetNodeId,
+          targetPort: targetPort as FlowPort,
+          isLoopBack: undefined,
+        });
+      }
+    };
+
+    const handleEdgePointerCancel = () => {
+      const drag = edgePointerDragRef.current;
+      if (drag?.kind === 'reconnect') setReconnectPreview(null);
+      edgePointerDragRef.current = null;
+    };
+
+    window.addEventListener('mousemove', handleEdgePointerMove);
+    // Capture phase so a drop on a port (whose React onMouseUp stops
+    // propagation) still finishes the reconnect and releases the drag.
+    window.addEventListener('mouseup', handleEdgePointerUp, true);
+    window.addEventListener('blur', handleEdgePointerCancel);
+    return () => {
+      window.removeEventListener('mousemove', handleEdgePointerMove);
+      window.removeEventListener('mouseup', handleEdgePointerUp, true);
+      window.removeEventListener('blur', handleEdgePointerCancel);
+    };
+  }, [clientToCanvasPoint]);
+
   // Double-click or Escape always cancels an active connection wire.
   const cancelConnection = useCallback(() => {
     setConnectingState(null);
     setDraggingNodeId(null);
     setIsPanning(false);
+    if (edgePointerDragRef.current?.kind === 'reconnect') setReconnectPreview(null);
+    edgePointerDragRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -389,13 +662,14 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
 
   // Fit to screen calculation with generous padding so all elements are 100% visible
   const handleFitView = useCallback(() => {
-    if (scene.nodes.length === 0 || !containerRef.current) return;
+    const nodes = sceneRef.current.nodes;
+    if (nodes.length === 0 || !containerRef.current) return;
     let minX = Infinity,
       minY = Infinity,
       maxX = -Infinity,
       maxY = -Infinity;
 
-    scene.nodes.forEach((n) => {
+    nodes.forEach((n) => {
       minX = Math.min(minX, n.position.x);
       minY = Math.min(minY, n.position.y);
       maxX = Math.max(maxX, n.position.x + 240);
@@ -418,7 +692,7 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
       y: Math.round(centerY),
       zoom: Number(fitZoom.toFixed(2)),
     });
-  }, [scene.nodes]);
+  }, []);
 
   // Automatically fit view when switching scene or when loading
   const lastSceneIdRef = useRef<string>(scene.id);
@@ -547,17 +821,42 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
   }, []);
 
   // Apply many node moves as one undoable action when the host supports it.
-  const applyNodePositions = (moves: Array<{ id: string; x: number; y: number }>) => {
+  const applyNodePositions = (
+    moves: Array<{ id: string; x: number; y: number }>,
+    options?: { clearWaypoints?: boolean }
+  ) => {
     if (moves.length === 0) return;
     if (onBatchUpdatePositions) {
       const positions: Record<string, { x: number; y: number }> = {};
       moves.forEach(({ id, x, y }) => {
         positions[id] = { x: Math.round(x), y: Math.round(y) };
       });
-      onBatchUpdatePositions(positions);
+      onBatchUpdatePositions(positions, options);
       return;
     }
     moves.forEach(({ id, x, y }) => onUpdateNodePosition(id, Math.round(x), Math.round(y)));
+    if (options?.clearWaypoints) {
+      scene.edges.forEach((edge) => {
+        if (edge.waypoints && edge.waypoints.length > 0) {
+          const { waypoints: _waypoints, ...rest } = edge;
+          onUpdateEdge(rest);
+        }
+      });
+    }
+  };
+
+  // Arrange the flow left-to-right as a tree: start nodes on the left, end
+  // nodes on the right, with room between columns and rows for connectors.
+  const handleTreeLayout = () => {
+    if (!canModify || scene.nodes.length === 0) return;
+    const { positions } = computeHorizontalTreeLayout(scene.nodes, scene.edges);
+    const moves = scene.nodes.map((node) => ({
+      id: node.id,
+      x: positions[node.id]?.x ?? node.position.x,
+      y: positions[node.id]?.y ?? node.position.y,
+    }));
+    applyNodePositions(moves, { clearWaypoints: true });
+    setTimeout(handleFitView, 60);
   };
 
   // Smart 2D Auto-Distribute: organizes nodes on both X & Y axes with generous room
@@ -624,10 +923,7 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
 
   let activeEdgePathD = '';
   if (activeEdge && activeSourceNode && activeTargetNode) {
-    const sPos = getNodePortCoords(activeSourceNode, activeEdge.sourcePort);
-    const tPos = getNodePortCoords(activeTargetNode, activeEdge.targetPort);
-    const isLoop = activeEdge.isLoopBack || tPos.x < sPos.x;
-    activeEdgePathD = calculateBezierPath(sPos, tPos, isLoop).d;
+    activeEdgePathD = buildEdgeGeometry(activeEdge, activeSourceNode, activeTargetNode).d;
   }
 
   // Tokens that fly at the same time for a parallel step (for example, the two
@@ -641,12 +937,9 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
       const sourceNode = scene.nodes.find((n) => n.id === edge.sourceNodeId);
       const targetNode = scene.nodes.find((n) => n.id === edge.targetNodeId);
       if (!sourceNode || !targetNode) return;
-      const sPos = getNodePortCoords(sourceNode, edge.sourcePort);
-      const tPos = getNodePortCoords(targetNode, edge.targetPort);
-      const isLoop = edge.isLoopBack || tPos.x < sPos.x;
       parallelRenderTokens.push({
         token,
-        pathD: calculateBezierPath(sPos, tPos, isLoop).d,
+        pathD: buildEdgeGeometry(edge, sourceNode, targetNode).d,
       });
     });
   }
@@ -751,25 +1044,53 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
           transformOrigin: '0 0',
         }}
       >
-        {scene.edges.map((edge) => {
-          const sourceNode = scene.nodes.find((n) => n.id === edge.sourceNodeId);
-          const targetNode = scene.nodes.find((n) => n.id === edge.targetNodeId);
-          const isEdgeActive = activeEdgeSet.has(edge.id);
-          const isEdgeSelected = edge.id === selectedEdgeId;
+        <defs>
+          {Object.entries(EDGE_ARROW_COLORS).map(([key, color]) => (
+            <marker
+              key={key}
+              id={`edge-arrow-${key}`}
+              viewBox="0 0 16 16"
+              refX="15"
+              refY="8"
+              markerWidth="17"
+              markerHeight="17"
+              markerUnits="userSpaceOnUse"
+              orient="auto"
+            >
+              <path d="M 0 1.2 L 15 8 L 0 14.8 L 3.2 8 Z" fill={color} />
+            </marker>
+          ))}
+        </defs>
 
-          return (
-            <FlowEdgeComponent
-              key={edge.id}
-              edge={edge}
-              sourceNode={sourceNode}
-              targetNode={targetNode}
-              isActive={isEdgeActive}
-              isSelected={isEdgeSelected}
-              onSelectEdge={onSelectEdge}
-              onDeleteEdge={onDeleteEdge}
-            />
-          );
-        })}
+        {[...scene.edges]
+          .sort(
+            (a, b) =>
+              Number(a.id === selectedEdgeId) - Number(b.id === selectedEdgeId)
+          )
+          .map((edge) => {
+            const sourceNode = scene.nodes.find((n) => n.id === edge.sourceNodeId);
+            const targetNode = scene.nodes.find((n) => n.id === edge.targetNodeId);
+            const isEdgeActive = activeEdgeSet.has(edge.id);
+            const isEdgeSelected = edge.id === selectedEdgeId;
+
+            return (
+              <FlowEdgeComponent
+                key={edge.id}
+                edge={edge}
+                sourceNode={sourceNode}
+                targetNode={targetNode}
+                isActive={isEdgeActive}
+                isSelected={isEdgeSelected}
+                canModify={canModify}
+                onSelectEdge={onSelectEdge}
+                onDeleteEdge={onDeleteEdge}
+                onStartWaypointDrag={handleStartWaypointDrag}
+                onStartAddWaypoint={handleStartAddWaypoint}
+                onRemoveWaypoint={handleRemoveWaypoint}
+                onStartReconnect={handleStartReconnect}
+              />
+            );
+          })}
 
         {connectingState && tempWirePathD && (
           <path
@@ -780,6 +1101,32 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
             strokeDasharray="4 4"
           />
         )}
+
+        {reconnectPreview && (() => {
+          const previewSource =
+            reconnectPreview.endpoint === 'source'
+              ? reconnectPreview.cursor
+              : reconnectPreview.fixed;
+          const previewTarget =
+            reconnectPreview.endpoint === 'source'
+              ? reconnectPreview.fixed
+              : reconnectPreview.cursor;
+          const previewPath = calculateBezierPath(
+            previewSource,
+            previewTarget,
+            previewTarget.x < previewSource.x
+          ).d;
+          return (
+            <path
+              d={previewPath}
+              fill="none"
+              stroke="#0b6cf0"
+              strokeWidth="2"
+              strokeDasharray="5 4"
+              markerEnd="url(#edge-arrow-active)"
+            />
+          );
+        })()}
 
         {parallelRenderTokens.length > 0
           ? parallelRenderTokens.map((item, index) => (
@@ -900,6 +1247,16 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
         </button>
 
         <div className="w-px h-4 bg-line mx-1" />
+
+        <button
+          title="Arrange as horizontal tree (start → end)"
+          aria-label="Arrange nodes as horizontal tree"
+          disabled={!canModify}
+          onClick={handleTreeLayout}
+          className="ds-icon-btn w-7 h-7 disabled:opacity-35 disabled:pointer-events-none"
+        >
+          <ListTree className="w-3.5 h-3.5" />
+        </button>
 
         <button
           title="Auto-arrange 2D layout"
