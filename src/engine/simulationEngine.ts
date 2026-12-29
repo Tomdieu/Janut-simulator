@@ -1338,7 +1338,8 @@ export class SimulationCompiler {
             issues.push(makeExecutionIssue('failed_condition', `Max iterations formula "${maxExpr}" failed: ${maxRes.error}.`));
           }
         }
-        const nextIteration = (loopCounters.get(node.id) || 0) + 1;
+        const completedIterations = loopCounters.get(node.id) || 0;
+        const nextIteration = completedIterations + 1;
         iterationNumber = nextIteration;
         let shouldExit = nextIteration > maxIterations;
         let conditionNote = '';
@@ -1351,10 +1352,7 @@ export class SimulationCompiler {
             ? rawVar
             : '';
         const loopVars: Record<string, VariableValue> = { ...(token.vars || {}) };
-        if (varName) {
-          loopVars[varName] = nextIteration;
-          globalVars[varName] = nextIteration;
-        }
+        if (varName) loopVars[varName] = nextIteration;
         const condition = String((node as any).loopCondition || '').trim();
         let loopConditionResult: boolean | undefined;
         let loopConditionError: string | undefined;
@@ -1369,7 +1367,7 @@ export class SimulationCompiler {
           if (res.ok) {
             const exitNow = truthy(res.value);
             loopConditionResult = exitNow;
-            conditionNote = `Exit condition "${condition}" → ${exitNow ? 'true' : 'false'} (iteration ${nextIteration}).`;
+            conditionNote = `Exit condition "${condition}" → ${exitNow ? 'true' : 'false'} at check ${nextIteration}; ${completedIterations} body iterations completed.`;
             shouldExit = exitNow;
           } else {
             loopConditionError = res.error;
@@ -1383,25 +1381,37 @@ export class SimulationCompiler {
 
         if (shouldExit) {
           loopCounters.delete(node.id);
+          iterationNumber = completedIterations;
+          const exitVars: Record<string, VariableValue> = { ...(token.vars || {}) };
+          if (varName) {
+            exitVars[varName] = completedIterations;
+            globalVars[varName] = completedIterations;
+          }
           branchTaken = 'loop_exit';
           if (exitEdge) {
-            const exitToken = edgeToken(exitEdge, outAmount, 'loop_exit', nextIteration);
-            exitToken.vars = loopVars;
+            const exitToken = edgeToken(exitEdge, outAmount, 'loop_exit', completedIterations);
+            exitToken.vars = exitVars;
             dispatches.push(exitToken);
           }
-          summary = `Loop exit: ${node.title} (iteration ${nextIteration} of ${maxIterations})`;
-          detail = conditionNote || `Max iterations (${maxIterations}) reached.`;
+          const completedLabel = `${completedIterations} body iteration${completedIterations === 1 ? '' : 's'}`;
+          summary = `Loop exit: ${node.title} (completed ${completedLabel})`;
+          detail =
+            conditionNote ||
+            `Max iterations (${maxIterations}) reached after ${completedLabel}.`;
           conditionEvaluation = {
             ruleType: 'loop',
             expression: condition || `max iterations (${maxIterations})`,
             result: loopConditionResult ?? (condition ? undefined : true),
-            outcomeText: conditionNote || `Max iterations (${maxIterations}) reached → exit loop`,
+            outcomeText:
+              conditionNote ||
+              `Max iterations (${maxIterations}) reached after ${completedLabel} → exit loop`,
             branchTaken,
             branchLabel: exitEdge?.label,
             error: loopConditionError,
           };
         } else {
           loopCounters.set(node.id, nextIteration);
+          if (varName) globalVars[varName] = nextIteration;
           if (continueEdge) {
             branchTaken = 'loop_body';
             const bodyToken = edgeToken(continueEdge, outAmount, 'loop_body', nextIteration);
