@@ -1,0 +1,359 @@
+- generic [ref=e3]:
+  - banner [ref=e4]:
+    - generic [ref=e5]:
+      - link "Janut v4.0" [ref=e6] [cursor=pointer]:
+        - /url: /
+        - generic [ref=e12]: Janut
+        - generic [ref=e13]: v4.0
+      - navigation [ref=e14]:
+        - link "Home" [ref=e15] [cursor=pointer]:
+          - /url: /
+        - link "Documentation" [ref=e16] [cursor=pointer]:
+          - /url: /docs
+        - link "About" [ref=e17] [cursor=pointer]:
+          - /url: /about
+        - link "FAQ" [ref=e18] [cursor=pointer]:
+          - /url: /faq
+        - button "Examples" [ref=e19] [cursor=pointer]
+      - generic [ref=e20]:
+        - button "Sign in" [ref=e21] [cursor=pointer]
+        - button "Create account" [ref=e26] [cursor=pointer]
+  - generic [ref=e32]:
+    - generic [ref=e33]:
+      - paragraph [ref=e34]: Discrete-event flow simulator
+      - heading "See what your system actually does." [level=1] [ref=e35]: See what your systemactually does.
+      - paragraph [ref=e36]: A test tells you pass or fail. Janut shows the path. Build actors, branches, loops and ledgers, then step through each token, check the numbers, and record the run.
+      - generic [ref=e37]:
+        - button "Launch simulator" [ref=e38] [cursor=pointer]
+        - link "Explore live examples" [ref=e42] [cursor=pointer]:
+          - /url: "#examples"
+      - generic [ref=e46]:
+        - generic [ref=e47]:
+          - term [ref=e48]: Preset architectures
+          - definition [ref=e49]: "6"
+          - definition [ref=e50]: Preset architectures
+        - generic [ref=e51]:
+          - term [ref=e52]: Node types
+          - definition [ref=e53]: "9"
+          - definition [ref=e54]: Node types
+        - generic [ref=e55]:
+          - term [ref=e56]: Video capture
+          - definition [ref=e57]: 1080p
+          - definition [ref=e58]: Video capture
+        - generic [ref=e59]:
+          - term [ref=e60]: Backend required
+          - definition [ref=e61]: "0"
+          - definition [ref=e62]: Backend required
+    - generic [ref=e63]:
+      - generic [ref=e64]:
+        - generic [ref=e65]:
+          - generic [ref=e67]: Trace
+          - generic [ref=e68]: · Bank transfer
+        - generic [ref=e69]: 12 steps
+      - generic [ref=e70]:
+        - generic [ref=e71]:
+          - generic [ref=e72]: Alice $500
+          - generic [ref=e75]: Send $250
+          - generic [ref=e77]: Debit + Credit
+          - generic [ref=e79]: Bob $350
+        - generic [ref=e80]:
+          - generic [ref=e81]: $600 total
+          - generic [ref=e82]: one step
+          - generic [ref=e83]: $250 + $350 = $600 ✓
+      - list [ref=e84]:
+        - listitem [ref=e85]:
+          - generic [ref=e86]: "01"
+          - generic [ref=e87]:
+            - generic [ref=e88]: Alice starts a transfer
+            - generic [ref=e89]: Actor sends $250 to Bob from her $500 account
+        - listitem [ref=e90]:
+          - generic [ref=e91]: "02"
+          - generic [ref=e92]:
+            - generic [ref=e93]: Funds check passes
+            - generic [ref=e94]: Alice holds at least $250 · true branch
+        - listitem [ref=e95]:
+          - generic [ref=e96]: "03"
+          - generic [ref=e97]:
+            - generic [ref=e98]:
+              - text: Debit and credit post together
+              - generic [ref=e99]: Active
+            - generic [ref=e100]: Fork sends -$250 and +$250 in the same step
+        - listitem [ref=e101]:
+          - generic [ref=e102]: "04"
+          - generic [ref=e103]:
+            - generic [ref=e104]: Join, ledger, receipt
+            - generic [ref=e105]: Alice $250 · Bob $350 · total $600 unchanged
+      - generic [ref=e106]:
+        - generic [ref=e107]: step 6 of 12
+        - button "Open this model" [ref=e108] [cursor=pointer]
+  - generic [ref=e113]:
+    - paragraph [ref=e114]: What is Janut Simulator?
+    - heading "A flow modeler that runs the model." [level=2] [ref=e115]
+    - paragraph [ref=e116]: Janut Simulator is a free browser tool that models system logic as a flow diagram. Build actors, branches, loops, and ledgers, then step through each token to watch variables and invariants change. It is a diagram and simulation tool, not a video game.
+    - paragraph [ref=e117]: "Engineers, analysts, and students use it to show how a process behaves: where a token stops, which branch ran, and whether the numbers still add up. It runs in your browser and needs no backend."
+    - paragraph [ref=e118]:
+      - text: New here? Read the
+      - link "frequently asked questions" [ref=e119] [cursor=pointer]:
+        - /url: /faq
+      - text: or the
+      - link "user guide" [ref=e120] [cursor=pointer]:
+        - /url: /docs
+      - text: .
+  - generic [ref=e122]:
+    - generic [ref=e123]:
+      - generic [ref=e124]:
+        - paragraph [ref=e125]: Library
+        - heading "Ready-to-run simulations" [level=2] [ref=e126]
+        - paragraph [ref=e127]: Anyone can step through and record these models. Sign in as owner, or fork one to make it yours.
+      - generic [ref=e129]:
+        - button "Examples (9)" [ref=e130] [cursor=pointer]
+        - button "My simulations" [ref=e131] [cursor=pointer]
+    - generic [ref=e135]:
+      - article [ref=e136]:
+        - generic [ref=e137]:
+          - generic [ref=e138]: process flowchart
+          - generic [ref=e139]: Ivan Tomdieu
+        - 'heading "Bank transfer: send money to another user" [level=3] [ref=e140]'
+        - paragraph [ref=e141]: Alice sends $250 to Bob. The funds check runs first. Then a fork posts the debit and the credit in the same step. The join settles both and books the transfer in the ledger.
+        - generic [ref=e142]:
+          - generic [ref=e143]:
+            - term [ref=e144]: Nodes
+            - definition [ref=e145]: "16"
+          - generic [ref=e146]:
+            - term [ref=e147]: Edges
+            - definition [ref=e148]: "16"
+          - generic [ref=e149]:
+            - term [ref=e150]: Access
+            - definition [ref=e151]:
+              - generic [ref=e155]: Public
+        - generic [ref=e156]:
+          - generic [ref=e157]: 3 invariants
+          - button "Open simulation" [ref=e158] [cursor=pointer]
+      - article [ref=e164]:
+        - generic [ref=e165]:
+          - generic [ref=e166]: process flowchart
+          - generic [ref=e167]: Ivan Tomdieu
+        - 'heading "Order fulfillment: pay and pack in parallel" [level=3] [ref=e168]'
+        - paragraph [ref=e169]: An order forks into two payment tracks. The branch amounts merge at a join and post to the sales ledger.
+        - generic [ref=e170]:
+          - generic [ref=e171]:
+            - term [ref=e172]: Nodes
+            - definition [ref=e173]: "11"
+          - generic [ref=e174]:
+            - term [ref=e175]: Edges
+            - definition [ref=e176]: "11"
+          - generic [ref=e177]:
+            - term [ref=e178]: Access
+            - definition [ref=e179]:
+              - generic [ref=e183]: Public
+        - generic [ref=e184]:
+          - generic [ref=e185]: 2 invariants
+          - button "Open simulation" [ref=e186] [cursor=pointer]
+      - article [ref=e192]:
+        - generic [ref=e193]:
+          - generic [ref=e194]: process flowchart
+          - generic [ref=e195]: Alex Rivera
+        - 'heading "Inventory reorder: stock alert branch" [level=3] [ref=e196]'
+        - paragraph [ref=e197]: Stock sits at 40 units. The decision checks the reorder point of 50 units and raises a purchase order for 60 units.
+        - generic [ref=e198]:
+          - generic [ref=e199]:
+            - term [ref=e200]: Nodes
+            - definition [ref=e201]: "10"
+          - generic [ref=e202]:
+            - term [ref=e203]: Edges
+            - definition [ref=e204]: "9"
+          - generic [ref=e205]:
+            - term [ref=e206]: Access
+            - definition [ref=e207]:
+              - generic [ref=e211]: Public
+        - generic [ref=e212]:
+          - generic [ref=e213]: 2 invariants
+          - button "Open simulation" [ref=e214] [cursor=pointer]
+      - article [ref=e220]:
+        - generic [ref=e221]:
+          - generic [ref=e222]: process flowchart
+          - generic [ref=e223]: Sarah Miller
+        - 'heading "Subscription billing: loop over 3 months" [level=3] [ref=e224]'
+        - paragraph [ref=e225]: A loop runs the monthly charge three times. Each month adds $20 to the revenue ledger, then the loop exits to the statement.
+        - generic [ref=e226]:
+          - generic [ref=e227]:
+            - term [ref=e228]: Nodes
+            - definition [ref=e229]: "7"
+          - generic [ref=e230]:
+            - term [ref=e231]: Edges
+            - definition [ref=e232]: "7"
+          - generic [ref=e233]:
+            - term [ref=e234]: Access
+            - definition [ref=e235]:
+              - generic [ref=e239]: Public
+        - generic [ref=e240]:
+          - generic [ref=e241]: 2 invariants
+          - button "Open simulation" [ref=e242] [cursor=pointer]
+      - article [ref=e248]:
+        - generic [ref=e249]:
+          - generic [ref=e250]: swimlane flowchart
+          - generic [ref=e251]: Sarah Miller
+        - 'heading "Refund triage: three-way routing across teams" [level=3] [ref=e252]'
+        - paragraph [ref=e253]: "A triage bot routes a refund request. The refund amount picks one of three lanes: auto refund, standard refund, or manager review."
+        - generic [ref=e254]:
+          - generic [ref=e255]:
+            - term [ref=e256]: Nodes
+            - definition [ref=e257]: "10"
+          - generic [ref=e258]:
+            - term [ref=e259]: Edges
+            - definition [ref=e260]: "11"
+          - generic [ref=e261]:
+            - term [ref=e262]: Access
+            - definition [ref=e263]:
+              - generic [ref=e267]: Public
+        - generic [ref=e268]:
+          - generic [ref=e269]: 2 invariants
+          - button "Open simulation" [ref=e270] [cursor=pointer]
+      - article [ref=e276]:
+        - generic [ref=e277]:
+          - generic [ref=e278]: dfd flowchart
+          - generic [ref=e279]: Ivan Tomdieu
+        - 'heading "Payroll run: gross pay split into tax and net" [level=3] [ref=e280]'
+        - paragraph [ref=e281]: A payroll clerk submits gross pay. The flow records the check, splits 25% to tax and 75% to net pay, then emits payslip and filing outputs.
+        - generic [ref=e282]:
+          - generic [ref=e283]:
+            - term [ref=e284]: Nodes
+            - definition [ref=e285]: "12"
+          - generic [ref=e286]:
+            - term [ref=e287]: Edges
+            - definition [ref=e288]: "11"
+          - generic [ref=e289]:
+            - term [ref=e290]: Access
+            - definition [ref=e291]:
+              - generic [ref=e295]: Public
+        - generic [ref=e296]:
+          - generic [ref=e297]: 3 invariants
+          - button "Open simulation" [ref=e298] [cursor=pointer]
+      - article [ref=e304]:
+        - generic [ref=e305]:
+          - generic [ref=e306]: process flowchart
+          - generic [ref=e307]: Ivan Tomdieu
+        - heading "Customer API Request Processing" [level=3] [ref=e308]
+        - paragraph [ref=e309]: Simulates a client application requesting customer information from a backend API. Validates authentication, evaluates simulated HTTP responses, checks customer account status, generates appropriate responses and records request statistics.
+        - generic [ref=e310]:
+          - generic [ref=e311]:
+            - term [ref=e312]: Nodes
+            - definition [ref=e313]: "21"
+          - generic [ref=e314]:
+            - term [ref=e315]: Edges
+            - definition [ref=e316]: "26"
+          - generic [ref=e317]:
+            - term [ref=e318]: Access
+            - definition [ref=e319]:
+              - generic [ref=e323]: Public
+        - generic [ref=e324]:
+          - generic [ref=e325]: 4 invariants
+          - button "Open simulation" [ref=e326] [cursor=pointer]
+      - article [ref=e332]:
+        - generic [ref=e333]:
+          - generic [ref=e334]: process flowchart
+          - generic [ref=e335]: Ivan Tomdieu
+        - heading "Inventory Replenishment & Purchase Approval" [level=3] [ref=e336]
+        - paragraph [ref=e337]: Simulates a retail inventory replenishment workflow from stock inspection through purchase order valuation and approval. Automatically approves smaller orders, routes larger orders to management, updates warehouse and purchase order records when approved, and records rejected requests without changing inventory.
+        - generic [ref=e338]:
+          - generic [ref=e339]:
+            - term [ref=e340]: Nodes
+            - definition [ref=e341]: "17"
+          - generic [ref=e342]:
+            - term [ref=e343]: Edges
+            - definition [ref=e344]: "19"
+          - generic [ref=e345]:
+            - term [ref=e346]: Access
+            - definition [ref=e347]:
+              - generic [ref=e351]: Public
+        - generic [ref=e352]:
+          - generic [ref=e353]: 6 invariants
+          - button "Open simulation" [ref=e354] [cursor=pointer]
+      - article [ref=e360]:
+        - generic [ref=e361]:
+          - generic [ref=e362]: process flowchart
+          - generic [ref=e363]: Ivan Tomdieu
+        - heading "E-Commerce Order Fulfilment System" [level=3] [ref=e364]
+        - paragraph [ref=e365]: Simulates an end-to-end e-commerce order lifecycle, from customer submission and inventory reservation through payment verification, parallel shipping and invoicing, and final shipment preparation. Demonstrates successful orders, validation failures, insufficient inventory, payment failures and fulfilment errors.
+        - generic [ref=e366]:
+          - generic [ref=e367]:
+            - term [ref=e368]: Nodes
+            - definition [ref=e369]: "28"
+          - generic [ref=e370]:
+            - term [ref=e371]: Edges
+            - definition [ref=e372]: "35"
+          - generic [ref=e373]:
+            - term [ref=e374]: Access
+            - definition [ref=e375]:
+              - generic [ref=e379]: Public
+        - generic [ref=e380]:
+          - generic [ref=e381]: 5 invariants
+          - button "Open simulation" [ref=e382] [cursor=pointer]
+  - generic [ref=e389]:
+    - generic [ref=e390]:
+      - paragraph [ref=e391]: Access & ownership
+      - heading "Anyone can run it. Only the owner changes it." [level=2] [ref=e392]
+      - paragraph [ref=e393]: Every simulation opens from a link or the library. Viewers get the full run. Edit rights stay with the author.
+    - generic [ref=e394]:
+      - generic [ref=e395]:
+        - generic [ref=e396]: Viewer
+        - heading "Open to anyone with the link" [level=3] [ref=e401]
+        - list [ref=e402]:
+          - listitem [ref=e403]:
+            - generic [ref=e405]: Play, pause, step forward and back
+          - listitem [ref=e406]:
+            - generic [ref=e408]: Inspect live balances and invariants
+          - listitem [ref=e409]:
+            - generic [ref=e411]: Record 1080p video of the run
+          - listitem [ref=e412]:
+            - generic [ref=e414]: Move nodes or edit rules
+      - generic [ref=e415]:
+        - generic [ref=e416]: Owner
+        - heading "Full control when signed in" [level=3] [ref=e420]
+        - list [ref=e421]:
+          - listitem [ref=e422]:
+            - generic [ref=e424]: Drag and place nodes anywhere on the canvas
+          - listitem [ref=e425]:
+            - generic [ref=e427]: Add, connect, and delete nodes and edges
+          - listitem [ref=e428]:
+            - generic [ref=e430]: Change split percentages, goals and thresholds
+          - listitem [ref=e431]:
+            - generic [ref=e433]: Fork a shared model into your own editable copy
+        - button "Start from a blank canvas" [ref=e434] [cursor=pointer]
+  - generic [ref=e439]:
+    - generic [ref=e440]:
+      - paragraph [ref=e441]: Engine
+      - heading "Built for flows that must add up." [level=2] [ref=e442]
+    - generic [ref=e443]:
+      - generic [ref=e444]:
+        - heading "1080p video capture" [level=3] [ref=e449]
+        - paragraph [ref=e450]: The engine walks the flow, draws tokens along each edge, and gives you a .webm file to share.
+      - generic [ref=e451]:
+        - heading "Live invariants" [level=3] [ref=e455]
+        - paragraph [ref=e456]: Write a rule such as “total fee + net amount = total input” and watch it hold, or fail, on every step.
+      - generic [ref=e457]:
+        - heading "Link-based sharing" [level=3] [ref=e465]
+        - paragraph [ref=e466]: The whole model is packed into the URL, with an optional step bookmark. No server or account needed to view.
+  - generic [ref=e468]:
+    - generic [ref=e469]:
+      - heading "Open a model and press play." [level=2] [ref=e470]
+      - paragraph [ref=e471]: Create an account and build your first model from a blank canvas.
+    - generic [ref=e472]:
+      - button "Create account" [ref=e473] [cursor=pointer]
+      - button "Open simulator" [ref=e474] [cursor=pointer]
+  - contentinfo [ref=e475]:
+    - generic [ref=e476]:
+      - generic [ref=e477]: © 2026 Janut Simulator · Visual flow and system logic modeler
+      - navigation "Footer" [ref=e483]:
+        - link "Docs" [ref=e484] [cursor=pointer]:
+          - /url: /docs
+        - link "About" [ref=e485] [cursor=pointer]:
+          - /url: /about
+        - link "FAQ" [ref=e486] [cursor=pointer]:
+          - /url: /faq
+        - link "Contact" [ref=e487] [cursor=pointer]:
+          - /url: /contact
+        - link "Privacy" [ref=e488] [cursor=pointer]:
+          - /url: /privacy
+        - link "Terms" [ref=e489] [cursor=pointer]:
+          - /url: /terms

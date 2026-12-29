@@ -1,0 +1,396 @@
+- generic [ref=e3]:
+  - banner [ref=e4]:
+    - generic [ref=e5]:
+      - button "Janut Simulator" [ref=e6] [cursor=pointer]:
+        - generic [ref=e12]: Janut
+        - generic [ref=e13]: Simulator
+      - generic [ref=e14]: Read-only
+    - navigation [ref=e19]:
+      - generic [ref=e20]:
+        - generic [ref=e21]: Model
+        - combobox [ref=e22] [cursor=pointer]:
+          - 'option "Bank transfer: send money to another user" [selected]'
+          - 'option "Order fulfillment: pay and pack in parallel"'
+          - 'option "Inventory reorder: stock alert branch"'
+          - 'option "Subscription billing: loop over 3 months"'
+          - 'option "Refund triage: three-way routing across teams"'
+          - 'option "Payroll run: gross pay split into tax and net"'
+          - option "Customer API Request Processing"
+          - option "Inventory Replenishment & Purchase Approval"
+          - option "E-Commerce Order Fulfilment System"
+          - option "+ Blank flowchart canvas"
+          - option "Manage & delete simulations…"
+      - button "Library" [ref=e23] [cursor=pointer]
+      - button "Fork to edit" [ref=e27] [cursor=pointer]
+    - generic [ref=e34]:
+      - button "Reset" [ref=e35] [cursor=pointer]
+      - button "Share" [ref=e40] [cursor=pointer]
+      - button "Record" [ref=e48] [cursor=pointer]
+      - button "JSON" [ref=e54] [cursor=pointer]
+      - button "AI" [ref=e61] [cursor=pointer]
+      - button "Docs" [ref=e66] [cursor=pointer]
+      - button "Sign in" [ref=e70] [cursor=pointer]
+  - generic [ref=e75]:
+    - generic [ref=e80]:
+      - strong [ref=e81]: Read-only view.
+      - text: Anyone can run this model and record video. Fork it to edit nodes and rules.
+    - button "Fork to edit" [ref=e82] [cursor=pointer]
+  - generic [ref=e89]:
+    - complementary [ref=e90]:
+      - generic [ref=e91]:
+        - generic [ref=e92]:
+          - generic [ref=e93]: Palette
+          - paragraph [ref=e94]: Read-only. Fork to edit blocks.
+        - button "Locked view Click to fork and edit" [ref=e96] [cursor=pointer]:
+          - generic [ref=e97]: Locked view
+          - generic [ref=e102]: Click to fork and edit
+        - generic [ref=e103]:
+          - generic [ref=e104]:
+            - generic [ref=e105]: Boundaries & tasks
+            - generic [ref=e106]:
+              - button "Start / End Pre and post conditions" [ref=e107] [cursor=pointer]:
+                - generic [ref=e111]:
+                  - generic [ref=e112]: Start / End
+                  - generic [ref=e115]: Pre and post conditions
+              - button "Process Run one or more operations" [ref=e116] [cursor=pointer]:
+                - generic [ref=e120]:
+                  - generic [ref=e121]: Process
+                  - generic [ref=e124]: Run one or more operations
+          - generic [ref=e125]:
+            - generic [ref=e126]: Logic & control
+            - generic [ref=e127]:
+              - button "Decision Binary, threshold or split" [ref=e128] [cursor=pointer]:
+                - generic [ref=e132]:
+                  - generic [ref=e133]: Decision
+                  - generic [ref=e136]: Binary, threshold or split
+              - button "Loop Feedback path with a limit" [ref=e137] [cursor=pointer]:
+                - generic [ref=e144]:
+                  - generic [ref=e145]: Loop
+                  - generic [ref=e148]: Feedback path with a limit
+              - button "Fork / Join Parallel split and sync" [ref=e149] [cursor=pointer]:
+                - generic [ref=e156]:
+                  - generic [ref=e157]: Fork / Join
+                  - generic [ref=e160]: Parallel split and sync
+          - generic [ref=e161]:
+            - generic [ref=e162]: Data & state
+            - generic [ref=e163]:
+              - button "Input / Output User entry or report" [ref=e164] [cursor=pointer]:
+                - generic [ref=e169]:
+                  - generic [ref=e170]: Input / Output
+                  - generic [ref=e173]: User entry or report
+              - button "Data store State, database or store" [ref=e174] [cursor=pointer]:
+                - generic [ref=e180]:
+                  - generic [ref=e181]: Data store
+                  - generic [ref=e184]: State, database or store
+              - button "HTTP request Call an API and read the response" [ref=e185] [cursor=pointer]:
+                - generic [ref=e190]:
+                  - generic [ref=e191]: HTTP request
+                  - generic [ref=e194]: Call an API and read the response
+              - button "Actor Person or department" [ref=e195] [cursor=pointer]:
+                - generic [ref=e200]:
+                  - generic [ref=e201]: Actor
+                  - generic [ref=e204]: Person or department
+      - generic [ref=e205]: Drag from an output port to an input port to link blocks.
+    - main [ref=e209]:
+      - generic [ref=e210]:
+        - img:
+          - generic:
+            - generic [ref=e211] [cursor=pointer]
+            - generic: ↺ request
+          - generic:
+            - generic [ref=e212] [cursor=pointer]
+            - generic: ↺ sends $250
+          - generic: $250 transfer
+          - generic:
+            - generic [ref=e213] [cursor=pointer]
+            - generic: sufficient funds
+          - generic:
+            - generic [ref=e214] [cursor=pointer]
+            - generic: insufficient funds
+          - generic: notice sent
+          - generic:
+            - generic [ref=e215] [cursor=pointer]
+            - generic: debit sender
+          - generic:
+            - generic [ref=e216] [cursor=pointer]
+            - generic: credit receiver
+          - generic: "-$250"
+          - generic: +$250
+          - generic:
+            - generic [ref=e217] [cursor=pointer]
+            - generic: debited
+          - generic:
+            - generic [ref=e218] [cursor=pointer]
+            - generic: credited
+          - generic: both posted
+          - generic: book $250
+          - generic: receipt
+          - generic: done
+        - generic:
+          - generic:
+            - generic [ref=e219] [cursor=pointer]:
+              - generic [ref=e220]:
+                - generic [ref=e221]:
+                  - generic "Read-only" [ref=e222]
+                  - generic [ref=e228]: Transfer requested
+                - button "Fork to edit this node" [ref=e231]
+              - generic [ref=e237]:
+                - generic [ref=e238]: Start
+                - paragraph [ref=e240]: Alice opens the banking app and starts a transfer
+                - generic [ref=e241]: When Alice is signed in
+              - generic "Output port" [ref=e242]
+            - generic [ref=e243] [cursor=pointer]:
+              - generic "Read-only view" [ref=e244]
+              - generic [ref=e245]:
+                - generic [ref=e246]:
+                  - generic "Read-only" [ref=e247]
+                  - generic [ref=e254]: Alice (sender)
+                - button "Fork to edit this node" [ref=e257]
+              - generic [ref=e263]:
+                - generic [ref=e264]: Actor
+                - paragraph [ref=e266]: Owns the sending account
+              - generic "Output port" [ref=e267]
+            - generic [ref=e268] [cursor=pointer]:
+              - generic "Read-only view" [ref=e269]
+              - generic [ref=e270]:
+                - generic [ref=e271]:
+                  - generic "Read-only" [ref=e272]
+                  - generic [ref=e279]: Transfer amount
+                - button "Fork to edit this node" [ref=e282]
+              - generic [ref=e288]:
+                - generic [ref=e289]: Input
+                - paragraph [ref=e291]: Amount Alice sends to Bob
+              - generic "Output port" [ref=e292]
+            - generic [ref=e293] [cursor=pointer]:
+              - generic "Read-only view" [ref=e294]
+              - generic [ref=e295]:
+                - generic [ref=e296]:
+                  - generic "Read-only" [ref=e297]
+                  - generic [ref=e303]: Funds check
+                - button "Fork to edit this node" [ref=e306]
+              - generic [ref=e312]:
+                - generic [ref=e313]: Decision
+                - paragraph [ref=e315]: Alice must hold at least the transfer amount
+                - generic [ref=e316]: alice_account.balance >= transferAmount
+              - generic "Branch A / continue" [ref=e318]: A
+              - generic "Branch B / exit" [ref=e320]: B
+            - generic [ref=e322] [cursor=pointer]:
+              - generic "Read-only view" [ref=e323]
+              - generic [ref=e324]:
+                - generic [ref=e325]:
+                  - generic "Read-only" [ref=e326]
+                  - generic [ref=e335]: Post debit and credit
+                - button "Fork to edit this node" [ref=e338]
+              - generic [ref=e344]:
+                - generic [ref=e345]: Fork
+                - paragraph [ref=e347]: Start both postings in the same step
+              - generic "Branch A / continue" [ref=e348]: A
+              - generic "Branch B / exit" [ref=e350]: B
+            - generic [ref=e352] [cursor=pointer]:
+              - generic "Read-only view" [ref=e353]
+              - generic [ref=e354]:
+                - generic [ref=e355]:
+                  - generic "Read-only" [ref=e356]
+                  - generic [ref=e362]: Debit Alice (-$250)
+                - button "Fork to edit this node" [ref=e365]
+              - generic [ref=e371]:
+                - generic [ref=e372]: Process
+                - paragraph [ref=e374]: Take the transfer amount from the sender account
+              - generic "Output port" [ref=e375]
+            - generic [ref=e376] [cursor=pointer]:
+              - generic "Read-only view" [ref=e377]
+              - generic [ref=e378]:
+                - generic [ref=e379]:
+                  - generic "Read-only" [ref=e380]
+                  - generic [ref=e386]: Credit Bob (+$250)
+                - button "Fork to edit this node" [ref=e389]
+              - generic [ref=e395]:
+                - generic [ref=e396]: Process
+                - paragraph [ref=e398]: Add the transfer amount to the receiver account
+              - generic "Output port" [ref=e399]
+            - generic [ref=e400] [cursor=pointer]:
+              - generic "Read-only view" [ref=e401]
+              - generic [ref=e402]:
+                - generic [ref=e403]:
+                  - generic "Read-only" [ref=e404]
+                  - generic [ref=e412]: Alice account
+                - button "Fork to edit this node" [ref=e415]
+              - generic [ref=e421]:
+                - generic [ref=e422]: Data store
+                - paragraph [ref=e424]: Sender bank account. Starts at $500
+                - generic [ref=e426]:
+                  - generic [ref=e427]: balance
+                  - generic [ref=e428]: $500.00
+              - generic "Output port" [ref=e429]
+            - generic [ref=e430] [cursor=pointer]:
+              - generic "Read-only view" [ref=e431]
+              - generic [ref=e432]:
+                - generic [ref=e433]:
+                  - generic "Read-only" [ref=e434]
+                  - generic [ref=e442]: Bob account
+                - button "Fork to edit this node" [ref=e445]
+              - generic [ref=e451]:
+                - generic [ref=e452]: Data store
+                - paragraph [ref=e454]: Receiver bank account. Starts at $100
+                - generic [ref=e456]:
+                  - generic [ref=e457]: balance
+                  - generic [ref=e458]: $100.00
+              - generic "Output port" [ref=e459]
+            - generic [ref=e460] [cursor=pointer]:
+              - generic "Read-only view" [ref=e461]
+              - generic [ref=e462]:
+                - generic [ref=e463]:
+                  - generic "Read-only" [ref=e464]
+                  - generic [ref=e473]: Both postings settled
+                - button "Fork to edit this node" [ref=e476]
+              - generic [ref=e482]:
+                - generic [ref=e483]: Join
+                - paragraph [ref=e485]: Wait for the debit and the credit
+              - generic "Output port" [ref=e486]
+            - generic [ref=e487] [cursor=pointer]:
+              - generic "Read-only view" [ref=e488]
+              - generic [ref=e489]:
+                - generic [ref=e490]:
+                  - generic "Read-only" [ref=e491]
+                  - generic [ref=e497]: Book transfer
+                - button "Fork to edit this node" [ref=e500]
+              - generic [ref=e506]:
+                - generic [ref=e507]: Process
+                - paragraph [ref=e509]: Record the transfer in the bank ledger
+              - generic "Output port" [ref=e510]
+            - generic [ref=e511] [cursor=pointer]:
+              - generic "Read-only view" [ref=e512]
+              - generic [ref=e513]:
+                - generic [ref=e514]:
+                  - generic "Read-only" [ref=e515]
+                  - generic [ref=e523]: Transfer ledger
+                - button "Fork to edit this node" [ref=e526]
+              - generic [ref=e532]:
+                - generic [ref=e533]: Data store
+                - paragraph [ref=e535]: Books the settled transfer amount
+                - generic [ref=e537]:
+                  - generic [ref=e538]: balance
+                  - generic [ref=e539]: $0.00
+              - generic "Output port" [ref=e540]
+            - generic [ref=e541] [cursor=pointer]:
+              - generic "Read-only view" [ref=e542]
+              - generic [ref=e543]:
+                - generic [ref=e544]:
+                  - generic "Read-only" [ref=e545]
+                  - generic [ref=e552]: Transfer receipt
+                - button "Fork to edit this node" [ref=e555]
+              - generic [ref=e561]:
+                - generic [ref=e562]: Output
+                - paragraph [ref=e564]: Send the receipt to Alice and Bob
+              - generic "Output port" [ref=e565]
+            - generic [ref=e566] [cursor=pointer]:
+              - generic "Read-only view" [ref=e567]
+              - generic [ref=e568]:
+                - generic [ref=e569]:
+                  - generic "Read-only" [ref=e570]
+                  - generic [ref=e576]: Transfer complete
+                - button "Fork to edit this node" [ref=e579]
+              - generic [ref=e585]:
+                - generic [ref=e586]: End
+                - paragraph [ref=e588]: Money moved from Alice to Bob
+                - generic [ref=e589]: When Alice $250 · Bob $350 · Ledger $250
+            - generic [ref=e590] [cursor=pointer]:
+              - generic "Read-only view" [ref=e591]
+              - generic [ref=e592]:
+                - generic [ref=e593]:
+                  - generic "Read-only" [ref=e594]
+                  - generic [ref=e601]: Decline notice
+                - button "Fork to edit this node" [ref=e604]
+              - generic [ref=e610]:
+                - generic [ref=e611]: Output
+                - paragraph [ref=e613]: Tell Alice the transfer failed
+              - generic "Output port" [ref=e614]
+            - generic [ref=e615] [cursor=pointer]:
+              - generic "Read-only view" [ref=e616]
+              - generic [ref=e617]:
+                - generic [ref=e618]:
+                  - generic "Read-only" [ref=e619]
+                  - generic [ref=e625]: Transfer declined
+                - button "Fork to edit this node" [ref=e628]
+              - generic [ref=e634]:
+                - generic [ref=e635]: End
+                - paragraph [ref=e637]: No money moved
+                - generic [ref=e638]: When Balances unchanged
+        - generic [ref=e639]:
+          - button "Undo canvas change" [disabled]
+          - button "Redo canvas change" [disabled]
+          - button "Zoom In" [ref=e641] [cursor=pointer]
+          - button "Zoom Out" [ref=e645] [cursor=pointer]
+          - button "Fit All in View" [ref=e649] [cursor=pointer]
+          - button "Reset View" [ref=e655] [cursor=pointer]
+          - button "Auto-arrange 2D layout" [ref=e660] [cursor=pointer]
+          - button "+Space" [ref=e666] [cursor=pointer]
+          - button "+X" [ref=e667] [cursor=pointer]
+          - button "+Y" [ref=e668] [cursor=pointer]
+          - button "-Space" [ref=e669] [cursor=pointer]
+          - 'button "Snap to grid: off" [ref=e671] [cursor=pointer]'
+          - generic [ref=e674]: 35%
+          - button "Share simulation link" [ref=e676] [cursor=pointer]
+    - complementary [ref=e683]:
+      - generic [ref=e684]:
+        - button "Run" [ref=e685] [cursor=pointer]
+        - button "State 3" [ref=e688] [cursor=pointer]:
+          - generic [ref=e689]:
+            - text: State
+            - generic [ref=e690]: "3"
+        - button "Trace 12" [ref=e691] [cursor=pointer]:
+          - generic [ref=e692]:
+            - text: Trace
+            - generic [ref=e693]: "12"
+        - button "Summary" [ref=e694] [cursor=pointer]
+        - button "Asserts" [ref=e696] [cursor=pointer]
+      - generic [ref=e699]:
+        - generic [ref=e700]:
+          - generic [ref=e701]:
+            - generic [ref=e702]: Idle
+            - generic [ref=e705]: Step 1 / 12
+          - button "Summary" [ref=e706] [cursor=pointer]
+        - generic [ref=e712]:
+          - generic [ref=e714]:
+            - generic [ref=e715]:
+              - generic [ref=e716]: Transfer requested
+              - generic [ref=e717]:
+                - generic [ref=e718]: Start / End
+                - generic [ref=e719]: · Step 1
+            - generic [ref=e720]: Success
+          - generic [ref=e724]:
+            - generic [ref=e725]: Execution duration
+            - generic [ref=e729]: <0.01 ms
+          - generic [ref=e730]:
+            - generic [ref=e731]: Execution result
+            - paragraph [ref=e732]: "Start: Transfer requested"
+            - paragraph [ref=e733]: "Start boundary. Pre-condition: Alice is signed in"
+          - generic [ref=e734]:
+            - generic [ref=e735]: Input values
+            - paragraph [ref=e736]: No input values were passed to this node.
+          - generic [ref=e737]:
+            - generic [ref=e738]: Output values
+            - generic [ref=e740]:
+              - generic [ref=e741]: nextSteps
+              - generic [ref=e742]: "[{\"nodeId\":\"actor-alice\",\"title\":\"Alice (sender)\",\"label\":\"request\"}]"
+        - generic [ref=e743]:
+          - generic [ref=e744]: Variables
+          - paragraph [ref=e745]: No runtime variables in this step. Loop and token variables appear here when the flow declares them.
+  - generic [ref=e748]:
+    - generic [ref=e752]:
+      - generic [ref=e753]: "Start: Transfer requested"
+      - paragraph [ref=e755]: "Start boundary. Pre-condition: Alice is signed in"
+    - generic [ref=e756]:
+      - button "Reset to first step" [ref=e757] [cursor=pointer]
+      - button "Step back (left arrow)" [disabled] [ref=e761]
+      - button "Play" [ref=e764] [cursor=pointer]
+      - button "Step forward (right arrow)" [ref=e768] [cursor=pointer]
+      - generic [ref=e771]: 1 / 12
+      - button "Record" [ref=e772] [cursor=pointer]
+    - generic [ref=e775]:
+      - generic [ref=e776]: Speed
+      - generic [ref=e781]:
+        - button "0.5x" [ref=e782] [cursor=pointer]
+        - button "1x" [ref=e783] [cursor=pointer]
+        - button "2x" [ref=e784] [cursor=pointer]
+        - button "4x" [ref=e785] [cursor=pointer]

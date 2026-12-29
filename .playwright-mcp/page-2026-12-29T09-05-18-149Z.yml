@@ -1,0 +1,213 @@
+- generic [ref=f1e3]:
+  - banner [ref=f1e4]:
+    - generic [ref=f1e5]:
+      - button "Janut Simulator" [ref=f1e6] [cursor=pointer]:
+        - generic [ref=f1e12]: Janut
+        - generic [ref=f1e13]: Simulator
+      - generic [ref=f1e14]: Editing
+    - navigation [ref=f1e19]:
+      - generic [ref=f1e20]:
+        - generic [ref=f1e21]: Model
+        - combobox [ref=f1e22] [cursor=pointer]:
+          - option "Edge routing test" [selected]
+          - 'option "Bank transfer: send money to another user"'
+          - 'option "Order fulfillment: pay and pack in parallel"'
+          - 'option "Inventory reorder: stock alert branch"'
+          - 'option "Subscription billing: loop over 3 months"'
+          - 'option "Refund triage: three-way routing across teams"'
+          - 'option "Payroll run: gross pay split into tax and net"'
+          - option "Customer API Request Processing"
+          - option "Inventory Replenishment & Purchase Approval"
+          - option "E-Commerce Order Fulfilment System"
+          - option "+ Blank flowchart canvas"
+          - option "Manage & delete simulations…"
+      - button "Rename this simulation" [ref=f1e23] [cursor=pointer]
+      - button "Library" [ref=f1e27] [cursor=pointer]
+    - generic [ref=f1e31]:
+      - button "Reset" [ref=f1e32] [cursor=pointer]
+      - button "Share" [ref=f1e37] [cursor=pointer]
+      - button "Record" [ref=f1e45] [cursor=pointer]
+      - button "JSON" [ref=f1e51] [cursor=pointer]
+      - button "AI" [ref=f1e58] [cursor=pointer]
+      - button "Docs" [ref=f1e63] [cursor=pointer]
+      - button "Sign in" [ref=f1e67] [cursor=pointer]
+  - generic [ref=f1e72]:
+    - generic [ref=f1e74]:
+      - text: "Loaded shared simulation:"
+      - strong [ref=f1e75]: Edge routing test
+    - button "Dismiss" [ref=f1e76] [cursor=pointer]
+  - generic [ref=f1e80]:
+    - complementary [ref=f1e81]:
+      - generic [ref=f1e82]:
+        - generic [ref=f1e83]:
+          - generic [ref=f1e84]: Palette
+          - paragraph [ref=f1e85]: Click a block to add it to the canvas.
+        - generic [ref=f1e86]:
+          - generic [ref=f1e87]:
+            - generic [ref=f1e88]: Boundaries & tasks
+            - generic [ref=f1e89]:
+              - button "Start / End Pre and post conditions" [ref=f1e90] [cursor=pointer]:
+                - generic [ref=f1e94]:
+                  - generic [ref=f1e95]: Start / End
+                  - generic [ref=f1e98]: Pre and post conditions
+              - button "Process Run one or more operations" [ref=f1e99] [cursor=pointer]:
+                - generic [ref=f1e103]:
+                  - generic [ref=f1e104]: Process
+                  - generic [ref=f1e107]: Run one or more operations
+          - generic [ref=f1e108]:
+            - generic [ref=f1e109]: Logic & control
+            - generic [ref=f1e110]:
+              - button "Decision Binary, threshold or split" [ref=f1e111] [cursor=pointer]:
+                - generic [ref=f1e115]:
+                  - generic [ref=f1e116]: Decision
+                  - generic [ref=f1e119]: Binary, threshold or split
+              - button "Loop Feedback path with a limit" [ref=f1e120] [cursor=pointer]:
+                - generic [ref=f1e127]:
+                  - generic [ref=f1e128]: Loop
+                  - generic [ref=f1e131]: Feedback path with a limit
+              - button "Fork / Join Parallel split and sync" [ref=f1e132] [cursor=pointer]:
+                - generic [ref=f1e139]:
+                  - generic [ref=f1e140]: Fork / Join
+                  - generic [ref=f1e143]: Parallel split and sync
+          - generic [ref=f1e144]:
+            - generic [ref=f1e145]: Data & state
+            - generic [ref=f1e146]:
+              - button "Input / Output User entry or report" [ref=f1e147] [cursor=pointer]:
+                - generic [ref=f1e152]:
+                  - generic [ref=f1e153]: Input / Output
+                  - generic [ref=f1e156]: User entry or report
+              - button "Data store State, database or store" [ref=f1e157] [cursor=pointer]:
+                - generic [ref=f1e163]:
+                  - generic [ref=f1e164]: Data store
+                  - generic [ref=f1e167]: State, database or store
+              - button "HTTP request Call an API and read the response" [ref=f1e168] [cursor=pointer]:
+                - generic [ref=f1e173]:
+                  - generic [ref=f1e174]: HTTP request
+                  - generic [ref=f1e177]: Call an API and read the response
+              - button "Actor Person or department" [ref=f1e178] [cursor=pointer]:
+                - generic [ref=f1e183]:
+                  - generic [ref=f1e184]: Actor
+                  - generic [ref=f1e187]: Person or department
+      - generic [ref=f1e188]: Drag from an output port to an input port to link blocks.
+    - main [ref=f1e192]:
+      - generic [ref=f1e193]:
+        - img:
+          - generic: request
+          - generic: done
+          - generic:
+            - generic [ref=f1e194] [cursor=pointer]
+            - generic: ↺ retry
+        - generic:
+          - generic:
+            - generic [ref=f1e195]:
+              - generic [ref=f1e196]:
+                - generic [ref=f1e197]:
+                  - generic "Drag to move" [ref=f1e198]
+                  - generic [ref=f1e206]: Start
+                - button "Delete node" [ref=f1e209] [cursor=pointer]
+              - generic [ref=f1e213]: Start
+              - generic "Output port" [ref=f1e216]
+            - generic [ref=f1e217]:
+              - generic "Input port" [ref=f1e218]
+              - generic [ref=f1e219]:
+                - generic [ref=f1e220]:
+                  - generic "Drag to move" [ref=f1e221]
+                  - generic [ref=f1e229]: Validate request
+                - button "Delete node" [ref=f1e232] [cursor=pointer]
+              - generic [ref=f1e236]: Process
+              - generic "Output port" [ref=f1e239]
+            - generic [ref=f1e240]:
+              - generic "Input port" [ref=f1e241]
+              - generic [ref=f1e242]:
+                - generic [ref=f1e243]:
+                  - generic "Drag to move" [ref=f1e244]
+                  - generic [ref=f1e252]: Done
+                - button "Delete node" [ref=f1e255] [cursor=pointer]
+              - generic [ref=f1e259]: End
+            - generic [ref=f1e262]:
+              - generic "Input port" [ref=f1e263]
+              - generic [ref=f1e264]:
+                - generic [ref=f1e265]:
+                  - generic "Drag to move" [ref=f1e266]
+                  - generic [ref=f1e274]: Fallback
+                - button "Delete node" [ref=f1e277] [cursor=pointer]
+              - generic [ref=f1e281]: Process
+              - generic "Output port" [ref=f1e284]
+        - generic [ref=f1e285]:
+          - button "Undo canvas change" [disabled]
+          - button "Redo canvas change" [disabled]
+          - button "Zoom In" [ref=f1e287] [cursor=pointer]
+          - button "Zoom Out" [ref=f1e291] [cursor=pointer]
+          - button "Fit All in View" [ref=f1e295] [cursor=pointer]
+          - button "Reset View" [ref=f1e301] [cursor=pointer]
+          - button "Auto-arrange 2D layout" [ref=f1e306] [cursor=pointer]
+          - button "+Space" [ref=f1e312] [cursor=pointer]
+          - button "+X" [ref=f1e313] [cursor=pointer]
+          - button "+Y" [ref=f1e314] [cursor=pointer]
+          - button "-Space" [ref=f1e315] [cursor=pointer]
+          - 'button "Snap to grid: off" [ref=f1e317] [cursor=pointer]'
+          - generic [ref=f1e320]: 90%
+          - button "Share simulation link" [ref=f1e322] [cursor=pointer]
+    - complementary [ref=f1e329]:
+      - generic [ref=f1e330]:
+        - button "Run" [ref=f1e331] [cursor=pointer]
+        - button "State 0" [ref=f1e334] [cursor=pointer]:
+          - generic [ref=f1e335]:
+            - text: State
+            - generic [ref=f1e336]: "0"
+        - button "Trace 4" [ref=f1e337] [cursor=pointer]:
+          - generic [ref=f1e338]:
+            - text: Trace
+            - generic [ref=f1e339]: "4"
+        - button "Summary" [ref=f1e340] [cursor=pointer]
+        - button "Asserts" [ref=f1e342] [cursor=pointer]
+      - generic [ref=f1e345]:
+        - generic [ref=f1e346]:
+          - generic [ref=f1e347]:
+            - generic [ref=f1e348]: Idle
+            - generic [ref=f1e351]: Step 1 / 4
+          - button "Summary" [ref=f1e352] [cursor=pointer]
+        - generic [ref=f1e358]:
+          - generic [ref=f1e360]:
+            - generic [ref=f1e361]:
+              - generic [ref=f1e362]: Start
+              - generic [ref=f1e363]:
+                - generic [ref=f1e364]: Start / End
+                - generic [ref=f1e365]: · Step 1
+            - generic [ref=f1e366]: Success
+          - generic [ref=f1e370]:
+            - generic [ref=f1e371]: Execution duration
+            - generic [ref=f1e375]: 0.10 ms
+          - generic [ref=f1e376]:
+            - generic [ref=f1e377]: Execution result
+            - paragraph [ref=f1e378]: "Start: Start"
+            - paragraph [ref=f1e379]: Start boundary.
+          - generic [ref=f1e380]:
+            - generic [ref=f1e381]: Input values
+            - paragraph [ref=f1e382]: No input values were passed to this node.
+          - generic [ref=f1e383]:
+            - generic [ref=f1e384]: Output values
+            - generic [ref=f1e386]:
+              - generic [ref=f1e387]: nextSteps
+              - generic [ref=f1e388]: "[{\"nodeId\":\"proc\",\"title\":\"Validate request\",\"label\":\"request\"}]"
+        - generic [ref=f1e389]:
+          - generic [ref=f1e390]: Variables
+          - paragraph [ref=f1e391]: No runtime variables in this step. Loop and token variables appear here when the flow declares them.
+  - generic [ref=f1e394]:
+    - generic [ref=f1e398]:
+      - generic [ref=f1e399]: "Start: Start"
+      - paragraph [ref=f1e401]: Start boundary.
+    - generic [ref=f1e402]:
+      - button "Reset to first step" [ref=f1e403] [cursor=pointer]
+      - button "Step back (left arrow)" [disabled] [ref=f1e407]
+      - button "Play" [ref=f1e410] [cursor=pointer]
+      - button "Step forward (right arrow)" [ref=f1e414] [cursor=pointer]
+      - generic [ref=f1e417]: 1 / 4
+      - button "Record" [ref=f1e418] [cursor=pointer]
+    - generic [ref=f1e421]:
+      - generic [ref=f1e422]: Speed
+      - generic [ref=f1e427]:
+        - button "0.5x" [ref=f1e428] [cursor=pointer]
+        - button "1x" [ref=f1e429] [cursor=pointer]
+        - button "2x" [ref=f1e430] [cursor=pointer]
+        - button "4x" [ref=f1e431] [cursor=pointer]
