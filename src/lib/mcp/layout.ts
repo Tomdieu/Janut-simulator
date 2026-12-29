@@ -1,4 +1,4 @@
-import { computeHorizontalTreeLayout } from '../treeLayout';
+import { computeHorizontalTreeLayout } from '../treeLayout.js';
 import type { Scene } from '../../types/flow';
 import type { HorizontalTreeLayoutOptions } from '../treeLayout';
 

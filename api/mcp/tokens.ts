@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createMcpToken, getMcpAdminClient, hashMcpToken, verifyClerkSession } from '../../src/lib/mcp/backend';
+import { createMcpToken, getMcpAdminClient, hashMcpToken, verifyClerkSession } from '../../src/lib/mcp/backend.js';
 
 interface VercelRequest extends IncomingMessage {
   body?: unknown;

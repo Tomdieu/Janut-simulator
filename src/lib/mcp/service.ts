@@ -1,10 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { env } from 'node:process';
-import { getMcpAdminClient } from './backend';
-import { compileSceneSteps } from './compiler';
-import { layoutFlow } from './layout';
-import { validateFlowScene } from './validation';
-import { validateScene } from '../sceneValidation';
+import { getMcpAdminClient } from './backend.js';
+import { compileSceneSteps } from './compiler.js';
+import { layoutFlow } from './layout.js';
+import { validateFlowScene } from './validation.js';
+import { validateScene } from '../sceneValidation.js';
 import type { FlowchartType, Scene } from '../../types/flow';
 
 interface SimulationRow {

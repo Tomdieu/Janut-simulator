@@ -1,5 +1,5 @@
 import { DecisionRuleClause, FlowNodeType, FlowPort, Scene } from '../types/flow';
-import { getDecisionParenBalance } from '../engine/expression';
+import { getDecisionParenBalance } from '../engine/expression.js';
 
 const FLOWCHART_TYPES = new Set(['process', 'swimlane', 'dfd', 'system']);
 const NODE_TYPES = new Set<FlowNodeType>([

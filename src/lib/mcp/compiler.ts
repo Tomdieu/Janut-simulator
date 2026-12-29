@@ -1,4 +1,4 @@
-import { SimulationCompiler } from '../../engine/simulationEngine';
+import { SimulationCompiler } from '../../engine/simulationEngine.js';
 import type { Scene } from '../../types/flow';
 
 // Compile a scene step records without executing HTTP requests.

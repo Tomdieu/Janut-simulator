@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { authenticateMcpToken } from '../src/lib/mcp/backend';
+import { authenticateMcpToken } from '../src/lib/mcp/backend.js';
 import {
   createFlow,
   deleteFlow,
@@ -14,7 +14,7 @@ import {
   shareFlow,
   updateFlow,
   validateFlow,
-} from '../src/lib/mcp/service';
+} from '../src/lib/mcp/service.js';
 
 interface VercelRequest extends IncomingMessage {
   body?: unknown;
