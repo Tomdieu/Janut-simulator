@@ -1,12 +1,29 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Copy, FolderOpen, Lock, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, FolderOpen, KeyRound, Lock, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import { SiteHeader } from '../../components/SiteHeader';
 import { SiteFooter } from '../../components/SiteFooter';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useSimulationsStore } from '../../store/useSimulationsStore';
+import { getClerkSessionToken } from '../../lib/supabase';
 import posthog, { isPostHogConfigured } from '../../lib/posthog';
 import type { Scene } from '../../types/flow';
+
+interface McpToken {
+  id: string;
+  name: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+
+interface McpTokenResponse {
+  error?: string;
+  tokens?: McpToken[];
+  token?: string;
+  tokenRecord?: McpToken;
+  success?: boolean;
+}
 
 interface DashboardPageProps {
   onOpenAuthModal: (mode?: 'signin' | 'signup') => void;
@@ -29,6 +46,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenAuthModal })
   const [draftTitle, setDraftTitle] = useState('');
   const [draftSubtitle, setDraftSubtitle] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [mcpTokens, setMcpTokens] = useState<McpToken[]>([]);
+  const [mcpTokenName, setMcpTokenName] = useState('MCP client');
+  const [newMcpToken, setNewMcpToken] = useState<string | null>(null);
+  const [mcpError, setMcpError] = useState<string | null>(null);
+  const [mcpBusy, setMcpBusy] = useState(false);
 
   const simulations = currentUser ? getUserSimulations(currentUser.id) : [];
 
@@ -40,6 +62,73 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenAuthModal })
   const showNotice = (msg: string) => {
     setNotice(msg);
     setTimeout(() => setNotice((prev) => (prev === msg ? null : prev)), 3500);
+  };
+
+  const manageMcpTokens = async (method: 'GET' | 'POST' | 'DELETE', body?: object) => {
+    const sessionToken = await getClerkSessionToken();
+    if (!sessionToken) throw new Error('Your sign-in session is not ready. Refresh and try again.');
+    const response = await fetch('/api/mcp/tokens', {
+      method,
+      headers: {
+        Authorization: `Bearer ${sessionToken}`,
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const result = await response.json() as McpTokenResponse;
+    if (!response.ok) throw new Error(result.error || 'Could not manage MCP access tokens.');
+    return result;
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    setMcpTokens([]);
+    setNewMcpToken(null);
+    setMcpError(null);
+    if (!currentUser) return () => { cancelled = true; };
+
+    void manageMcpTokens('GET')
+      .then((result) => {
+        if (!cancelled) setMcpTokens(result.tokens || []);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setMcpError(error instanceof Error ? error.message : 'Could not load MCP tokens.');
+        }
+      });
+
+    return () => { cancelled = true; };
+  }, [currentUser?.id]);
+
+  const handleCreateMcpToken = async () => {
+    setMcpBusy(true);
+    setMcpError(null);
+    setNewMcpToken(null);
+    try {
+      const result = await manageMcpTokens('POST', { name: mcpTokenName });
+      if (result.token) setNewMcpToken(result.token);
+      const refreshed = await manageMcpTokens('GET');
+      setMcpTokens(refreshed.tokens || []);
+    } catch (error) {
+      setMcpError(error instanceof Error ? error.message : 'Could not create an MCP token.');
+    } finally {
+      setMcpBusy(false);
+    }
+  };
+
+  const handleRevokeMcpToken = async (id: string) => {
+    setMcpBusy(true);
+    setMcpError(null);
+    try {
+      await manageMcpTokens('DELETE', { id });
+      const refreshed = await manageMcpTokens('GET');
+      setMcpTokens(refreshed.tokens || []);
+      setNewMcpToken(null);
+    } catch (error) {
+      setMcpError(error instanceof Error ? error.message : 'Could not revoke the MCP token.');
+    } finally {
+      setMcpBusy(false);
+    }
   };
 
   const handleNewSimulation = () => {
@@ -151,6 +240,82 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenAuthModal })
                 <span>New simulation</span>
               </button>
             </div>
+
+            <section className="ds-card p-5 mb-8" aria-labelledby="mcp-access-title">
+              <div className="flex items-start gap-3">
+                <KeyRound className="w-4 h-4 text-muted mt-1 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <h2 id="mcp-access-title" className="text-[16px] font-semibold">MCP access</h2>
+                  <p className="text-[13px] text-muted mt-1">
+                    Create a private token for an MCP client. It grants access to your saved flows;
+                    you can revoke it here at any time.
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2 mt-4">
+                    <input
+                      className="ds-input sm:max-w-xs"
+                      value={mcpTokenName}
+                      onChange={(event) => setMcpTokenName(event.target.value)}
+                      maxLength={80}
+                      aria-label="MCP token name"
+                    />
+                    <button
+                      className="ds-btn ds-btn-primary self-start"
+                      onClick={() => void handleCreateMcpToken()}
+                      disabled={mcpBusy || !mcpTokenName.trim()}
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Create token
+                    </button>
+                  </div>
+                  {mcpError && <p className="text-[12px] text-danger mt-3">{mcpError}</p>}
+                  {newMcpToken && (
+                    <div className="mt-4 p-3 rounded-md bg-subtle border border-line">
+                      <p className="text-[12px] font-medium">Copy this token now. It will not be shown again.</p>
+                      <div className="flex items-start gap-2 mt-2">
+                        <code className="text-[11px] break-all flex-1">{newMcpToken}</code>
+                        <button
+                          className="ds-icon-btn shrink-0"
+                          aria-label="Copy MCP token"
+                          onClick={() => void navigator.clipboard.writeText(newMcpToken)}
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {mcpTokens.length > 0 && (
+                    <ul className="mt-4 divide-y divide-line border-t border-line">
+                      {mcpTokens.map((token) => (
+                        <li key={token.id} className="flex items-center justify-between gap-3 py-3">
+                          <div className="min-w-0">
+                            <p className="text-[13px] font-medium truncate">{token.name}</p>
+                            <p className="text-[11px] text-muted mt-0.5">
+                              {token.revoked_at
+                                ? 'Revoked'
+                                : token.last_used_at
+                                  ? `Last used ${new Date(token.last_used_at).toLocaleString()}`
+                                  : 'Not used yet'}
+                            </p>
+                          </div>
+                          {!token.revoked_at && (
+                            <button
+                              className="ds-btn ds-btn-sm"
+                              disabled={mcpBusy}
+                              onClick={() => void handleRevokeMcpToken(token.id)}
+                            >
+                              Revoke
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="text-[11px] text-muted mt-4">
+                    MCP endpoint: <code>https://janut-simulator.vercel.app/api/mcp</code>
+                  </p>
+                </div>
+              </div>
+            </section>
 
             {loadError && (
               <div className="mb-6 p-3 rounded-md bg-danger-soft border border-[#f2c2be] text-danger text-[12px]">

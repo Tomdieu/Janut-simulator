@@ -21,6 +21,10 @@ export function setSupabaseTokenGetter(getter: TokenGetter | null) {
   clerkTokenGetter = getter;
 }
 
+export async function getClerkSessionToken(): Promise<string | null> {
+  return clerkTokenGetter ? clerkTokenGetter() : null;
+}
+
 // Supabase checks the Clerk token on every request and reads the user ID from
 // it. Row Level Security protects the data on the database side. The
 // publishable key is safe to send to the browser.

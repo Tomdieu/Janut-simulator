@@ -1,5 +1,6 @@
-import { computeHorizontalTreeLayout } from '../lib/treeLayout';
-import type { Scene, HorizontalTreeLayoutOptions } from '../types/flow';
+import { computeHorizontalTreeLayout } from '../treeLayout';
+import type { Scene } from '../../types/flow';
+import type { HorizontalTreeLayoutOptions } from '../treeLayout';
 
 /**
  * Compute horizontal tree layout for a scene.

@@ -1,6 +1,6 @@
-import { validateScene } from '../lib/sceneValidation';
-import { SimulationCompiler } from '../engine/simulationEngine';
-import type { Scene } from '../types/flow';
+import { validateScene } from '../sceneValidation';
+import { SimulationCompiler } from '../../engine/simulationEngine';
+import type { Scene } from '../../types/flow';
 
 /**
  * Validate a scene using both structural validation (validateScene)

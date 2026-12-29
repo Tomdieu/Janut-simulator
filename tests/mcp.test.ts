@@ -1,0 +1,61 @@
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { createMcpServer } from '../api/mcp';
+
+function getTextContent(content: unknown): string {
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((item) => {
+      if (typeof item !== 'object' || item === null || !('text' in item)) return '';
+      return typeof item.text === 'string' ? item.text : '';
+    })
+    .join('\n');
+}
+
+test('MCP server negotiates the protocol and exposes its flow tools', async () => {
+  const server = createMcpServer('test-owner');
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+
+  try {
+    const { tools } = await client.listTools();
+    assert.ok(tools.some((tool) => tool.name === 'get_flow_schema'));
+    assert.ok(tools.some((tool) => tool.name === 'create_flow'));
+    assert.ok(tools.some((tool) => tool.name === 'update_flow'));
+    assert.ok(tools.some((tool) => tool.name === 'list_flows'));
+    assert.ok(tools.some((tool) => tool.name === 'delete_flow'));
+
+    const schema = await client.callTool({ name: 'get_flow_schema', arguments: {} });
+    assert.equal(schema.isError, undefined);
+    assert.match(getTextContent(schema.content), /nodeTypes/);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+test('validate_flow is exposed as an MCP tool and returns scene validation errors', async () => {
+  const server = createMcpServer('test-owner');
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+
+  try {
+    const result = await client.callTool({
+      name: 'validate_flow',
+      arguments: { scene: {} },
+    });
+    assert.equal(result.isError, undefined);
+    assert.match(getTextContent(result.content), /"ok":false/);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});

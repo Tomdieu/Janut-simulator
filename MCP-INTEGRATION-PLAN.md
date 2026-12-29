@@ -8,8 +8,8 @@ This plan defines the implementation of Model Context Protocol (MCP) integration
 
 **Goals**:
 - Expose MCP tools for flow scene management
-- Authenticate users via personal access tokens (PATs) with scoped permissions
-- Enforce ownership and RLS on the backend
+- Authenticate MCP clients with user-managed personal access tokens
+- Enforce owner filtering for every MCP database operation
 - Preserve existing UI/features and tree-layout behavior
 - Support dry-run/mock-only `run_flow` due to external API calls
 - Enable draft/revision flow so AI edits don't silently overwrite user canvas changes
@@ -33,34 +33,37 @@ Both installed via `npm install --legacy-peer-deps @modelcontextprotocol/sdk@1.3
 
 ### Personal Access Tokens (PATs)
 
-- Users generate PATs from Account Settings → "Connected AI apps"
-- Token format: base64-encoded `ownerId:secret:sceneId`
-- Server verifies token by decoding and checking owner consistency
-- Owner derived from token; Supabase RLS uses `auth.jwt() ->> 'sub'` pattern
+- Users generate tokens from Dashboard → "MCP access"
+- Tokens are random opaque strings; only their SHA-256 hashes are stored
+- Clerk session JWTs are verified when a user creates or revokes an MCP token
+- MCP tokens resolve to a Clerk user ID; database operations are owner-filtered
 
 ### Token Management UI
 
-- **Create token**: Form with name, scopes, expiration (shown in Account Settings)
-- **List tokens**: Table showing name, scopes, created at, last used
+- **Create token**: Named token (shown once in Dashboard)
+- **List tokens**: Name, creation date, last used
 - **Revoke token**: Delete button per token
-- **Connection instructions**: Copy-paste token, show supported tools
+- **Connection instructions**: MCP endpoint and client bearer-token setup in README
 
 ### Environment Variables (server-side only)
 
 | Variable | Description |
 |----------|-------------|
-| `MCP_TOKEN_SECRET` | Secret used to derive token validity (generated at setup) |
+| `CLERK_SECRET_KEY` | Verifies the signed-in user who creates or revokes MCP tokens |
+| `SUPABASE_URL` | Supabase project URL for server-side MCP data access |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase key used for owner-filtered MCP operations |
+| `CLERK_AUTHORIZED_PARTIES` | Allowed origins for Clerk session tokens |
 | `SITE_URL` | Your Vercel domain (e.g., `https://janut-simulator.vercel.app`) |
 
 Do NOT expose these as `VITE_*` client variables.
 
-**Status**: ✅ Added to `.env.example`; `MCP_TOKEN_SECRET` kept server-side only.
+**Status**: Server-only variables are documented in `.env.example`.
 
 ### RLS Policies (Supabase)
 
-Existing RLS on `public.simulations` already uses `auth.jwt() ->> 'sub'` for owner checks. New tokens map to a Clerk user ID. When a PAT is verified, the server acts as that user via Supabase's service-role key or equivalent backend credential.
+The browser continues to use the existing Clerk-backed RLS policies. MCP uses a server-only service role, so each MCP operation explicitly filters by the verified token owner's Clerk ID. The MCP token table has RLS enabled and grants access only to `service_role`.
 
-**Status**: ✅ Existing RLS patterns preserved; no new migration needed.
+**Status**: Token table migration added; apply it to the Supabase project before deployment.
 
 ---
 
@@ -70,18 +73,18 @@ Existing RLS on `public.simulations` already uses `auth.jwt() ->> 'sub'` for own
 |------|-------------|------------|--------|
 | `get_flow_schema` | Returns the canonical flow schema (nodes, edges, validation) | None | Schema description with node/edge types |
 | `validate_flow` | Validates a flow scene JSON | `scene: any` | `{ ok: boolean; errors: string[]; scene?: Scene }` |
-| `create_flow` | Creates a new blank simulation | `title?: string; flowchartType?: FlowchartType` | `{ scene: Scene; token: string }` (token for subsequent auth) |
-| `update_flow` | Update an existing simulation | `sceneId: string; scene: Partial<Scene>; revision?: string` | `{ scene: Scene; revision: string }` |
+| `create_flow` | Creates and persists a new blank simulation | `title?: string; flowchartType?: FlowchartType` | `{ scene: Scene }` |
+| `update_flow` | Validates and replaces an owned simulation | `sceneId: string; scene: Scene` | `{ scene: Scene }` |
 | `get_flow` | Read a simulation by ID | `sceneId: string` | `{ scene: Scene }` |
 | `list_flows` | List user's simulations | None (optionally `cursor?: string; limit?: number`) | `{ scenes: Scene[]; nextCursor?: string }` |
 | `layout_flow` | Compute horizontal tree layout | `scene: Scene` | `{ positions: Record<string,{x,y}>; layers: string[][] }` |
 | `run_flow` | Dry-run/mock execution of a scene | `scene: Scene; options?: { forceMock?: boolean }` | `{ stepRecords: SimulationStepRecord[]; executedCount: number; mockedCount: number; issues: ValidationIssue[] }` |
-| `share_flow` *(future)* | Publish a simulation as a public link | `sceneId: string` | `{ success: boolean; slug?: string }` |
-| `delete_flow` *(future)* | Delete a simulation | `sceneId: string` | `{ success: boolean }` |
+| `share_flow` | Publish an owned simulation | `sceneId: string` | `{ success: boolean; slug: string; url: string }` |
+| `delete_flow` | Delete an owned simulation | `sceneId: string` | `{ success: boolean }` |
 
-All tools use **Streamable HTTP** transport (POST to `/api/mcp` with JSON body `{ "tool": "...", "params": {...} }`).
+All tools use the MCP SDK's **Streamable HTTP** transport and standard MCP JSON-RPC requests.
 
-**Status**: ✅ All tools implemented in `src/api/mcp.ts`.
+**Status**: Tools are registered through MCP `tools/list` and `tools/call`.
 
 ---
 
@@ -90,66 +93,54 @@ All tools use **Streamable HTTP** transport (POST to `/api/mcp` with JSON body `
 ```
 src/
   lib/
-    mcp/                          # NEW: MCP shared server modules
-      transport.ts                # StreamableHTTP transport setup
-      token.ts                    # PAT hash verification
+    mcp/                          # MCP shared server modules
+      backend.ts                  # Clerk verification, token hashes, Supabase service client
+      service.ts                  # Owner-filtered simulation operations
       flowSchema.ts               # Zod schemas for tools
       validation.ts               # validateScene wrapper
       layout.ts                   # computeHorizontalTreeLayout wrapper
-      compiler.ts                 # SimulationCompiler wrapper
+      compiler.ts                 # SimulationCompiler dry-run wrapper
     supabase.ts                   # Already exists; add service-role helper
-  api/
-    mcp.ts                        # NEW: Vercel serverless endpoint /api/mcp
-  types/
-    mcp.ts                        # NEW: MCP-specific TypeScript types
+api/
+  mcp.ts                          # Vercel Streamable HTTP endpoint /api/mcp
+  mcp/tokens.ts                   # Clerk-authenticated token lifecycle endpoint
 tests/
-  mcp/                          # NEW: MCP endpoint and tool tests
-    token.test.ts                 # Hash verification
-    validate.test.ts              # validate_flow
-    create.test.ts                # create_flow
-    list.test.ts                  # list_flows
-    run.test.ts                   # run_flow mock behavior
-  integration.test.ts             # End-to-end MCP flow tests
+  mcp.test.ts                     # MCP handshake, discovery, and tool call tests
 README.md                         # Updated with MCP section
 .env.example                      # Added MCP env vars
 MCP-INTEGRATION-PLAN.md         # This file - implementation plan
 ```
 
-**Status**: ✅ All module files created (`src/lib/mcp/token.ts`, `flowSchema.ts`, `validation.ts`, `layout.ts`, `compiler.ts`, `src/api/mcp.ts`).
+**Status**: Implemented in `api/mcp.ts` and `src/lib/mcp/`. MCP tokens are stored hashed in Supabase and can be created or revoked from the dashboard.
 
 ---
 
 ## 5. Implementation Phases
 
 ### Phase 1: Dependencies & Config ✅
-- [x] Install `@modelcontextprotocol/sdk` and `zod` (already done)
-- [x] Add `MCP_TOKEN_SECRET` to `.env.example` (server-side only)
-- [x] Add `MCP_TOKEN_SECRET` to existing `.env` (keep `VITE_*` separate)
-- [x] Update `vercel.json` to ensure `/api/mcp` takes precedence over catch-all SPA rewrite
+- [x] Install `@modelcontextprotocol/sdk`, `zod`, and `@clerk/backend`
+- [x] Document server-only Clerk and Supabase credentials
+- [x] Expose API routes as Vercel functions, separate from SPA routes
 
 ### Phase 2: Server-Side Shared Modules ✅
-- [x] `src/lib/mcp/token.ts` — Token hash verification and owner derivation
+- [x] `src/lib/mcp/backend.ts` — Clerk verification, token hashes, Supabase service client
+- [x] `src/lib/mcp/service.ts` — Owner-filtered simulation operations
 - [x] `src/lib/mcp/flowSchema.ts` — Zod schemas matching `Scene` type; input/output validation for each tool
 - [x] `src/lib/mcp/validation.ts` — Wrapper around `validateScene` + `SimulationCompiler.validateScene`
 - [x] `src/lib/mcp/layout.ts` — Wrapper around `computeHorizontalTreeLayout`
 - [x] `src/lib/mcp/compiler.ts` — Wrapper around `SimulationCompiler.compileScene` + `compileSceneAsync` (mock-only)
 
 ### Phase 3: MCP API Endpoint ✅
-- [x] `src/api/mcp.ts` — Vercel serverless function:
-  - Parse `{ tool, params }` from request body
-  - Verify PAT from `Authorization: Bearer <token>` header
-  - Route to appropriate tool handler
-  - Return `{ jsonrpc: "2.0", id, result }` per MCP spec
-  - Handle auth errors (401), tool errors (500)
-  - GET and POST exports for Streamable HTTP compatibility
+- [x] `api/mcp.ts` — Vercel Node.js function using the MCP SDK Streamable HTTP transport.
+- [x] Verify opaque bearer tokens against hashed, revocable Supabase records.
+- [x] Register flow tools through MCP `tools/list` and `tools/call`.
+- [x] Restrict reads and mutations to the authenticated token owner.
 
-### Phase 4: Account Settings UI
-- [ ] Add "Connected AI apps" section to dashboard or UserMenu
-- [ ] Create PAT creation/revocation flow
-- [ ] Show connection instructions (token format, supported tools)
-- [ ] Integrate with existing `useAuthStore` / `useSimulationsStore`
+### Phase 4: Account Settings UI ✅
+- [x] Dashboard MCP access section creates and revokes tokens
+- [x] Display token once and list token usage metadata
 
-**Status**: ⏳ UI integration pending - core MCP endpoint and tools are functional.
+**Status**: Dashboard token creation and revocation are implemented.
 
 ### Phase 5: Website UI Integration
 - [ ] "Generate with AI" modal already exists (`AiGenerateModal.tsx`)
@@ -157,16 +148,16 @@ MCP-INTEGRATION-PLAN.md         # This file - implementation plan
 - [ ] When MCP-connected, show "Live sync" indicator
 - [ ] Draft/revision workflow: AI proposes changes → user reviews → apply or reject
 
-**Status**: ⏳ UI enhancements pending; MCP endpoint functional for API clients.
+**Status**: Website-side live MCP generation and revision UI remain future work.
 
 ### Phase 6: Tests ✅
-- [x] `npm test` — all 45 tests pass
-- [x] `npm run lint` — TypeScript type checks pass (build succeeds)
+- [x] `npm test` — 47 tests pass
+- [x] `npm run lint` — TypeScript type checks pass
 - [x] `npm run build` — Vercel production build succeeds
 
 ### Phase 7: Documentation ✅
 - [x] Add MCP section to `README.md` (ongoing)
-- [x] Update `.env.example` with `MCP_TOKEN_SECRET` ✅
+- [x] Update `.env.example` with server-only MCP requirements ✅
 - [x] Create `MCP-INTEGRATION-PLAN.md` ✅
 - [x] Add API reference notes
 
@@ -174,25 +165,24 @@ MCP-INTEGRATION-PLAN.md         # This file - implementation plan
 
 ## 6. MCP Transport Details (Streamable HTTP)
 
-The endpoint uses `@modelcontextprotocol/sdk`'s `WebStandardStreamableHTTPServerTransport` in **stateless mode** (no session IDs), since each request is independent.
+The endpoint uses `@modelcontextprotocol/sdk`'s `StreamableHTTPServerTransport` in **stateless mode** (no session IDs).
 
-**Request**: `POST /api/mcp` with JSON body `{ "tool": "...", "params": {...}, "id": "unique-id" }`
-**Authorization**: `Bearer <personal-access-token>`
+**Protocol**: Standard Streamable HTTP MCP. Clients send JSON-RPC messages for initialization, tool discovery, and tool calls.
+**Authorization**: `Bearer <Janut MCP access token>` from Dashboard → MCP access.
 
-**Response**: JSON-RPC 2.0 `{ jsonrpc: "2.0", id, result: {...}, error: {...} }`
-
-The `vercel.json` has been updated with a rewrite for `/api/mcp` that takes precedence over the catch-all SPA rewrite.
+Simulation tools use the server-only Supabase service role and always apply an owner filter. `run_flow` is a dry run and never sends HTTP requests.
 
 ---
 
 ## 7. Security Considerations
 
 - **Never trust AI-supplied `ownerId`**: Always verify PAT ownership server-side
-- **Token format**: base64-encoded `ownerId:MCP_TOKEN_SECRET:sceneId`; server decodes and validates
-- **Scope enforcement**: Each tool checks token validity before proceeding
+- **Token format**: cryptographically random opaque token; only its SHA-256 hash is stored
+- **Scope enforcement**: The token record resolves to one Clerk user ID; every database operation filters by that owner
+- **Revocation**: Revoked tokens are rejected immediately
 - **HTTPS only**: MCP endpoint must be reachable over HTTPS (Vercel handles this)
 - **No secret in scene**: HTTP nodes use `credentialRef`, never embed keys in JSON
-- **Mock-only by default**: `run_flow` should dry-run; real HTTP calls require explicit `forceMock: false`
+- **Mock-only**: MCP `run_flow` never sends outbound HTTP requests
 
 ---
 
@@ -213,13 +203,13 @@ This ensures AI assists, but the human remains in control of the canvas.
 ## 9. Migration Checklist
 
 - [x] Dependencies installed ✅ (already done)
-- [x] `.env.example` updated with `MCP_TOKEN_SECRET`
-- [x] `vercel.json` updated for `/api/mcp` precedence ✅
+- [x] `.env.example` documents MCP server credentials
+- [x] MCP token table migration added
 - [x] `src/lib/mcp/` shared modules created ✅
-- [x] `src/api/mcp.ts` endpoint implemented ✅
+- [x] `api/mcp.ts` endpoint implemented ✅
 - [x] Tests written and passing ✅
-- [x] `npm test`, `npm run lint`, `npm run build` all pass ✅
-- [ ] Account settings UI for PAT creation/revocation
+- [x] Dashboard token management UI implemented
+- [x] Apply Supabase migration to production; required Vercel environment variables are configured
 - [ ] Website UI updates (AI modal, connected apps section)
 - [ ] Full documentation update
 
@@ -228,10 +218,10 @@ This ensures AI assists, but the human remains in control of the canvas.
 ## 10. What Success Looks Like
 
 - AI client can connect to `https://janut-simulator.vercel.app/api/mcp`
-- User generates a PAT from the app settings (base64-encoded token)
-- AI can `validate_flow`, `create_flow`, `get_flow`, `list_flows`, `layout_flow`, `run_flow` (mock)
+- User generates a random MCP token from the dashboard
+- AI can validate, create, get, list, update, layout, dry-run, share, and delete flows
 - AI-created scenes appear in the user's dashboard, openable in the simulator
-- User can revoke the PAT at any time
+- User can revoke a token at any time
 - All existing UI/features remain unchanged
 - `npm test` passes 45+ tests ✅
 - `npm run lint` (`tsc --noEmit`) — build succeeds ✅

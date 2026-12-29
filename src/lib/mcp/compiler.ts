@@ -1,5 +1,5 @@
-import { SimulationCompiler } from '../engine/simulationEngine';
-import type { Scene } from '../types/flow';
+import { SimulationCompiler } from '../../engine/simulationEngine';
+import type { Scene } from '../../types/flow';
 
 // Compile a scene step records without executing HTTP requests.
 // HTTP nodes appear as preview steps only.
