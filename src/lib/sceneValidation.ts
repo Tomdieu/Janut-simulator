@@ -270,6 +270,26 @@ export function validateScene(input: unknown): { ok: boolean; errors: string[]; 
     if (!PORTS.has(edge.targetPort as FlowPort)) {
       errors.push(`edges[${index}].targetPort is not a valid port.`);
     }
+    if (edge.routing !== undefined && edge.routing !== 'curved' && edge.routing !== 'orthogonal') {
+      errors.push(`edges[${index}].routing must be "curved" or "orthogonal".`);
+    }
+    if (edge.waypoints !== undefined) {
+      if (!Array.isArray(edge.waypoints)) {
+        errors.push(`edges[${index}].waypoints must be an array of points.`);
+      } else {
+        edge.waypoints.forEach((point, pointIndex) => {
+          if (
+            !isObject(point) ||
+            typeof point.x !== 'number' ||
+            !Number.isFinite(point.x) ||
+            typeof point.y !== 'number' ||
+            !Number.isFinite(point.y)
+          ) {
+            errors.push(`edges[${index}].waypoints[${pointIndex}] must have numeric x and y.`);
+          }
+        });
+      }
+    }
     if (typeof edge.condition === 'string' && containsTernary(edge.condition)) {
       errors.push(`edges[${index}].condition ${TERNARY_HINT}`);
     }
