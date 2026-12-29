@@ -32,6 +32,14 @@ test('BubbleSort example validates and sorts varied lists through nested loops',
   const validation = validateFlowScene(template);
   assert.equal(validation.ok, true, validation.errors.join('\n'));
 
+  const missingLoopLimitScene = JSON.parse(JSON.stringify(template)) as Scene;
+  const outerLoop = missingLoopLimitScene.nodes.find((node) => node.id === 'sort-outer-loop');
+  assert.ok(outerLoop && outerLoop.type === 'loop');
+  Reflect.deleteProperty(outerLoop, 'maxIterations');
+  const missingLoopLimitValidation = validateFlowScene(missingLoopLimitScene);
+  assert.equal(missingLoopLimitValidation.ok, false);
+  assert.ok(missingLoopLimitValidation.errors.some((error) => error.includes('positive integer "maxIterations"')));
+
   const invalidListScene = JSON.parse(JSON.stringify(template)) as Scene;
   const invalidListInput = invalidListScene.nodes.find((node) => node.id === 'sort-input');
   assert.ok(
@@ -48,6 +56,7 @@ test('BubbleSort example validates and sorts varied lists through nested loops',
     [5, 1, 4, 2, 8],
     [3, 3, 1, 2, 1],
     [-3, 0, -1, 4],
+    [5, 1, 4, 2, 5, 6, 8, 4, 67, 2, -7, -10],
     [],
     [9],
   ];
@@ -69,5 +78,22 @@ test('BubbleSort example validates and sorts varied lists through nested loops',
       steps.every((step) => step.status === 'success'),
       steps.flatMap((step) => step.issues || []).map((issue) => issue.message).join('\n')
     );
+
+    if (values.length === 12) {
+      const outerLoopSteps = steps.filter((step) => step.nodeId === 'sort-outer-loop');
+      const outerBodySteps = outerLoopSteps.filter((step) => step.branchTaken === 'loop_body');
+      const outerExit = outerLoopSteps.find((step) => step.branchTaken === 'loop_exit');
+      assert.deepEqual(outerBodySteps.map((step) => step.iterationNumber), Array.from({ length: 11 }, (_, i) => i + 1));
+      assert.equal(outerExit?.iterationNumber, 11);
+      assert.match(outerExit?.summary || '', /completed 11 body iterations/);
+
+      const innerExitSteps = steps.filter(
+        (step) => step.nodeId === 'sort-inner-loop' && step.branchTaken === 'loop_exit'
+      );
+      assert.deepEqual(
+        innerExitSteps.map((step) => step.iterationNumber),
+        Array.from({ length: 11 }, (_, i) => 11 - i)
+      );
+    }
   });
 });
