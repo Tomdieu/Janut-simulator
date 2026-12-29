@@ -244,6 +244,13 @@ export type FlowNode =
 
 export type FlowPort = 'in' | 'out' | 'out_a' | 'out_b' | 'out_true' | 'out_false' | 'loop_continue' | 'loop_exit';
 
+export interface FlowPoint {
+  x: number;
+  y: number;
+}
+
+export type EdgeRoutingStyle = 'curved' | 'orthogonal';
+
 export interface FlowEdge {
   id: string;
   sourceNodeId: string;
@@ -255,6 +262,10 @@ export interface FlowEdge {
   isDefault?: boolean;   // Fallback edge for multi-way decisions
   isLoopBack?: boolean; // indicates an iterative backwards route
   isParallelBranch?: boolean;
+  /** User-adjusted bend points in canvas coordinates. */
+  waypoints?: FlowPoint[];
+  /** Connector style. Defaults to curved. */
+  routing?: EdgeRoutingStyle;
   valuePayload?: {
     amount?: number;
     tokenType?: string;
