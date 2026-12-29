@@ -2,7 +2,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { authenticateMcpToken } from '../src/lib/mcp/backend.js';
+import { authenticateMcpOAuthToken } from '../src/lib/mcp/backend.js';
+import {
+  isPublicMcpRequest,
+  MCP_PROTECTED_RESOURCE_METADATA_URL,
+} from '../src/lib/mcp/oauth.js';
 import {
   createFlow,
   deleteFlow,
@@ -28,7 +32,10 @@ function addCorsHeaders(response: ServerResponse) {
     'Access-Control-Allow-Headers',
     'Authorization, Content-Type, Mcp-Session-Id, Last-Event-ID, MCP-Protocol-Version',
   );
-  response.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, MCP-Protocol-Version');
+  response.setHeader(
+    'Access-Control-Expose-Headers',
+    'Mcp-Session-Id, MCP-Protocol-Version, WWW-Authenticate',
+  );
 }
 
 export function createMcpServer(ownerId: string) {
@@ -117,28 +124,31 @@ export default async function handler(request: VercelRequest, response: ServerRe
     return;
   }
 
-  const authorization = request.headers.authorization;
-  const token = typeof authorization === 'string' && authorization.startsWith('Bearer ')
-    ? authorization.slice('Bearer '.length).trim()
-    : '';
-  if (!token) {
-    response.setHeader('WWW-Authenticate', 'Bearer realm="Janut MCP"');
-    sendJson(response, 401, { error: 'A Janut MCP access token is required.' });
-    return;
-  }
+  let ownerId = '';
+  if (!isPublicMcpRequest(request.body)) {
+    const authorization = request.headers.authorization;
+    const token = typeof authorization === 'string'
+      ? /^Bearer\s+(.+)$/i.exec(authorization)?.[1]?.trim() || ''
+      : '';
+    const challenge = `Bearer resource_metadata="${MCP_PROTECTED_RESOURCE_METADATA_URL}"`;
+    if (!token) {
+      response.setHeader('WWW-Authenticate', challenge);
+      sendJson(response, 401, { error: 'OAuth authorization is required.' });
+      return;
+    }
 
-  let ownerId: string | null;
-  try {
-    ownerId = await authenticateMcpToken(token);
-  } catch (error) {
-    console.error('MCP authentication failed:', error);
-    sendJson(response, 500, { error: 'Could not authenticate MCP request.' });
-    return;
-  }
-  if (!ownerId) {
-    response.setHeader('WWW-Authenticate', 'Bearer realm="Janut MCP", error="invalid_token"');
-    sendJson(response, 401, { error: 'The Janut MCP access token is invalid or revoked.' });
-    return;
+    try {
+      ownerId = await authenticateMcpOAuthToken(token) || '';
+    } catch (error) {
+      console.error('MCP OAuth authentication failed:', error);
+      sendJson(response, 500, { error: 'Could not authenticate MCP request.' });
+      return;
+    }
+    if (!ownerId) {
+      response.setHeader('WWW-Authenticate', `${challenge}, error="invalid_token"`);
+      sendJson(response, 401, { error: 'The Clerk OAuth token is invalid or expired.' });
+      return;
+    }
   }
 
   const server = createMcpServer(ownerId);

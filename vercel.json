@@ -1,5 +1,9 @@
 {
   "rewrites": [
+    {
+      "source": "/.well-known/oauth-protected-resource/api/mcp",
+      "destination": "/api/mcp-metadata"
+    },
     { "source": "/docs", "destination": "/docs/index.html" },
     { "source": "/docs/", "destination": "/docs/index.html" },
     { "source": "/simulator", "destination": "/simulator/index.html" },

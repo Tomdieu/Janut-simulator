@@ -3,6 +3,11 @@ import { strict as assert } from 'node:assert';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createMcpServer } from '../api/mcp';
+import {
+  getClerkAuthorizationServer,
+  isPublicMcpRequest,
+  MCP_RESOURCE_URL,
+} from '../src/lib/mcp/oauth';
 
 function getTextContent(content: unknown): string {
   if (!Array.isArray(content)) return '';
@@ -13,6 +18,29 @@ function getTextContent(content: unknown): string {
     })
     .join('\n');
 }
+
+test('OAuth metadata uses the Clerk instance host from its publishable key', () => {
+  assert.equal(
+    getClerkAuthorizationServer('pk_test_Y2xlcmsuZXhhbXBsZS5jb20k'),
+    'https://clerk.example.com',
+  );
+  assert.throws(() => getClerkAuthorizationServer('not-a-publishable-key'));
+  assert.equal(MCP_RESOURCE_URL, 'https://janut-simulator.vercel.app/api/mcp');
+});
+
+test('MCP initialization and tool discovery are public, but tool calls require OAuth', () => {
+  assert.equal(isPublicMcpRequest({ jsonrpc: '2.0', method: 'initialize' }), true);
+  assert.equal(isPublicMcpRequest({ jsonrpc: '2.0', method: 'tools/list' }), true);
+  assert.equal(isPublicMcpRequest({ jsonrpc: '2.0', method: 'tools/call' }), false);
+  assert.equal(
+    isPublicMcpRequest([
+      { jsonrpc: '2.0', method: 'initialize' },
+      { jsonrpc: '2.0', method: 'tools/call' },
+    ]),
+    false,
+  );
+  assert.equal(isPublicMcpRequest(undefined), false);
+});
 
 test('MCP server negotiates the protocol and exposes its flow tools', async () => {
   const server = createMcpServer('test-owner');

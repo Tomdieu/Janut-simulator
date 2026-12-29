@@ -1,9 +1,10 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { env } from 'node:process';
+import { createClerkClient } from '@clerk/backend';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { verifyToken } from '@clerk/backend';
+import { MCP_RESOURCE_URL } from './oauth.js';
 
 let adminClient: SupabaseClient | null = null;
+let clerkClient: ReturnType<typeof createClerkClient> | null = null;
 
 export function getMcpAdminClient(): SupabaseClient {
   if (adminClient) return adminClient;
@@ -20,57 +21,34 @@ export function getMcpAdminClient(): SupabaseClient {
   return adminClient;
 }
 
-export function hashMcpToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
-}
-
-export function createMcpToken(): string {
-  return `janut_mcp_${randomBytes(32).toString('base64url')}`;
-}
-
-function getAuthorizedParties(): string[] | undefined {
-  const configured = env.CLERK_AUTHORIZED_PARTIES
-    ?.split(',')
-    .map((party) => party.trim())
-    .filter(Boolean);
-  if (configured?.length) return configured;
-  if (!env.SITE_URL) return undefined;
-  return [new URL(env.SITE_URL).origin, 'http://localhost:3000'];
-}
-
-export async function verifyClerkSession(token: string): Promise<string | null> {
+function getClerkClient() {
+  if (clerkClient) return clerkClient;
   const secretKey = env.CLERK_SECRET_KEY;
-  if (!secretKey) {
-    throw new Error('MCP token management requires CLERK_SECRET_KEY.');
+  const publishableKey = env.CLERK_PUBLISHABLE_KEY || env.VITE_CLERK_PUBLISHABLE_KEY;
+  if (!secretKey || !publishableKey) {
+    throw new Error(
+      'MCP OAuth requires CLERK_SECRET_KEY and CLERK_PUBLISHABLE_KEY or VITE_CLERK_PUBLISHABLE_KEY.',
+    );
   }
 
-  try {
-    const claims = await verifyToken(token, {
-      secretKey,
-      authorizedParties: getAuthorizedParties(),
-    });
-    return typeof claims.sub === 'string' ? claims.sub : null;
-  } catch {
-    return null;
-  }
+  clerkClient = createClerkClient({
+    secretKey,
+    publishableKey,
+    telemetry: { disabled: true },
+  });
+  return clerkClient;
 }
 
-export async function authenticateMcpToken(token: string): Promise<string | null> {
-  const { data, error } = await getMcpAdminClient()
-    .from('mcp_api_tokens')
-    .select('id, user_id')
-    .eq('token_hash', hashMcpToken(token))
-    .is('revoked_at', null)
-    .maybeSingle();
+export async function authenticateMcpOAuthToken(token: string): Promise<string | null> {
+  const request = new Request(MCP_RESOURCE_URL, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const result = await getClerkClient().authenticateRequest(request, {
+    acceptsToken: 'oauth_token',
+    audience: MCP_RESOURCE_URL,
+  });
+  if (!result.isAuthenticated) return null;
 
-  if (error) throw new Error(`Could not verify MCP token: ${error.message}`);
-  if (!data) return null;
-
-  const { error: updateError } = await getMcpAdminClient()
-    .from('mcp_api_tokens')
-    .update({ last_used_at: new Date().toISOString() })
-    .eq('id', data.id);
-
-  if (updateError) throw new Error(`Could not update MCP token activity: ${updateError.message}`);
-  return data.user_id;
+  const auth = result.toAuth();
+  return auth.userId;
 }
