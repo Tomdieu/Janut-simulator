@@ -76,6 +76,7 @@ test('MCP server negotiates the protocol and exposes its flow tools', async () =
     assert.ok(tools.some((tool) => tool.name === 'update_flow'));
     assert.ok(tools.some((tool) => tool.name === 'list_flows'));
     assert.ok(tools.some((tool) => tool.name === 'delete_flow'));
+    assert.ok(tools.some((tool) => tool.name === 'change_flow_id'));
 
     const schema = await client.callTool({ name: 'get_flow_schema', arguments: {} });
     assert.equal(schema.isError, undefined);

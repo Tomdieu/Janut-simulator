@@ -80,6 +80,7 @@ The browser continues to use the existing Clerk-backed RLS policies. MCP uses a 
 | `layout_flow` | Compute horizontal tree layout | `scene: Scene` | `{ positions: Record<string,{x,y}>; layers: string[][] }` |
 | `run_flow` | Dry-run/mock execution of a scene | `scene: Scene; options?: { forceMock?: boolean }` | `{ stepRecords: SimulationStepRecord[]; executedCount: number; mockedCount: number; issues: ValidationIssue[] }` |
 | `share_flow` | Publish an owned simulation | `sceneId: string` | `{ success: boolean; slug: string; url: string }` |
+| `change_flow_id` | Copy an owned simulation to a new id and delete the old id | `sceneId: string; newSceneId?: string` | `{ previousSceneId: string; scene: Scene }` |
 | `delete_flow` | Delete an owned simulation | `sceneId: string` | `{ success: boolean }` |
 
 All tools use the MCP SDK's **Streamable HTTP** transport and standard MCP JSON-RPC requests.

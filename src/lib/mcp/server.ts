@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import {
+  changeFlowId,
   createFlow,
   deleteFlow,
   getFlow,
@@ -68,6 +69,15 @@ export function createMcpServer(ownerId: string) {
       limit: z.number().int().min(1).max(100).default(50),
     }),
   }, async ({ cursor, limit }) => result(await listFlows(ownerId, cursor, limit)));
+
+  server.registerTool('change_flow_id', {
+    description:
+      'Change the id of a flow you own. Copies the flow to a new id and deletes the old id. If newSceneId is omitted, a new sim-<uuid> id is generated. Share links keep working.',
+    inputSchema: z.object({
+      sceneId: z.string().min(1),
+      newSceneId: z.string().min(1).max(128).optional(),
+    }),
+  }, async ({ sceneId, newSceneId }) => result(await changeFlowId(ownerId, sceneId, newSceneId)));
 
   server.registerTool('delete_flow', {
     description: 'Delete a flow owned by your account.',

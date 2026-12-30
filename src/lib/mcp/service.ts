@@ -32,7 +32,7 @@ export function getFlowSchema() {
         'Build a complete scene using the exact scene id returned by create_flow. Include non-empty nodes and edges, valid numeric positions, unique ids, correct node-to-port connections, one start, at least one end, and a connected path.',
         'Call validate_flow with the complete scene. If ok is false, fix every reported error and validate again. Do not save an invalid scene.',
         'layout_flow returns a positions map only and does not change or save the scene. If used, copy each returned position into its matching scene node before validation and saving.',
-        'Call update_flow with sceneId and the complete validated scene. The scene.id must equal sceneId.',
+        'Call update_flow with sceneId and the complete validated scene. The scene.id must equal sceneId. To change a flow id, call change_flow_id after the flow is saved.',
         'After update_flow, call get_flow and verify the saved node and edge counts and ids. Do not claim success based only on the update response.',
         'Run run_flow as a dry-run to check the default path reaches an end. HTTP requests are never sent by run_flow.',
         'When loading an existing flow into an already-open canvas, refresh or reopen it so the canvas can fit the updated scene.',
@@ -104,6 +104,44 @@ export async function listFlows(ownerId: string, cursor?: string, limit = 50) {
   return {
     scenes: rows.slice(0, limit).map((row) => rowToScene(row as SimulationRow)),
     nextCursor: hasMore ? String(offset + limit) : null,
+  };
+}
+
+export async function changeFlowId(ownerId: string, sceneId: string, newSceneId?: string) {
+  const row = await prisma.simulation.findFirst({ where: { id: sceneId, ownerId } });
+  if (!row) throw new Error('Flow not found or you do not own it.');
+
+  const nextId = (newSceneId ?? `sim-${randomUUID()}`).trim();
+  if (!nextId) throw new Error('newSceneId must not be empty.');
+  if (nextId.length > 128) throw new Error('newSceneId must be 128 characters or fewer.');
+  if (nextId === sceneId) throw new Error('newSceneId must be different from sceneId.');
+
+  const existing = await prisma.simulation.findUnique({ where: { id: nextId } });
+  if (existing) throw new Error('A flow with this id already exists.');
+
+  const scene: Scene = { ...rowToScene(row as SimulationRow), id: nextId, ownerId };
+  const data = sceneToSaveData(scene, ownerId);
+  await prisma.$transaction([
+    prisma.simulation.create({
+      data: {
+        id: nextId,
+        ownerId,
+        ...data,
+        isPublic: row.isPublic,
+        shareSlug: row.shareSlug,
+        createdAt: row.createdAt,
+      } as never,
+    }),
+    prisma.simulation.delete({ where: { id: sceneId } }),
+  ]);
+
+  return {
+    previousSceneId: sceneId,
+    scene: {
+      ...scene,
+      isPublicShare: Boolean(row.isPublic),
+      shareSlug: row.shareSlug || undefined,
+    },
   };
 }
 

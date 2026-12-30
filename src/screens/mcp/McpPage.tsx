@@ -325,11 +325,11 @@ export const McpPage: React.FC<McpPageProps> = ({ onOpenAuthModal }) => (
             </h2>
             <p className="mt-3 text-[13px] leading-relaxed text-muted">
               The tools can list and load your flows, validate scenes, calculate layouts, create or
-              update simulations, share a flow, and run a dry-run trace. A dry run never sends an
+              update simulations, change a flow id, share a flow, and run a dry-run trace. A dry run never sends an
               HTTP request from Janut.
             </p>
             <div className="mt-4 flex flex-wrap gap-1.5">
-              {['get_flow_schema', 'validate_flow', 'list_flows', 'create_flow', 'update_flow', 'run_flow'].map(
+              {['get_flow_schema', 'validate_flow', 'list_flows', 'create_flow', 'update_flow', 'change_flow_id', 'run_flow'].map(
                 (tool) => (
                   <code key={tool} className="rounded border border-line bg-panel px-2 py-1 text-[10.5px] text-muted">
                     {tool}
