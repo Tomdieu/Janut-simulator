@@ -28,7 +28,7 @@ export const AUTHOR_SITE_URL = 'https://ivantomdieu.vercel.app/';
 export const REPO_URL = 'https://github.com/Tomdieu/Janut-simulator';
 export const SITE_DEFINITION =
   'Janut Simulator is a free browser tool that models system logic as a flow diagram. Build actors, branches, loops, and ledgers, then step through each token to watch variables and invariants change. It is a diagram and simulation tool, not a video game.';
-export const OG_IMAGE_PATH = '/og-image.jpg';
+export const OG_IMAGE_PATH = '/og-image.png';
 export const OG_IMAGE_WIDTH = 1376;
 export const OG_IMAGE_HEIGHT = 768;
 export const OG_IMAGE_ALT =
