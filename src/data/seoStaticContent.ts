@@ -29,7 +29,7 @@ export const STATIC_CONTENT: Record<string, StaticPageContent> = {
       },
       {
         heading: 'Who it is for',
-        body: 'Engineers, analysts, and students who need to show how a process behaves, not only how it looks. Janut Simulator runs in the browser, needs no backend, and is free to use.',
+        body: 'Engineers, analysts, and students who need to show how a process behaves, not only how it looks. Janut Simulator runs in the browser, is free to use, and needs no account to start.',
       },
     ],
     bullets: [
@@ -48,7 +48,7 @@ export const STATIC_CONTENT: Record<string, StaticPageContent> = {
   },
   '/about': {
     heading: 'About Janut Simulator',
-    intro: `${SITE_NAME} is a visual flow and system logic modeler built by Tomdieu Ivan. It is a single-page web app that runs entirely in the browser.`,
+    intro: `${SITE_NAME} is a visual flow and system logic modeler built by Tomdieu Ivan. The simulator runs in the browser, and an account is optional for saving and sharing models.`,
     sections: [
       {
         heading: 'Why it exists',

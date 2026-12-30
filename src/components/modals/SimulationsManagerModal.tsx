@@ -396,7 +396,7 @@ export const SimulationsManagerModal: React.FC<SimulationsManagerModalProps> = (
         <div className="px-5 py-2.5 border-t border-line bg-subtle text-[11.5px] text-muted flex flex-wrap items-center justify-between gap-2 shrink-0">
           <span>
             {currentUser
-              ? 'Saved to your Supabase account.'
+              ? 'Saved to your account.'
               : 'Saved in this browser only. Sign in to save to your account.'}
           </span>
           <span>

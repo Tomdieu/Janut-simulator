@@ -47,7 +47,9 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   // The self-contained link packs the whole scene in the URL. It is compressed,
   // so it stays as short as possible.
   const stepValue = includeStep && currentStepIndex > 0 ? currentStepIndex : undefined;
-  const [longUrl, setLongUrl] = useState<string>(() => getShareableUrl(scene, stepValue));
+  const [longUrl, setLongUrl] = useState<string>(() =>
+    typeof window === 'undefined' ? '' : getShareableUrl(scene, stepValue)
+  );
 
   useEffect(() => {
     let active = true;
@@ -197,7 +199,7 @@ ${scene.swimlanes ? `- **Swimlanes**: ${scene.swimlanes.map((s) => s.name).join(
             </div>
           </div>
 
-          {/* Public link (stored in Supabase) */}
+          {/* Public link (stored in the database) */}
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="ds-label !mb-0 inline-flex items-center gap-1.5">
@@ -240,7 +242,7 @@ ${scene.swimlanes ? `- **Swimlanes**: ${scene.swimlanes.map((s) => s.name).join(
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11.5px] text-muted">
-                    Short link saved in Supabase. Anyone can open a read-only copy.
+                    Short link saved to your account. Anyone can open a read-only copy.
                   </span>
                   {isOwner && (
                     <button
@@ -269,7 +271,7 @@ ${scene.swimlanes ? `- **Swimlanes**: ${scene.swimlanes.map((s) => s.name).join(
                   <span>{working ? 'Publishing…' : 'Publish public link'}</span>
                 </button>
                 <p className="text-[11.5px] text-muted">
-                  Saves this simulation in your Supabase project and gives it a short link you can
+                  Saves this simulation to your account and gives it a short link you can
                   share. People who open it get a read-only copy unless you send an edit link as the
                   owner.
                 </p>

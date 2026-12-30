@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { SEO_PAGES } from '../src/data/seoPages';
-import { getCanonicalRedirect, matchRoute } from '../src/pages/routes';
+import { getCanonicalRedirect, matchRoute } from '../src/screens/routes';
 
 test('the public MCP setup page has a canonical, indexable route', () => {
   assert.deepEqual(matchRoute('/mcp', '', ''), {

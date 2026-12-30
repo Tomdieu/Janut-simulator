@@ -9,30 +9,30 @@ Janut Simulator is a visual flow and system logic modeler. You build actors, bra
 - Entities and data stores with state
 - Invariants that must stay true at each step
 - Fork and edit shared models
-- Public share links stored in Supabase
+- Public share links stored in the database
 - Dashboard for saved simulations
 - Video recording of a run
 - Documentation and About pages
-- SEO tags, favicon, and sitemap
+- SEO tags, favicon, sitemap, and robots.txt
+- MCP server for AI agents
 
 ## Tech stack
 
-- React 19 and TypeScript
-- Vite
-- React Router
+- Next.js 16.5 (App Router) and React 19
+- TypeScript
 - Tailwind CSS v4
 - Zustand
-- Clerk for sign-in
-- Supabase for data
+- Prisma ORM 7 with PostgreSQL
+- NextAuth (Auth.js v5) with Google (Gmail) and GitHub sign-in
 - PostHog for analytics
 
 ## Getting started
 
-Prerequisites: Node.js and npm.
+Prerequisites: Node.js and npm. A PostgreSQL database is needed for accounts and saved simulations.
 
-1. `npm install`
-2. Copy `.env.example` to `.env.local`.
-3. Fill in the environment variables.
+1. `npm install` (this also runs `prisma generate`)
+2. Copy `.env.example` to `.env.local` and fill in the values.
+3. Run the database migration: `npm run db:deploy` (or `npm run db:migrate` for a new local database).
 4. `npm run dev`
 
 The dev server runs on port 3000.
@@ -41,76 +41,114 @@ The dev server runs on port 3000.
 
 Set these in `.env.local`:
 
-- `VITE_CLERK_PUBLISHABLE_KEY` - Clerk publishable key
-- `VITE_SUPABASE_URL` - Supabase project URL
-- `VITE_SUPABASE_PUBLISHABLE_KEY` - Supabase publishable key
-- `VITE_POSTHOG_PROJECT_TOKEN` - PostHog project token (optional)
-- `VITE_POSTHOG_HOST` - PostHog host (optional)
+- `DATABASE_URL` - PostgreSQL connection string for Prisma
+- `DIRECT_URL` - direct or session-pooler PostgreSQL URL for Prisma migrations; required when `DATABASE_URL` uses Supabase's transaction pooler
+- `AUTH_SECRET` - NextAuth secret. Create one with `npx auth secret`
+- `AUTH_URL` - public site origin, for example `http://localhost:3000`
+- `AUTH_GOOGLE_ID` - Google OAuth client ID
+- `AUTH_GOOGLE_SECRET` - Google OAuth client secret
+- `AUTH_GITHUB_ID` - GitHub OAuth client ID
+- `AUTH_GITHUB_SECRET` - GitHub OAuth client secret
+- `SITE_URL` - public site origin used in share links and MCP responses
+- `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` - PostHog project token (optional)
+- `NEXT_PUBLIC_POSTHOG_HOST` - PostHog host (optional)
 
-Sign-in and saved simulations need Clerk and Supabase. PostHog is optional.
+For Google OAuth, add this authorized redirect URI:
 
-For the MCP server, also set these **server-only** environment variables in Vercel:
+`{AUTH_URL}/api/auth/callback/google`
 
-- `CLERK_SECRET_KEY` - verifies Clerk OAuth access tokens
-- `SUPABASE_URL` - Supabase project URL
-- `SUPABASE_SERVICE_ROLE_KEY` - server-side database access; never expose this as a `VITE_*` variable
-- `SITE_URL` - public site origin used in generated share URLs
-- The server uses `VITE_CLERK_PUBLISHABLE_KEY` for Clerk OAuth metadata. You can instead set `CLERK_PUBLISHABLE_KEY` server-side.
+For GitHub OAuth, add this callback URL:
+
+`{AUTH_URL}/api/auth/callback/github`
+
+In production, set `AUTH_URL` and `SITE_URL` to `https://janut.vercel.app`. The MCP OAuth metadata and callback URLs use these values.
+
+Make a user admin by updating their row in the database:
+
+```sql
+update "users" set is_admin = true where email = 'you@example.com';
+```
 
 ## Scripts
 
-- `npm run dev` - start the dev server
-- `npm run build` - generate the sitemap and build the app
-- `npm run preview` - preview the production build
+- `npm run dev` - start the Next.js dev server
+- `npm run build` - generate the Prisma client and build the app
+- `npm run start` - start the production server
 - `npm run lint` - run TypeScript type checks
-- `npm run sitemap` - regenerate `public/sitemap.xml` and `public/robots.txt`
+- `npm test` - run the test suite
+- `npm run db:generate` - regenerate the Prisma client
+- `npm run db:migrate` - create and apply a development migration
+- `npm run db:deploy` - apply committed migrations
+- `npm run db:push` - push the schema without a migration
+- `npm run db:studio` - open Prisma Studio
 
 ## Routes
 
 - `/` - landing page
 - `/docs` - documentation
 - `/about` - about page
+- `/faq` - FAQ page
+- `/contact` - contact page
+- `/mcp` - MCP setup guide
+- `/privacy` - privacy policy
+- `/terms` - terms of service
 - `/dashboard` - saved simulations for the signed-in user
+- `/admin` - admin dashboard (admin users only)
 - `/simulator` - workspace
 - `/simulator/:id` - open one simulation
 - `/simulator?share=<slug>` - open a public shared simulation
 - `/simulator?flow=<encoded>` - open a model from a long share link
 
-## Services
+Next.js renders each route in `src/app`. The old URL redirects live in `src/proxy.ts`.
 
-Sign-in uses Clerk. Data uses Supabase.
+## Data and authentication
 
-To connect them:
+- Authentication uses NextAuth (Auth.js) with Google and GitHub OAuth providers and the Prisma adapter. Sessions and accounts are stored in the database.
+- Simulations, users, and MCP tokens are stored in PostgreSQL through Prisma (`prisma/schema.prisma`).
+- Client code reads and writes data through Next.js route handlers in `src/app/api/`.
 
-1. Activate the Supabase integration in the Clerk dashboard.
-2. Add Clerk as a third-party auth provider in the Supabase dashboard.
-3. Use the Clerk domain `intent-wahoo-2269.clerk.accounts.dev` for this project.
+## API routes
 
-Row Level Security uses the Clerk user ID as text.
-
-## Deployment
-
-The app deploys to Vercel. `api/mcp.ts` and `api/mcp-metadata.ts` are Vercel Node.js functions; the SPA rewrite must not replace these API routes.
-
-The build runs the sitemap generator before Vite. The page list lives in `src/data/seoPages.ts`.
+- `/api/auth/[...nextauth]` - NextAuth sign-in and callback routes
+- `/api/profile` - current user profile
+- `/api/simulations` - list and save simulations
+- `/api/simulations/[id]` - delete a simulation
+- `/api/simulations/[id]/share` - publish or unpublish a share link
+- `/api/share/[slug]` - read a public shared simulation
+- `/api/admin` - admin dashboard data
+- `/api/admin/simulations/[id]` - unpublish or delete any simulation (admin)
+- `/api/mcp` - Streamable HTTP MCP endpoint (OAuth access tokens or personal bearer tokens)
+- `/api/mcp/tokens` - create and list MCP bearer tokens
+- `/api/oauth/register` - dynamic client registration for MCP apps (RFC 7591)
+- `/api/oauth/authorize` - consent form handler for the OAuth flow
+- `/api/oauth/token` - OAuth token and refresh endpoints (PKCE S256)
+- `/api/oauth/connections` - list and revoke OAuth apps connected to the signed-in user
+- `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server` - OAuth discovery metadata
 
 ## MCP server
 
-The Streamable HTTP MCP endpoint is `https://janut-simulator.vercel.app/api/mcp`. Add this URL to an MCP client that supports OAuth:
+The Streamable HTTP MCP endpoint is `https://janut.vercel.app/api/mcp`.
+
+**OAuth clients (ChatGPT, Claude, Claude Code, Cursor):** add only the endpoint URL. The server returns a 401 challenge with OAuth metadata. The client registers itself, opens `/oauth/authorize`, and asks the user to sign in with Google, GitHub, or email, then allow access. Janut issues a short-lived access token and a rotating refresh token. Approved apps appear in the dashboard under **MCP access → Authorized AI apps**, where the user can revoke them.
+
+**Manual bearer tokens:** sign in, open the dashboard, and create an MCP token under **MCP access**. Send the token as an `Authorization: Bearer` header in your MCP client config:
 
 ```json
 {
   "mcpServers": {
     "janut-simulator": {
-      "url": "https://janut-simulator.vercel.app/api/mcp"
+      "url": "https://janut.vercel.app/api/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_MCP_TOKEN"
+      }
     }
   }
 }
 ```
 
-The client discovers OAuth metadata, opens Clerk sign-in, and receives its access token automatically; users do not create or paste personal tokens. OAuth tokens are restricted to the MCP resource and tools act only on the signed-in user's flows. MCP analytics and feedback reporting are disabled. The tools can create, list, load, update, validate, lay out, share, and delete flows. `run_flow` is a dry run and never sends HTTP requests from the server.
+Only the SHA-256 hash of each token is stored. You can revoke a token from the dashboard at any time. Tools act only on the flows of the token owner. They can create, list, load, update, validate, lay out, share, and delete flows. `run_flow` is a dry run and never sends HTTP requests from the server.
 
-For client-specific setup steps, see the public [MCP setup guide](/mcp).
+For setup steps, see the public [MCP setup guide](/mcp).
 
 ## AI-generated simulations
 
@@ -118,13 +156,16 @@ You can ask an AI to write a simulation as JSON. See `AI_SIMULATION_FORMAT.md` f
 
 ## Project structure
 
+- `src/app` - Next.js routes, layouts, API handlers, sitemap, robots
 - `src/components` - UI components
+- `src/screens` - page components (one folder per area)
 - `src/store` - Zustand stores
-- `src/lib` - shared helpers
+- `src/lib` - shared helpers and server data helpers
 - `src/engine` - simulation and video recording
 - `src/data` - templates and SEO page list
-- `scripts` - build scripts
+- `prisma` - Prisma schema and migrations
 - `public` - static assets
+- `tests` - test files
 
 ## License
 

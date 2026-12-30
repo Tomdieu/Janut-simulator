@@ -2,12 +2,14 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { createMcpServer } from '../api/mcp';
+import { createMcpServer } from '../src/lib/mcp/server';
 import {
-  getClerkAuthorizationServer,
-  getMcpOAuthChallenge,
-  isPublicMcpRequest,
+  authorizationServerMetadata,
+  getMcpAuthChallenge,
+  isValidRedirectUri,
   MCP_RESOURCE_URL,
+  protectedResourceMetadata,
+  verifyPkceS256,
 } from '../src/lib/mcp/oauth';
 
 function getTextContent(content: unknown): string {
@@ -20,29 +22,43 @@ function getTextContent(content: unknown): string {
     .join('\n');
 }
 
-test('OAuth metadata uses the Clerk instance host from its publishable key', () => {
-  assert.equal(
-    getClerkAuthorizationServer('pk_test_Y2xlcmsuZXhhbXBsZS5jb20k'),
-    'https://clerk.example.com',
+test('MCP bearer challenges point clients to the OAuth metadata and describe token errors', () => {
+  const challenge = getMcpAuthChallenge();
+  assert.match(challenge, /^Bearer realm="janut-simulator"/);
+  assert.match(
+    challenge,
+    /resource_metadata="https:\/\/janut\.vercel\.app\/\.well-known\/oauth-protected-resource"/,
   );
-  assert.match(getMcpOAuthChallenge(), /scope="openid"/);
-  assert.match(getMcpOAuthChallenge('invalid_token'), /error="invalid_token"/);
-  assert.throws(() => getClerkAuthorizationServer('not-a-publishable-key'));
-  assert.equal(MCP_RESOURCE_URL, 'https://janut-simulator.vercel.app/api/mcp');
+  assert.match(getMcpAuthChallenge('invalid_token'), /error="invalid_token"/);
+  assert.equal(MCP_RESOURCE_URL, 'https://janut.vercel.app/api/mcp');
 });
 
-test('MCP initialization and tool discovery are public, but tool calls require OAuth', () => {
-  assert.equal(isPublicMcpRequest({ jsonrpc: '2.0', method: 'initialize' }), true);
-  assert.equal(isPublicMcpRequest({ jsonrpc: '2.0', method: 'tools/list' }), true);
-  assert.equal(isPublicMcpRequest({ jsonrpc: '2.0', method: 'tools/call' }), false);
-  assert.equal(
-    isPublicMcpRequest([
-      { jsonrpc: '2.0', method: 'initialize' },
-      { jsonrpc: '2.0', method: 'tools/call' },
-    ]),
-    false,
-  );
-  assert.equal(isPublicMcpRequest(undefined), false);
+test('MCP OAuth metadata advertises the resource, issuer, PKCE, and registration', () => {
+  const resource = protectedResourceMetadata();
+  assert.equal(resource.resource, 'https://janut.vercel.app/api/mcp');
+  assert.deepEqual(resource.authorization_servers, ['https://janut.vercel.app']);
+
+  const server = authorizationServerMetadata();
+  assert.equal(server.issuer, 'https://janut.vercel.app');
+  assert.equal(server.authorization_endpoint, 'https://janut.vercel.app/oauth/authorize');
+  assert.equal(server.token_endpoint, 'https://janut.vercel.app/api/oauth/token');
+  assert.equal(server.registration_endpoint, 'https://janut.vercel.app/api/oauth/register');
+  assert.deepEqual(server.code_challenge_methods_supported, ['S256']);
+  assert.ok(server.token_endpoint_auth_methods_supported.includes('none'));
+});
+
+test('OAuth redirect URIs must be https or localhost, and PKCE uses S256', () => {
+  assert.equal(isValidRedirectUri('https://claude.ai/api/mcp/auth_callback'), true);
+  assert.equal(isValidRedirectUri('http://localhost:1455/callback'), true);
+  assert.equal(isValidRedirectUri('http://127.0.0.1:3000/cb'), true);
+  assert.equal(isValidRedirectUri('http://example.com/cb'), false);
+  assert.equal(isValidRedirectUri('https://example.com/cb#frag'), false);
+
+  // RFC 7636 test vector.
+  const verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+  const challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
+  assert.equal(verifyPkceS256(verifier, challenge), true);
+  assert.equal(verifyPkceS256('wrong-verifier', challenge), false);
 });
 
 test('MCP server negotiates the protocol and exposes its flow tools', async () => {

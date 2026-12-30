@@ -18,8 +18,8 @@ import {
   HttpRequestNode,
   HttpResponseFormat,
 } from '../types/flow';
-import { ExprContext, interpolateTemplate, isValidVariableName } from './expression.js';
-import { getHttpCredential } from '../lib/credentials.js';
+import { ExprContext, interpolateTemplate, isValidVariableName } from './expression';
+import { getHttpCredential } from '../lib/credentials';
 
 export const DEFAULT_HTTP_TIMEOUT_MS = 10000;
 export const MIN_HTTP_TIMEOUT_MS = 1000;

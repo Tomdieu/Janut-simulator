@@ -1,5 +1,7 @@
+'use client';
+
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useRouter } from 'next/navigation';
 import { ChevronDown, LayoutDashboard, LogOut, ShieldCheck } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 
@@ -11,7 +13,7 @@ interface UserMenuProps {
 /** The signed-in user menu. Used in every header of the app. */
 export const UserMenu: React.FC<UserMenuProps> = ({ compact = false }) => {
   const { currentUser, isAuthenticated, logout } = useAuthStore();
-  const navigate = useNavigate();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -80,7 +82,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({ compact = false }) => {
             role="menuitem"
             onClick={() => {
               setOpen(false);
-              navigate('/dashboard');
+              router.push('/dashboard');
             }}
             className="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-md text-[13px] text-ink hover:bg-inset transition-colors text-left"
           >
@@ -93,7 +95,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({ compact = false }) => {
               role="menuitem"
               onClick={() => {
                 setOpen(false);
-                navigate('/admin');
+                router.push('/admin');
               }}
               className="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-md text-[13px] text-ink hover:bg-inset transition-colors text-left"
             >
@@ -106,7 +108,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({ compact = false }) => {
             role="menuitem"
             onClick={() => {
               setOpen(false);
-              navigate('/simulator');
+              router.push('/simulator');
             }}
             className="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-md text-[13px] text-ink hover:bg-inset transition-colors text-left"
           >

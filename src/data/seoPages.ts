@@ -22,7 +22,7 @@ export interface SeoPage {
 }
 
 export const SITE_NAME = 'Janut Simulator';
-export const SITE_URL = 'https://janut-simulator.vercel.app';
+export const SITE_URL = 'https://janut.vercel.app';
 export const AUTHOR_NAME = 'Tomdieu Ivan';
 export const AUTHOR_SITE_URL = 'https://ivantomdieu.vercel.app/';
 export const REPO_URL = 'https://github.com/Tomdieu/Janut-simulator';
@@ -64,7 +64,7 @@ export const SEO_PAGES: SeoPage[] = [
     path: '/mcp',
     title: 'Connect Janut Simulator to an AI Agent — MCP Setup',
     description:
-      'Configure Janut Simulator as a remote MCP server in AI agents such as Claude Code, VS Code, and compatible MCP clients. Sign in with OAuth; no manual token is needed.',
+      'Connect Janut Simulator as a remote MCP server in AI agents such as Claude Code, Cursor, and VS Code. Create a bearer token in the dashboard and let your agent build, validate, and run flow models.',
     changeFrequency: 'monthly',
     priority: 0.7,
     robots: 'index, follow',

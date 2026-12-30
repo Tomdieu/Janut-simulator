@@ -1,54 +1,42 @@
-import { env } from 'node:process';
-import { createClerkClient } from '@clerk/backend';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { MCP_RESOURCE_URL } from './oauth.js';
+import { createHash } from 'node:crypto';
+import { prisma } from '../prisma';
 
-let adminClient: SupabaseClient | null = null;
-let clerkClient: ReturnType<typeof createClerkClient> | null = null;
-
-export function getMcpAdminClient(): SupabaseClient {
-  if (adminClient) return adminClient;
-
-  const url = env.SUPABASE_URL;
-  const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceRoleKey) {
-    throw new Error('MCP requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.');
-  }
-
-  adminClient = createClient(url, serviceRoleKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-  return adminClient;
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
 }
 
-function getClerkClient() {
-  if (clerkClient) return clerkClient;
-  const secretKey = env.CLERK_SECRET_KEY;
-  const publishableKey = env.CLERK_PUBLISHABLE_KEY || env.VITE_CLERK_PUBLISHABLE_KEY;
-  if (!secretKey || !publishableKey) {
-    throw new Error(
-      'MCP OAuth requires CLERK_SECRET_KEY and CLERK_PUBLISHABLE_KEY or VITE_CLERK_PUBLISHABLE_KEY.',
-    );
+/**
+ * Verify an MCP bearer token. Accepts a personal token from the dashboard or
+ * an OAuth access token issued to an MCP client. Only SHA-256 hashes are stored.
+ * Returns the owner user id, or null when the token is unknown, expired, or revoked.
+ */
+export async function authenticateMcpToken(token: string): Promise<string | null> {
+  if (!token) return null;
+  const tokenHash = hashToken(token);
+
+  const personal = await prisma.mcpApiToken.findFirst({
+    where: { tokenHash, revokedAt: null },
+  });
+  if (personal) {
+    await prisma.mcpApiToken.update({
+      where: { id: personal.id },
+      data: { lastUsedAt: new Date() },
+    });
+    return personal.userId;
   }
 
-  clerkClient = createClerkClient({
-    secretKey,
-    publishableKey,
-    telemetry: { disabled: true },
+  const oauth = await prisma.mcpOAuthToken.findFirst({
+    where: {
+      accessTokenHash: tokenHash,
+      revokedAt: null,
+      accessExpiresAt: { gt: new Date() },
+    },
   });
-  return clerkClient;
-}
+  if (!oauth) return null;
 
-export async function authenticateMcpOAuthToken(token: string): Promise<string | null> {
-  const request = new Request(MCP_RESOURCE_URL, {
-    headers: { Authorization: `Bearer ${token}` },
+  await prisma.mcpOAuthToken.update({
+    where: { id: oauth.id },
+    data: { lastUsedAt: new Date() },
   });
-  const result = await getClerkClient().authenticateRequest(request, {
-    acceptsToken: 'oauth_token',
-    audience: MCP_RESOURCE_URL,
-  });
-  if (!result.isAuthenticated) return null;
-
-  const auth = result.toAuth();
-  return auth.userId;
+  return oauth.userId;
 }

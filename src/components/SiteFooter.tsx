@@ -1,5 +1,7 @@
+'use client';
+
 import React from 'react';
-import { Link } from 'react-router-dom';
+import Link from 'next/link';
 import { Layers } from 'lucide-react';
 
 /** Shared footer for all public pages (no pricing/subscription links yet). */
@@ -15,25 +17,25 @@ export const SiteFooter: React.FC = () => {
           aria-label="Footer"
           className="flex flex-wrap items-center gap-x-5 gap-y-2"
         >
-          <Link to="/docs" className="hover:text-ink transition-colors">
+          <Link href="/docs" className="hover:text-ink transition-colors">
             Docs
           </Link>
-          <Link to="/mcp" className="hover:text-ink transition-colors">
+          <Link href="/mcp" className="hover:text-ink transition-colors">
             MCP setup
           </Link>
-          <Link to="/about" className="hover:text-ink transition-colors">
+          <Link href="/about" className="hover:text-ink transition-colors">
             About
           </Link>
-          <Link to="/faq" className="hover:text-ink transition-colors">
+          <Link href="/faq" className="hover:text-ink transition-colors">
             FAQ
           </Link>
-          <Link to="/contact" className="hover:text-ink transition-colors">
+          <Link href="/contact" className="hover:text-ink transition-colors">
             Contact
           </Link>
-          <Link to="/privacy" className="hover:text-ink transition-colors">
+          <Link href="/privacy" className="hover:text-ink transition-colors">
             Privacy
           </Link>
-          <Link to="/terms" className="hover:text-ink transition-colors">
+          <Link href="/terms" className="hover:text-ink transition-colors">
             Terms
           </Link>
         </nav>

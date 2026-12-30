@@ -3,7 +3,7 @@
  *
  * A scene only holds a credential reference (a name). The secret itself lives
  * in sessionStorage, so it never enters the scene JSON, localStorage, a share
- * link, Supabase, or execution logs.
+ * link, the database, or execution logs.
  */
 
 const STORAGE_PREFIX = 'janut.http_credential.';

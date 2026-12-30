@@ -1,11 +1,11 @@
 import posthog from 'posthog-js';
 
-const posthogToken = import.meta.env.VITE_POSTHOG_PROJECT_TOKEN as string | undefined;
-const posthogHost = import.meta.env.VITE_POSTHOG_HOST as string | undefined;
+const posthogToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
+const posthogHost = process.env.NEXT_PUBLIC_POSTHOG_HOST;
 
 export const isPostHogConfigured = Boolean(posthogToken && posthogHost);
 
-if (isPostHogConfigured) {
+if (typeof window !== 'undefined' && isPostHogConfigured) {
   posthog.init(posthogToken as string, {
     api_host: posthogHost,
     defaults: '2026-01-30',
@@ -14,13 +14,13 @@ if (isPostHogConfigured) {
     // Structured logs via posthog.logger (console autocapture stays off: only lines added through lib/logger are exported)
     logs: {
       serviceName: 'janut-simulator-web',
-      environment: import.meta.env.MODE,
+      environment: process.env.NODE_ENV,
     },
   });
-} else if (import.meta.env.DEV) {
+} else if (typeof window !== 'undefined' && process.env.NODE_ENV === 'development') {
   const missing = [
-    !posthogToken && 'VITE_POSTHOG_PROJECT_TOKEN',
-    !posthogHost && 'VITE_POSTHOG_HOST',
+    !posthogToken && 'NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN',
+    !posthogHost && 'NEXT_PUBLIC_POSTHOG_HOST',
   ].filter(Boolean);
   console.warn(
     `PostHog is not configured (${missing.join(', ')} missing). Analytics events will be skipped until configured.`

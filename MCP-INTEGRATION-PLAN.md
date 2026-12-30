@@ -53,7 +53,7 @@ Both installed via `npm install --legacy-peer-deps @modelcontextprotocol/sdk@1.3
 | `SUPABASE_URL` | Supabase project URL for server-side MCP data access |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase key used for owner-filtered MCP operations |
 | `CLERK_AUTHORIZED_PARTIES` | Allowed origins for Clerk session tokens |
-| `SITE_URL` | Your Vercel domain (e.g., `https://janut-simulator.vercel.app`) |
+| `SITE_URL` | Your Vercel domain (e.g., `https://janut.vercel.app`) |
 
 Do NOT expose these as `VITE_*` client variables.
 
@@ -217,7 +217,7 @@ This ensures AI assists, but the human remains in control of the canvas.
 
 ## 10. What Success Looks Like
 
-- AI client can connect to `https://janut-simulator.vercel.app/api/mcp`
+- AI client can connect to `https://janut.vercel.app/api/mcp`
 - User generates a random MCP token from the dashboard
 - AI can validate, create, get, list, update, layout, dry-run, share, and delete flows
 - AI-created scenes appear in the user's dashboard, openable in the simulator

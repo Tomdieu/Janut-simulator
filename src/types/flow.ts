@@ -288,7 +288,7 @@ export interface Scene {
   ownerId?: string;
   ownerName?: string;
   isPublicTemplate?: boolean;
-  /** True when the owner published a short public link stored in Supabase. */
+  /** True when the owner published a short public link stored in the database. */
   isPublicShare?: boolean;
   /** Short slug used in public share links (`/simulator?share=<slug>`). */
   shareSlug?: string;

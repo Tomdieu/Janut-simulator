@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { Scene, FlowchartType } from '../types/flow';
 import { TEMPLATES } from '../data/defaultTemplates';
 import type { User } from './useAuthStore';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { apiFetch } from '../lib/apiClient';
 import posthog, { isPostHogConfigured } from '../lib/posthog';
 import { appLogger } from '../lib/logger';
 import { createSimulationId } from '../lib/simulationId';
@@ -231,89 +231,14 @@ function persistSimulations(simulations: Scene[]): void {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Cloud rows (Supabase)
-// ---------------------------------------------------------------------------
-interface SimulationRow {
-  id: string;
-  owner_id: string;
-  title: string;
-  subtitle: string | null;
-  description: string | null;
-  category: string | null;
-  flowchart_type: string | null;
-  data: Scene | null;
-  is_public: boolean | null;
-  share_slug: string | null;
-  updated_at?: string | null;
-}
-
-function rowToScene(row: SimulationRow): Scene {
-  const data = (row.data || {}) as Partial<Scene>;
-  return {
-    ...(data as Scene),
-    id: row.id,
-    title: row.title || data.title || 'Untitled Flowchart',
-    subtitle: row.subtitle ?? data.subtitle ?? '',
-    description: row.description ?? data.description ?? '',
-    category: row.category ?? data.category ?? 'Custom',
-    flowchartType: (row.flowchart_type as FlowchartType) || data.flowchartType || 'process',
-    ownerId: row.owner_id,
-    ownerName: data.ownerName,
-    isPublicTemplate: false,
-    isPublicShare: Boolean(row.is_public),
-    shareSlug: row.share_slug || undefined,
-    updatedAt: row.updated_at ?? data.updatedAt,
-    nodes: Array.isArray(data.nodes) ? data.nodes : [],
-    edges: Array.isArray(data.edges) ? data.edges : [],
-  };
-}
-
-function sceneToRow(scene: Scene, ownerId: string) {
-  return {
-    id: scene.id,
-    owner_id: ownerId,
-    title: scene.title,
-    subtitle: scene.subtitle ?? null,
-    description: scene.description ?? null,
-    category: scene.category ?? null,
-    flowchart_type: scene.flowchartType || 'process',
-    data: scene,
-  };
-}
-
-function makeShareSlug(): string {
-  const alphabet = 'abcdefghijkmnpqrstuvwxyz23456789';
-  const bytes = new Uint8Array(10);
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
-  }
-  let slug = '';
-  for (let i = 0; i < bytes.length; i += 1) slug += alphabet[bytes[i] % alphabet.length];
-  return slug;
-}
-
 /** Reads a public shared model by its short link slug. Works without an account. */
 export async function fetchPublicSimulationBySlug(slug: string): Promise<Scene | null> {
-  if (!isSupabaseConfigured || !slug) return null;
+  if (!slug) return null;
   try {
-    const { data, error } = await supabase
-      .from('simulations')
-      .select('*')
-      .eq('share_slug', slug)
-      .eq('is_public', true)
-      .maybeSingle();
-    if (error) {
-      console.warn('Could not load shared simulation:', error.message);
-      if (isPostHogConfigured) posthog.captureException(error, { context: 'load_shared_simulation', slug });
-      return null;
-    }
-    if (!data) return null;
-    const scene = rowToScene(data as SimulationRow);
+    const result = await apiFetch<{ scene: Scene | null }>(`/api/share/${encodeURIComponent(slug)}`);
+    if (!result.scene) return null;
     // A shared link gives a read-only copy. The owner can still edit it after sign-in.
-    return { ...scene, isPublicTemplate: false };
+    return { ...result.scene, isPublicTemplate: false };
   } catch (err) {
     console.warn('Could not load shared simulation:', err);
     if (isPostHogConfigured) posthog.captureException(err, { context: 'load_shared_simulation', slug });
@@ -333,7 +258,7 @@ interface SimulationsState {
   clearError: () => void;
   /** Switch between guest mode (null) and cloud mode (user id). */
   syncForUser: (userId: string | null) => void;
-  /** Load the signed-in user's simulations from Supabase. */
+  /** Load the signed-in user's simulations from the database. */
   loadForUser: (userId: string) => Promise<void>;
   getUserSimulations: (userId: string) => Scene[];
   getSimulationById: (id: string) => Scene | undefined;
@@ -352,47 +277,28 @@ interface SimulationsState {
 export const useSimulationsStore = create<SimulationsState>((set, get) => {
   const persistScene = (scene: SceneWithTimestamp) => {
     const ownerId = activeUserId && scene.ownerId === activeUserId ? activeUserId : null;
-    if (ownerId && isSupabaseConfigured) {
+    if (ownerId) {
       const previousSave = pendingSavesByScene.get(scene.id) || Promise.resolve();
       const nextSave = previousSave
         .catch(() => undefined)
         .then(async () => {
           const expectedUpdatedAt = lastPersistedAtByScene.get(scene.id);
-          let savedAt: string | null;
-
-          if (expectedUpdatedAt) {
-            const { data, error } = await supabase
-              .from('simulations')
-              .update(sceneToRow(scene, ownerId))
-              .eq('id', scene.id)
-              .eq('owner_id', ownerId)
-              .eq('updated_at', expectedUpdatedAt)
-              .select('updated_at')
-              .maybeSingle();
-            if (error) throw error;
-            savedAt = data?.updated_at ?? null;
-          } else {
-            const { data, error } = await supabase
-              .from('simulations')
-              .insert(sceneToRow(scene, ownerId))
-              .select('updated_at')
-              .maybeSingle();
-            if (error) throw error;
-            savedAt = data?.updated_at ?? null;
-          }
-
-          if (!savedAt) {
+          const result = await apiFetch<{ updatedAt: string | null }>('/api/simulations', {
+            method: 'POST',
+            body: JSON.stringify({ scene, expectedUpdatedAt }),
+          });
+          if (!result.updatedAt) {
             const message =
               'This simulation changed elsewhere and was not overwritten. Reload the page to get the latest saved version before editing.';
             console.warn(message, { sceneId: scene.id });
             set({ error: message });
             return;
           }
-          lastPersistedAtByScene.set(scene.id, savedAt);
+          lastPersistedAtByScene.set(scene.id, result.updatedAt);
         })
         .catch((error: unknown) => {
           const message = error instanceof Error ? error.message : 'Unknown save error.';
-          console.warn('Could not save simulation to Supabase:', message);
+          console.warn('Could not save simulation:', message);
           if (isPostHogConfigured) posthog.captureException(error, { context: 'save_simulation' });
           set({ error: `Could not save simulation: ${message}` });
         });
@@ -431,32 +337,19 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
 
     loadForUser: async (userId: string) => {
       activeUserId = userId;
-      if (!isSupabaseConfigured) {
-        set({ simulations: [], loading: false });
-        return;
-      }
       set({ loading: true, error: null });
       try {
-        const { data, error } = await supabase
-          .from('simulations')
-          .select('*')
-          .eq('owner_id', userId)
-          .order('updated_at', { ascending: false });
-        if (error) {
-          console.warn('Could not load simulations from Supabase:', error.message);
-          if (isPostHogConfigured) posthog.captureException(error, { context: 'load_simulations', user_id: userId });
-          set({ loading: false, error: error.message });
-          return;
-        }
-        const rows = (data || []) as SimulationRow[];
-        rows.forEach((row) => {
-          if (row.updated_at) lastPersistedAtByScene.set(row.id, row.updated_at);
+        const result = await apiFetch<{ scenes: Scene[] }>('/api/simulations');
+        const scenes = result.scenes || [];
+        scenes.forEach((scene) => {
+          if (scene.updatedAt) lastPersistedAtByScene.set(scene.id, scene.updatedAt);
         });
-        set({ simulations: rows.map(rowToScene), loading: false });
+        set({ simulations: scenes, loading: false });
       } catch (err) {
-        console.warn('Could not load simulations from Supabase:', err);
+        const message = err instanceof Error ? err.message : 'Cannot reach the server.';
+        console.warn('Could not load simulations:', message);
         if (isPostHogConfigured) posthog.captureException(err, { context: 'load_simulations', user_id: userId });
-        set({ loading: false, error: 'Cannot reach the server. Check your internet connection.' });
+        set({ loading: false, error: message });
       }
     },
 
@@ -517,17 +410,17 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
         });
       }
 
-      if (activeUserId && isSupabaseConfigured && target.ownerId === activeUserId) {
+      if (activeUserId && target.ownerId === activeUserId) {
         void (async () => {
-          const { error } = await supabase
-            .from('simulations')
-            .delete()
-            .eq('id', simulationId)
-            .eq('owner_id', activeUserId as string);
-          if (error) {
-            console.warn('Could not delete simulation from Supabase:', error.message);
+          try {
+            await apiFetch(`/api/simulations/${encodeURIComponent(simulationId)}`, {
+              method: 'DELETE',
+            });
+          } catch (error) {
+            const message = error instanceof Error ? error.message : 'Could not delete simulation.';
+            console.warn('Could not delete simulation:', message);
             if (isPostHogConfigured) posthog.captureException(error, { context: 'delete_simulation', simulation_id: simulationId });
-            set({ error: error.message });
+            set({ error: message });
           }
         })();
       } else {
@@ -623,101 +516,44 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
     },
 
     createShareLink: async (scene: Scene) => {
-      if (!isSupabaseConfigured) {
-        return { success: false, error: 'Supabase is not configured for this build.' };
-      }
       if (!activeUserId || scene.ownerId !== activeUserId) {
         return { success: false, error: 'Sign in as the owner to create a public link.' };
       }
 
-      const ownerId = activeUserId;
       try {
         await pendingSavesByScene.get(scene.id);
         const expectedUpdatedAt = lastPersistedAtByScene.get(scene.id);
-        let savedAt: string | null;
-        if (expectedUpdatedAt) {
-          const { data, error } = await supabase
-            .from('simulations')
-            .update(sceneToRow(scene, ownerId))
-            .eq('id', scene.id)
-            .eq('owner_id', ownerId)
-            .eq('updated_at', expectedUpdatedAt)
-            .select('updated_at')
-            .maybeSingle();
-          if (error) {
-            if (isPostHogConfigured) posthog.captureException(error, { context: 'publish_share_link', scene_id: scene.id });
-            return { success: false, error: error.message };
+        const result = await apiFetch<{ success: boolean; slug?: string; updatedAt?: string | null }>(
+          `/api/simulations/${encodeURIComponent(scene.id)}/share`,
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              action: 'publish',
+              scene,
+              expectedUpdatedAt,
+              slug: scene.shareSlug,
+            }),
           }
-          savedAt = data?.updated_at ?? null;
-        } else {
-          const { data, error } = await supabase
-            .from('simulations')
-            .insert(sceneToRow(scene, ownerId))
-            .select('updated_at')
-            .maybeSingle();
-          if (error) {
-            if (isPostHogConfigured) posthog.captureException(error, { context: 'publish_share_link', scene_id: scene.id });
-            return { success: false, error: error.message };
-          }
-          savedAt = data?.updated_at ?? null;
+        );
+        if (!result.success || !result.slug) {
+          return { success: false, error: 'Could not create the public link.' };
         }
-        if (!savedAt) {
-          return {
-            success: false,
-            error: 'This simulation changed elsewhere. Reload it before publishing the share link.',
-          };
+        if (result.updatedAt) lastPersistedAtByScene.set(scene.id, result.updatedAt);
+        const slug = result.slug;
+        const all = get().simulations;
+        const next = all.map((s) =>
+          s.id === scene.id ? { ...s, isPublicShare: true, shareSlug: slug } : s
+        );
+        set({ simulations: next });
+        if (isPostHogConfigured) {
+          posthog.capture('share_link_published', {
+            scene_id: scene.id,
+            flowchart_type: scene.flowchartType,
+            node_count: scene.nodes.length,
+            edge_count: scene.edges.length,
+          });
         }
-        lastPersistedAtByScene.set(scene.id, savedAt);
-
-        for (let attempt = 0; attempt < 4; attempt += 1) {
-          const slug = scene.shareSlug || makeShareSlug();
-          const currentVersion = lastPersistedAtByScene.get(scene.id);
-          if (!currentVersion) {
-            return { success: false, error: 'Reload this simulation before publishing its share link.' };
-          }
-          const { data, error } = await supabase
-            .from('simulations')
-            .update({ is_public: true, share_slug: slug })
-            .eq('id', scene.id)
-            .eq('owner_id', ownerId)
-            .eq('updated_at', currentVersion)
-            .select('updated_at')
-            .maybeSingle();
-          if (!error && data?.updated_at) {
-            lastPersistedAtByScene.set(scene.id, data.updated_at);
-            const all = get().simulations;
-            const next = all.map((s) =>
-              s.id === scene.id ? { ...s, isPublicShare: true, shareSlug: slug } : s
-            );
-            set({ simulations: next });
-            appLogger.info('share link published', {
-              scene_id: scene.id,
-              attempts: attempt + 1,
-            });
-            if (isPostHogConfigured) {
-              posthog.capture('share_link_published', {
-                scene_id: scene.id,
-                flowchart_type: scene.flowchartType,
-                node_count: scene.nodes.length,
-                edge_count: scene.edges.length,
-              });
-            }
-            return { success: true, slug };
-          }
-          if (!error) {
-            return {
-              success: false,
-              error: 'This simulation changed elsewhere. Reload it before publishing the share link.',
-            };
-          }
-          // Unique conflict on the slug: try a new one.
-          if (!error.message.toLowerCase().includes('duplicate')) {
-            if (isPostHogConfigured) posthog.captureException(error, { context: 'publish_share_link', scene_id: scene.id });
-            return { success: false, error: error.message };
-          }
-        }
-        appLogger.warn('share link slug generation exhausted retries', { scene_id: scene.id });
-        return { success: false, error: 'Could not generate a unique link. Try again.' };
+        return { success: true, slug };
       } catch (err) {
         if (isPostHogConfigured) posthog.captureException(err, { context: 'publish_share_link', scene_id: scene.id });
         return {
@@ -728,7 +564,7 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
     },
 
     unpublishSimulation: async (sceneId: string) => {
-      if (!isSupabaseConfigured || !activeUserId) {
+      if (!activeUserId) {
         return { success: false, error: 'Sign in to change public links.' };
       }
       try {
@@ -737,25 +573,17 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
         if (!expectedUpdatedAt) {
           return { success: false, error: 'Reload this simulation before removing its share link.' };
         }
-        const { data, error } = await supabase
-          .from('simulations')
-          .update({ is_public: false, share_slug: null })
-          .eq('id', sceneId)
-          .eq('owner_id', activeUserId)
-          .eq('updated_at', expectedUpdatedAt)
-          .select('updated_at')
-          .maybeSingle();
-        if (error) {
-          if (isPostHogConfigured) posthog.captureException(error, { context: 'unpublish_share_link', scene_id: sceneId });
-          return { success: false, error: error.message };
+        const result = await apiFetch<{ success: boolean; updatedAt?: string | null }>(
+          `/api/simulations/${encodeURIComponent(sceneId)}/share`,
+          {
+            method: 'POST',
+            body: JSON.stringify({ action: 'unpublish', expectedUpdatedAt }),
+          }
+        );
+        if (!result.success) {
+          return { success: false, error: 'Could not remove the public link.' };
         }
-        if (!data?.updated_at) {
-          return {
-            success: false,
-            error: 'This simulation changed elsewhere. Reload it before removing its share link.',
-          };
-        }
-        lastPersistedAtByScene.set(sceneId, data.updated_at);
+        if (result.updatedAt) lastPersistedAtByScene.set(sceneId, result.updatedAt);
         const next = get().simulations.map((s) =>
           s.id === sceneId ? { ...s, isPublicShare: false, shareSlug: undefined } : s
         );

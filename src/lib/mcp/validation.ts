@@ -1,5 +1,5 @@
-import { validateScene } from '../sceneValidation.js';
-import { SimulationCompiler } from '../../engine/simulationEngine.js';
+import { validateScene } from '../sceneValidation';
+import { SimulationCompiler } from '../../engine/simulationEngine';
 import type { Scene } from '../../types/flow';
 
 /**

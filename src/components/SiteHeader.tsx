@@ -1,5 +1,8 @@
+'use client';
+
 import React from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
 import { ArrowRight, LogIn, UserPlus } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 import { UserMenu } from './UserMenu';
@@ -23,17 +26,17 @@ const NAV_LINKS: Array<{ id: Section; label: string; to: string }> = [
 /** Shared header for all public pages. The simulator workspace has its own toolbar. */
 export const SiteHeader: React.FC<SiteHeaderProps> = ({ active = 'home', onOpenAuthModal }) => {
   const { currentUser, isAuthenticated } = useAuthStore();
-  const location = useLocation();
-  const navigate = useNavigate();
+  const pathname = usePathname();
+  const router = useRouter();
 
   const handleExamples = () => {
     const scrollToExamples = () => {
       document.getElementById('examples')?.scrollIntoView({ behavior: 'smooth' });
     };
-    if (location.pathname === '/') {
+    if (pathname === '/') {
       scrollToExamples();
     } else {
-      navigate('/');
+      router.push('/');
       setTimeout(scrollToExamples, 150);
     }
   };
@@ -41,7 +44,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({ active = 'home', onOpenA
   return (
     <header className="sticky top-0 z-40 bg-panel/90 backdrop-blur-md border-b border-line">
       <div className="max-w-6xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
-        <Link to="/" className="flex items-center gap-2.5 text-left shrink-0">
+        <Link href="/" className="flex items-center gap-2.5 text-left shrink-0">
           <span className="w-6 h-6 rounded-[6px] bg-ink text-white flex items-center justify-center">
             <svg width="14" height="14" viewBox="0 0 12 12" fill="none" aria-hidden="true">
               <rect x="1" y="1.5" width="4" height="4" rx="0.75" fill="currentColor" />
@@ -59,7 +62,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({ active = 'home', onOpenA
           {NAV_LINKS.map((item) => (
             <Link
               key={item.id}
-              to={item.to}
+              href={item.to}
               className={`hover:text-ink transition-colors ${
                 active === item.id ? 'text-ink font-medium' : ''
               }`}
@@ -75,7 +78,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({ active = 'home', onOpenA
         <div className="flex items-center gap-2">
           {isAuthenticated && currentUser ? (
             <>
-              <Link to="/simulator" className="ds-btn ds-btn-primary ds-btn-sm">
+              <Link href="/simulator" className="ds-btn ds-btn-primary ds-btn-sm">
                 Open workspace
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>

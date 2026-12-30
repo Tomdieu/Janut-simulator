@@ -43,6 +43,16 @@ export const FAQ_ITEMS: FaqItem[] = [
       'Yes. Every model packs into a share link with an optional step bookmark, and anyone with the link can view it. You can also record a run as a 1080p .webm video and save the file.',
   },
   {
+    question: 'What is a discrete-event flow simulator?',
+    answer:
+      'A discrete-event flow simulator moves tokens through a process one step at a time. At each step it runs the node rule, updates variables, and checks invariants. Janut Simulator adds a visual canvas, an execution trace, and live state panels to this model.',
+  },
+  {
+    question: 'Can an AI agent build or edit a Janut model?',
+    answer:
+      'Yes. Janut Simulator has a remote MCP server at /api/mcp. Create a bearer token in Dashboard → MCP access, add the server to your AI client, and the agent can create, validate, and run your flows. You can also paste AI-written scene JSON into the simulator.',
+  },
+  {
     question: 'Which browsers support Janut Simulator?',
     answer:
       'Janut Simulator runs in current versions of Chrome, Edge, Firefox, and Safari. It needs JavaScript. Video recording uses the browser MediaRecorder API and works best in Chrome and Edge.',

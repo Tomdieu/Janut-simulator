@@ -1,0 +1,99 @@
+# Janut Simulator — full context
+
+Last updated: 2026-12-30
+Site: https://janut.vercel.app
+Source: https://github.com/Tomdieu/Janut-simulator
+Author: Tomdieu Ivan (https://ivantomdieu.vercel.app/)
+
+## What it is
+
+Janut Simulator is a free browser tool that models system logic as a flow diagram. You build actors, branches, loops, and ledgers on a canvas, then step through each token to watch variables and invariants change. It is a diagram and simulation tool, not a video game.
+
+It is made for engineers, analysts, and students who need to show how a process behaves and where it breaks.
+
+## Quick facts
+
+- Price: free, no credit card.
+- Account: optional. Guest work stays in browser storage. Sign in with Google or GitHub to save models and create share links.
+- Platform: web app. Runs in current Chrome, Edge, Firefox, and Safari. Needs JavaScript.
+- Recording: 1080p WebM run recording with the browser MediaRecorder API. Best in Chrome and Edge.
+- Templates: six preset architectures.
+- Sharing: share links with an optional step bookmark.
+- AI agents: remote MCP server at https://janut.vercel.app/api/mcp.
+
+## Features
+
+- Discrete-event simulation with token stepping
+- Live invariants that pass or fail on each step
+- Variables and ledgers with recorded state changes
+- Share links with an optional step bookmark
+- 1080p WebM recording of a full run
+- Six preset architectures
+
+## Pages
+
+- Home: https://janut.vercel.app/
+- Documentation: https://janut.vercel.app/docs
+- MCP setup: https://janut.vercel.app/mcp
+- FAQ: https://janut.vercel.app/faq
+- About: https://janut.vercel.app/about
+- Simulator: https://janut.vercel.app/simulator
+- Contact: https://janut.vercel.app/contact
+- Privacy: https://janut.vercel.app/privacy
+- Terms: https://janut.vercel.app/terms
+
+## FAQ
+
+### What is Janut Simulator?
+
+Janut Simulator is a free browser tool that models system logic as a flow diagram. You build actors, branches, loops, and ledgers on a canvas, then step through each token to watch the numbers change. It is built by Tomdieu Ivan for engineers, analysts, and students who need to see how a process behaves.
+
+### Is Janut Simulator a game?
+
+No. Janut Simulator is a diagram and simulation tool for software and business processes. It is not a video game, and it has no link to titles with similar names, such as Janitor Simulator, Janusz Simulator, or Yandere Simulator.
+
+### Is Janut Simulator free?
+
+Yes. Janut Simulator is free to use and needs no credit card. The model runs in your browser, so no server or backend is required to build and run a simulation.
+
+### Do I need an account to use Janut Simulator?
+
+No. You can build and run a model as a guest, and the work stays in your browser storage. An account saves simulations to your dashboard and lets you open them on another device.
+
+### What can I model with Janut Simulator?
+
+You can model any process that moves state: payment and ledger flows, retries and loops, queues and actors, approval branches, token transfers, and state machines. Six preset architectures are included as starting points.
+
+### How is Janut Simulator different from a flowchart tool?
+
+A flowchart tool draws boxes. Janut Simulator runs them. Each step moves tokens, updates variables, and checks the invariants you wrote, so you see where a process breaks, not only how it looks on the page.
+
+### Can I share or record a run?
+
+Yes. Every model packs into a share link with an optional step bookmark, and anyone with the link can view it. You can also record a run as a 1080p .webm video and save the file.
+
+### What is a discrete-event flow simulator?
+
+A discrete-event flow simulator moves tokens through a process one step at a time. At each step it runs the node rule, updates variables, and checks invariants. Janut Simulator adds a visual canvas, an execution trace, and live state panels to this model.
+
+### Can an AI agent build or edit a Janut model?
+
+Yes. Janut Simulator has a remote MCP server at /api/mcp. Add the endpoint to an MCP client such as ChatGPT, Claude, Claude Code, or Cursor; the client asks you to sign in to Janut and allow access. Manual bearer tokens also work from Dashboard → MCP access. The agent can then create, validate, and run your flows. You can also paste AI-written scene JSON into the simulator.
+
+### Which browsers support Janut Simulator?
+
+Janut Simulator runs in current versions of Chrome, Edge, Firefox, and Safari. It needs JavaScript. Video recording uses the browser MediaRecorder API and works best in Chrome and Edge.
+
+## MCP server
+
+- Endpoint: https://janut.vercel.app/api/mcp
+- Transport: Streamable HTTP
+- Auth: OAuth 2.1 (sign in with Google, GitHub, or email and allow access) for clients such as ChatGPT, Claude, Claude Code, and Cursor. Manual bearer tokens are also accepted; create one in Dashboard → MCP access.
+- OAuth discovery: `https://janut.vercel.app/.well-known/oauth-protected-resource` and `https://janut.vercel.app/.well-known/oauth-authorization-server`.
+- Token storage: only SHA-256 hashes are stored. Access tokens last 1 hour and refresh tokens rotate. Revoke apps or tokens from the dashboard.
+- Tools act only on the flows of the token owner. They can create, list, load, update, validate, lay out, share, and delete flows.
+- `run_flow` is a dry run and never sends HTTP requests from the server.
+
+## AI-generated simulations
+
+You can paste a scene as JSON with the Scene JSON modal or the Generate a simulation with AI modal. The JSON format is described in AI_SIMULATION_FORMAT.md in the repository.

@@ -37,7 +37,7 @@ import {
   executeHttpRequest,
   isSensitiveHeaderName,
   nodeToConfig,
-} from './httpRequest.js';
+} from './httpRequest';
 import {
   buildDecisionExpression,
   coerceVariableValue,
@@ -46,7 +46,7 @@ import {
   isValidVariableName,
   truthy,
   valueToText,
-} from './expression.js';
+} from './expression';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const formatAmount = (n: number) => valueToText(round2(n));

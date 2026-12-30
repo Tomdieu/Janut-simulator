@@ -1,23 +1,24 @@
 # Janut Simulator
 
-> Janut Simulator is a free browser tool that models system logic as a flow diagram. Build actors, branches, loops, and ledgers on a canvas, then step through each token to watch variables and invariants change. It runs in the browser, needs no backend, and is made by Tomdieu Ivan.
+> Janut Simulator is a free browser tool that models system logic as a flow diagram. Build actors, branches, loops, and ledgers on a canvas, then step through each token to watch variables and invariants change. It runs in the browser, an account is optional for saving and sharing, and it is made by Tomdieu Ivan.
 
 Janut Simulator is a diagram and simulation tool for software and business processes. It is not a video game, and it has no link to products with similar names (Janitor Simulator, Janusz Simulator, Yandere Simulator).
 
 - Price: free, no credit card.
-- Account: optional. Guest work stays in browser storage.
+- Account: optional. Guest work stays in browser storage. Sign in with Google or GitHub to save models and create share links.
 - Platform: web app, runs in current Chrome, Edge, Firefox, and Safari. Needs JavaScript.
 - Source code: https://github.com/Tomdieu/Janut-simulator
 
 ## Pages
 
-- [Home](https://janut-simulator.vercel.app/): what the tool does, live examples, and the app itself.
-- [FAQ](https://janut-simulator.vercel.app/faq): what Janut Simulator is, that it is not a game, cost, account, supported browsers, and sharing.
-- [Documentation](https://janut-simulator.vercel.app/docs): user guide for building models, variables, invariants, running, sharing, and video export.
-- [About](https://janut-simulator.vercel.app/about): the maker and the reason for the tool.
-- [Simulator](https://janut-simulator.vercel.app/simulator): the canvas workspace.
-- [Contact](https://janut-simulator.vercel.app/contact): feedback and support.
-- [Privacy](https://janut-simulator.vercel.app/privacy) and [Terms](https://janut-simulator.vercel.app/terms).
+- [Home](https://janut.vercel.app/): what the tool does, live examples, and the app itself.
+- [FAQ](https://janut.vercel.app/faq): what Janut Simulator is, that it is not a game, cost, account, supported browsers, and sharing.
+- [Documentation](https://janut.vercel.app/docs): user guide for building models, variables, invariants, running, sharing, and video export.
+- [MCP setup](https://janut.vercel.app/mcp): connect the remote MCP server to AI agents such as ChatGPT, Claude, Claude Code, Cursor, and VS Code. OAuth sign-in or a bearer token.
+- [About](https://janut.vercel.app/about): the maker and the reason for the tool.
+- [Simulator](https://janut.vercel.app/simulator): the canvas workspace.
+- [Contact](https://janut.vercel.app/contact): feedback and support.
+- [Privacy](https://janut.vercel.app/privacy) and [Terms](https://janut.vercel.app/terms).
 
 ## Features
 
@@ -27,3 +28,8 @@ Janut Simulator is a diagram and simulation tool for software and business proce
 - Share links with an optional step bookmark
 - 1080p WebM recording of a full run
 - Six preset architectures
+- Remote MCP server for AI agents at https://janut.vercel.app/api/mcp with OAuth sign-in and bearer tokens
+
+## Full context
+
+- [Full context file](https://janut.vercel.app/llms-full.txt): all FAQ answers and product facts in one file.
