@@ -11,6 +11,7 @@ import { PaletteToolbar } from './components/panels/PaletteToolbar';
 import { FlowCanvas } from './components/canvas/FlowCanvas';
 import { PlaybackDeck } from './components/panels/PlaybackDeck';
 import { SidebarRight } from './components/panels/SidebarRight';
+import { OnboardingTour } from './components/OnboardingTour';
 import { JsonModal } from './components/modals/JsonModal';
 import { ShareModal } from './components/modals/ShareModal';
 import { AiGenerateModal } from './components/modals/AiGenerateModal';
@@ -1409,6 +1410,14 @@ export default function SimulatorApp() {
         onChangeSpeed={setSpeedMultiplier}
         onStartRecording={handleStartRecording}
         onStopRecording={handleStopRecording}
+      />
+
+      {/* First-run tour: points at real controls, ends on skip or free click */}
+      <OnboardingTour
+        sceneId={scene.id}
+        hasNodes={scene.nodes.length > 0}
+        hasRun={status !== 'idle' || currentStepIndex > 0}
+        enabled={!sharedLoadedNotice && !pendingShareSlug}
       />
 
       {/* Generate with AI Modal */}

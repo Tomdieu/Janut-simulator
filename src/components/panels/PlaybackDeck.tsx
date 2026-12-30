@@ -143,7 +143,7 @@ export const PlaybackDeck: React.FC<PlaybackDeckProps> = ({
           </button>
 
           {isRunning ? (
-            <button onClick={onPause} className="ds-btn ds-btn-primary">
+            <button onClick={onPause} className="ds-btn ds-btn-primary" data-tour="play">
               <Pause className="w-3.5 h-3.5 fill-current" />
               <span>Pause</span>
             </button>
@@ -152,6 +152,7 @@ export const PlaybackDeck: React.FC<PlaybackDeckProps> = ({
               onClick={onPlay}
               disabled={isAtEnd && totalSteps > 0}
               className="ds-btn ds-btn-accent"
+              data-tour="play"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>{isAtEnd && totalSteps > 0 ? 'Completed' : 'Play'}</span>

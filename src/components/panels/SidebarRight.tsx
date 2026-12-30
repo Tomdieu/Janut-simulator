@@ -144,6 +144,9 @@ export const SidebarRight: React.FC<SidebarRightProps> = ({
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
+                data-tour={
+                  tab.id === 'entities' ? 'state-tab' : tab.id === 'invariants' ? 'asserts-tab' : undefined
+                }
                 className={`relative px-2.5 text-[12px] font-medium transition-colors ${
                   activeTab === tab.id ? 'text-ink' : 'text-muted hover:text-ink'
                 }`}

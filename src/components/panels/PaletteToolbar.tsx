@@ -115,7 +115,10 @@ export const PaletteToolbar: React.FC<PaletteToolbarProps> = ({
   };
 
   return (
-    <aside className="w-56 border-r border-line bg-panel flex flex-col justify-between py-3 select-none shrink-0 overflow-y-auto">
+    <aside
+      data-tour="palette"
+      className="w-56 border-r border-line bg-panel flex flex-col justify-between py-3 select-none shrink-0 overflow-y-auto"
+    >
       <div>
         <div className="px-4 pb-3 mb-1">
           <div className="text-[13px] font-medium">Palette</div>
