@@ -1,14 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getSessionUser } from '@/lib/session';
-
-async function requireAdmin() {
-  const sessionUser = await getSessionUser();
-  if (!sessionUser) return { error: 'You must sign in.', status: 401 as const };
-  const me = await prisma.user.findUnique({ where: { id: sessionUser.id } });
-  if (!me?.isAdmin) return { error: 'Admin access is required.', status: 403 as const };
-  return { error: null, status: 200 as const };
-}
+import { requireAdmin } from '@/lib/adminAuth';
 
 /** Remove the public link of any simulation (admin only). */
 export async function PATCH(
@@ -16,7 +8,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   const guard = await requireAdmin();
-  if (guard.error) return NextResponse.json({ error: guard.error }, { status: guard.status });
+  if (guard.response) return guard.response;
 
   const { id } = await context.params;
   try {
@@ -40,7 +32,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   const guard = await requireAdmin();
-  if (guard.error) return NextResponse.json({ error: guard.error }, { status: guard.status });
+  if (guard.response) return guard.response;
 
   const { id } = await context.params;
   try {
