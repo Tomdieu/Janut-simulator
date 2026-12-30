@@ -3,6 +3,8 @@ import Script from 'next/script';
 import '../index.css';
 import { ClientProviders } from '@/components/ClientProviders';
 import { SITE_NAME, SITE_URL } from '@/data/seoPages';
+import { SpeedInsights } from "@vercel/speed-insights/next"
+import { Analytics } from "@vercel/analytics/next"
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -57,6 +59,7 @@ gtag("js", new Date());`}
       </head>
       <body className="bg-panel text-ink antialiased" suppressHydrationWarning>
         <ClientProviders>{children}</ClientProviders>
+        
       </body>
     </html>
   );

@@ -292,6 +292,8 @@ export interface Scene {
   isPublicShare?: boolean;
   /** Short slug used in public share links (`/simulator?share=<slug>`). */
   shareSlug?: string;
+  /** Id of the source scene this scene was forked from. */
+  forkedFromId?: string;
   /** ISO timestamp of the last save. */
   updatedAt?: string;
   swimlanes?: Swimlane[];

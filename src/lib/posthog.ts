@@ -9,6 +9,7 @@ if (typeof window !== 'undefined' && isPostHogConfigured) {
   posthog.init(posthogToken as string, {
     api_host: posthogHost,
     defaults: '2026-01-30',
+    save_campaign_params: true,
     // Global handler: captures uncaught errors and unhandled promise rejections as $exception events
     capture_exceptions: true,
     // Structured logs via posthog.logger (console autocapture stays off: only lines added through lib/logger are exported)

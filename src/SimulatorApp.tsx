@@ -21,6 +21,7 @@ import { SimulationVideoRecorder } from './engine/videoRecorder';
 import { parseSharedSceneFromLocation } from './utils/shareUtils';
 import { useAuthStore } from './store/useAuthStore';
 import { createSimulationId } from './lib/simulationId';
+import { createForkedScene, findExistingFork } from './lib/forks';
 import { useSimulationsStore, fetchPublicSimulationBySlug } from './store/useSimulationsStore';
 import { CheckCircle2, Sparkles, X, Lock, GitFork, ArrowLeft } from 'lucide-react';
 import posthog, { isPostHogConfigured } from './lib/posthog';
@@ -63,6 +64,7 @@ function createBlankScene(owner?: { id?: string; name?: string }): Scene {
 export default function SimulatorApp() {
   const { currentUser, isAuthenticated, canModifySimulation } = useAuthStore();
   const {
+    simulations,
     getSimulationById,
     saveSimulation,
     error: simulationError,
@@ -102,6 +104,9 @@ export default function SimulatorApp() {
 
   // Fork success notification banner
   const [forkNotice, setForkNotice] = useState<string | null>(null);
+
+  // Fork confirmation dialog. Shows an existing fork when the user made one before.
+  const [forkDialog, setForkDialog] = useState<{ source: Scene; existingFork: Scene | null } | null>(null);
 
   // Auth modal state. The pending action is saved in sessionStorage so it
   // survives the page reload that can follow a sign-in.
@@ -167,6 +172,10 @@ export default function SimulatorApp() {
   // Authorization check for the current user against this simulation scene
   const canModify = canModifySimulation(scene);
 
+  // A fork of this scene that the signed-in user already owns
+  const existingFork =
+    currentUser && !canModify ? findExistingFork(simulations, currentUser.id, scene) : null;
+
   const handleUndoCanvas = useCallback(() => {
     if (!canModify) return;
     undoScene();
@@ -177,37 +186,6 @@ export default function SimulatorApp() {
     redoScene();
   }, [canModify, redoScene]);
 
-
-  // Auto-fork public examples for signed-in users so they can edit them
-  useEffect(() => {
-    if (!isAuthenticated || !currentUser) return;
-    if (scene.ownerId) return;
-    if (scene.category === 'Custom') return;
-    const forked: Scene = {
-      ...JSON.parse(JSON.stringify(scene)),
-      id: createSimulationId('custom', currentUser.id),
-      title: `${scene.title} (My Fork)`,
-      ownerId: currentUser.id,
-      ownerName: currentUser.name,
-      isPublicTemplate: false,
-      isPublicShare: false,
-      shareSlug: undefined,
-      category: 'Custom',
-    };
-    saveSimulation(forked);
-    if (isPostHogConfigured) {
-      posthog.capture('simulation_auto_forked', {
-        source_scene_id: scene.id,
-        flowchart_type: forked.flowchartType,
-      });
-    }
-    handlePause();
-    replaceScene(forked);
-    setSelectedNodeId(null);
-    setSelectedEdgeId(null);
-    setForkNotice(`Fork created! You are now the owner of "${forked.title}" with full editing rights.`);
-    router.push(`/simulator/${encodeURIComponent(forked.id)}`);
-  }, [scene.id, isAuthenticated, currentUser]);
 
   // Selected node / edge
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -515,15 +493,18 @@ export default function SimulatorApp() {
       return;
     }
     if (loadedRouteSceneIdRef.current === routeSceneId) return;
-    loadedRouteSceneIdRef.current = routeSceneId;
-    if (scene.id === routeSceneId) return;
+    if (scene.id === routeSceneId) {
+      loadedRouteSceneIdRef.current = routeSceneId;
+      return;
+    }
     const found = getSimulationById(routeSceneId) || TEMPLATES.find((t) => t.id === routeSceneId);
     if (!found) return;
+    loadedRouteSceneIdRef.current = routeSceneId;
     handlePause();
     replaceScene(JSON.parse(JSON.stringify(found)));
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
-  }, [routeSceneId, scene.id, getSimulationById, handlePause]);
+  }, [routeSceneId, scene.id, getSimulationById, simulations, handlePause]);
 
   // Load a public shared simulation by its short slug (?share=<slug>)
   useEffect(() => {
@@ -759,32 +740,34 @@ export default function SimulatorApp() {
     setIsAuthModalOpen(true);
   };
 
-  // Fork the current simulation to become owner with full editing rights
+  // Ask the user before a fork is made. Sign in first when needed.
   const handleForkCurrentScene = () => {
-    if (!isAuthenticated || !currentUser) {
+    const user = useAuthStore.getState().currentUser;
+    if (!user) {
       setAuthModalMode('signup');
       saveAuthAction('fork');
       setIsAuthModalOpen(true);
       return;
     }
+    setForkDialog({
+      source: scene,
+      existingFork: findExistingFork(useSimulationsStore.getState().simulations, user.id, scene),
+    });
+  };
 
-    const forked: Scene = {
-      ...JSON.parse(JSON.stringify(scene)),
-      id: createSimulationId('custom', currentUser.id),
-      title: `${scene.title} (My Fork)`,
-      ownerId: currentUser.id,
-      ownerName: currentUser.name,
-      isPublicTemplate: false,
-      isPublicShare: false,
-      shareSlug: undefined,
-      category: 'Custom',
-    };
+  // Create the fork only after the user confirms.
+  const handleConfirmFork = () => {
+    const user = useAuthStore.getState().currentUser;
+    if (!user || !forkDialog) return;
+    const source = forkDialog.source;
+    const forked = createForkedScene(source, user, createSimulationId('custom', user.id));
+    setForkDialog(null);
 
     saveSimulation(forked);
     if (isPostHogConfigured) {
       posthog.capture('simulation_forked', {
         scene_id: forked.id,
-        source_scene_id: scene.id,
+        source_scene_id: source.id,
         flowchart_type: forked.flowchartType,
         source: 'workspace',
       });
@@ -795,6 +778,16 @@ export default function SimulatorApp() {
     setSelectedEdgeId(null);
     setForkNotice(`Fork created! You are now the owner of "${forked.title}" with full editing rights.`);
     router.push(`/simulator/${encodeURIComponent(forked.id)}`);
+  };
+
+  // Open an existing fork instead of making a duplicate.
+  const handleOpenExistingFork = (fork: Scene) => {
+    setForkDialog(null);
+    handlePause();
+    replaceScene(JSON.parse(JSON.stringify(fork)));
+    setSelectedNodeId(null);
+    setSelectedEdgeId(null);
+    router.push(`/simulator/${encodeURIComponent(fork.id)}`);
   };
 
   // Load imported JSON as a new simulation owned by the signed-in user.
@@ -847,32 +840,14 @@ export default function SimulatorApp() {
     } else if (authActionAfterLogin === 'fork') {
       const activeUser = useAuthStore.getState().currentUser;
       if (activeUser) {
-        const forked: Scene = {
-          ...JSON.parse(JSON.stringify(scene)),
-          id: createSimulationId('custom', activeUser.id),
-          title: `${scene.title} (My Fork)`,
-          ownerId: activeUser.id,
-          ownerName: activeUser.name,
-          isPublicTemplate: false,
-          isPublicShare: false,
-          shareSlug: undefined,
-          category: 'Custom',
-        };
-        saveSimulation(forked);
-        if (isPostHogConfigured) {
-          posthog.capture('simulation_forked', {
-            scene_id: forked.id,
-            source_scene_id: scene.id,
-            flowchart_type: forked.flowchartType,
-            source: 'after_signup',
-          });
-        }
-        handlePause();
-        replaceScene(forked);
-        setSelectedNodeId(null);
-        setSelectedEdgeId(null);
-        setForkNotice(`Fork created! You are now the owner of "${forked.title}" with full editing rights.`);
-        router.push(`/simulator/${encodeURIComponent(forked.id)}`);
+        setForkDialog({
+          source: scene,
+          existingFork: findExistingFork(
+            useSimulationsStore.getState().simulations,
+            activeUser.id,
+            scene
+          ),
+        });
       }
     }
     saveAuthAction(null);
@@ -1261,13 +1236,21 @@ export default function SimulatorApp() {
          onOpenAuthModal={handleOpenAuthModal}
       />
 
-      {/* Public Viewer Mode Warning Banner – only shows when not signed in */}
-      {!canModify && !isAuthenticated && (
+      {/* Read-only view banner. Fork needs a click and a confirmation, never automatic. */}
+      {!canModify && (
         <div className="bg-warn-soft border-b border-[#ecd3a1] px-4 py-2 flex items-center justify-between gap-3 text-[12px] text-warn z-20">
           <div className="flex items-center gap-2 min-w-0">
             <Lock className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">
-              <strong className="font-medium">Read-only view.</strong> Anyone can run this model and record video. Fork it to edit nodes and rules.
+              {isAuthenticated ? (
+                <>
+                  <strong className="font-medium">Read-only view.</strong> Fork this simulation to edit nodes and rules.
+                </>
+              ) : (
+                <>
+                  <strong className="font-medium">Read-only view.</strong> Anyone can run this model and record video. Fork it to edit nodes and rules.
+                </>
+              )}
             </span>
           </div>
           <button
@@ -1276,6 +1259,25 @@ export default function SimulatorApp() {
           >
             <GitFork className="w-3.5 h-3.5" />
             <span>Fork to edit</span>
+          </button>
+        </div>
+      )}
+
+      {/* Already forked notice */}
+      {existingFork && !forkDialog && (
+        <div className="bg-subtle border-b border-line px-4 py-2 flex items-center justify-between gap-3 text-[12px] text-ink z-20">
+          <div className="flex items-center gap-2 min-w-0">
+            <GitFork className="w-3.5 h-3.5 shrink-0 text-muted" />
+            <span className="truncate">
+              You already forked this simulation:{' '}
+              <strong className="font-medium">{existingFork.title}</strong>
+            </span>
+          </div>
+          <button
+            onClick={() => handleOpenExistingFork(existingFork)}
+            className="ds-btn ds-btn-sm shrink-0"
+          >
+            <span>Open my fork</span>
           </button>
         </div>
       )}
@@ -1450,6 +1452,54 @@ export default function SimulatorApp() {
           setTimeout(handleStartRecording, 300);
         }}
       />
+
+      {/* Fork Confirmation Modal */}
+      {forkDialog && (
+        <div className="ds-modal-backdrop">
+          <div className="ds-modal max-w-[440px]" role="dialog" aria-modal="true" aria-label="Fork simulation">
+            <div className="px-5 h-12 border-b border-line flex items-center justify-between shrink-0">
+              <h3 className="text-[14px] font-semibold">Fork this simulation?</h3>
+              <button
+                onClick={() => setForkDialog(null)}
+                className="ds-icon-btn w-7 h-7"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 text-[13px] text-muted">
+              <p>
+                A fork makes your own editable copy of{' '}
+                <strong className="font-medium text-ink">{forkDialog.source.title}</strong>. The
+                original simulation stays the same.
+              </p>
+              {forkDialog.existingFork && (
+                <div className="rounded-md border border-line bg-subtle p-3 text-ink">
+                  <p>
+                    You already forked this simulation before:{' '}
+                    <strong className="font-medium">{forkDialog.existingFork.title}</strong>
+                  </p>
+                  <button
+                    onClick={() => handleOpenExistingFork(forkDialog.existingFork as Scene)}
+                    className="ds-btn ds-btn-primary ds-btn-sm mt-3"
+                  >
+                    <span>Open my fork</span>
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="px-5 pb-5 flex items-center justify-end gap-2 shrink-0">
+              <button onClick={() => setForkDialog(null)} className="ds-btn ds-btn-sm">
+                Cancel
+              </button>
+              <button onClick={handleConfirmFork} className="ds-btn ds-btn-primary ds-btn-sm">
+                <GitFork className="w-3.5 h-3.5" />
+                <span>{forkDialog.existingFork ? 'Create a new fork' : 'Fork simulation'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Authentication Modal */}
       <AuthModal
