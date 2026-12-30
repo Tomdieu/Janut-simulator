@@ -200,9 +200,11 @@ function RowActions({
         <MoreHorizontal />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuLabel>{label}</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>{children}</DropdownMenuGroup>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{label}</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {children}
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
