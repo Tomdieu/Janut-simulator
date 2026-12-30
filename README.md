@@ -169,4 +169,4 @@ You can ask an AI to write a simulation as JSON. See `AI_SIMULATION_FORMAT.md` f
 
 ## License
 
-Not specified.
+Proprietary. All rights reserved. See `LICENSE`.
