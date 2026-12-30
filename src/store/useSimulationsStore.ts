@@ -6,6 +6,7 @@ import { apiFetch } from '../lib/apiClient';
 import posthog, { isPostHogConfigured } from '../lib/posthog';
 import { appLogger } from '../lib/logger';
 import { createSimulationId } from '../lib/simulationId';
+import { invalidateUserSimulations } from '../lib/queryClient';
 
 const STORAGE_SIMULATIONS_KEY = 'janut_user_simulations';
 
@@ -262,6 +263,9 @@ interface SimulationsState {
   syncForUser: (userId: string | null) => void;
   /** Load the signed-in user's simulations from the database. */
   loadForUser: (userId: string) => Promise<void>;
+  /** Apply a fresh server snapshot without replacing unsaved local edits. */
+  syncRemoteScenes: (userId: string, scenes: Scene[]) => void;
+  setLoadError: (message: string) => void;
   getUserSimulations: (userId: string) => Scene[];
   getSimulationById: (id: string) => Scene | undefined;
   saveSimulation: (scene: Scene) => void;
@@ -277,7 +281,7 @@ interface SimulationsState {
 }
 
 export const useSimulationsStore = create<SimulationsState>((set, get) => {
-  const persistScene = (scene: SceneWithTimestamp) => {
+  const persistScene = (scene: SceneWithTimestamp, invalidateAfterSave = false) => {
     const ownerId = activeUserId && scene.ownerId === activeUserId ? activeUserId : null;
     if (ownerId) {
       const previousSave = pendingSavesByScene.get(scene.id) || Promise.resolve();
@@ -297,6 +301,7 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
             return;
           }
           lastPersistedAtByScene.set(scene.id, result.updatedAt);
+          if (invalidateAfterSave) invalidateUserSimulations(ownerId);
         })
         .catch((error: unknown) => {
           const message = error instanceof Error ? error.message : 'Unknown save error.';
@@ -342,11 +347,7 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
       set({ loading: true, error: null });
       try {
         const result = await apiFetch<{ scenes: Scene[] }>('/api/simulations');
-        const scenes = result.scenes || [];
-        scenes.forEach((scene) => {
-          if (scene.updatedAt) lastPersistedAtByScene.set(scene.id, scene.updatedAt);
-        });
-        set({ simulations: scenes, loading: false });
+        get().syncRemoteScenes(userId, result.scenes || []);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Cannot reach the server.';
         console.warn('Could not load simulations:', message);
@@ -354,6 +355,33 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
         set({ loading: false, error: message });
       }
     },
+
+    syncRemoteScenes: (userId: string, scenes: Scene[]) => {
+      if (activeUserId !== userId) return;
+
+      const currentById = new Map(get().simulations.map((scene) => [scene.id, scene]));
+      const remoteIds = new Set(scenes.map((scene) => scene.id));
+      const pendingLocalScenes = get().simulations.filter(
+        (scene) =>
+          scene.ownerId === userId &&
+          pendingSavesByScene.has(scene.id) &&
+          !remoteIds.has(scene.id)
+      );
+      const syncedScenes = scenes.map((scene) => {
+        const pendingScene = currentById.get(scene.id);
+        if (pendingSavesByScene.has(scene.id) && pendingScene) return pendingScene;
+        if (scene.updatedAt) lastPersistedAtByScene.set(scene.id, scene.updatedAt);
+        return scene;
+      });
+
+      set({
+        simulations: [...syncedScenes, ...pendingLocalScenes],
+        loading: false,
+        error: null,
+      });
+    },
+
+    setLoadError: (message: string) => set({ loading: false, error: message }),
 
     getUserSimulations: (userId: string) => {
       const all = get().simulations;
@@ -412,12 +440,14 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
         });
       }
 
-      if (activeUserId && target.ownerId === activeUserId) {
+      const ownerId = activeUserId;
+      if (ownerId && target.ownerId === ownerId) {
         void (async () => {
           try {
             await apiFetch(`/api/simulations/${encodeURIComponent(simulationId)}`, {
               method: 'DELETE',
             });
+            invalidateUserSimulations(ownerId);
           } catch (error) {
             const message = error instanceof Error ? error.message : 'Could not delete simulation.';
             console.warn('Could not delete simulation:', message);
@@ -447,7 +477,7 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
       };
       const withTimestamp: SceneWithTimestamp = { ...newSim, updatedAt: nowIso() };
       upsertLocalState(withTimestamp);
-      persistScene(withTimestamp);
+      persistScene(withTimestamp, true);
       if (isPostHogConfigured) {
         posthog.capture('simulation_forked', {
           scene_id: newSim.id,
@@ -479,7 +509,7 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
       };
       const withTimestamp: SceneWithTimestamp = { ...newSim, updatedAt: nowIso() };
       upsertLocalState(withTimestamp);
-      persistScene(withTimestamp);
+      persistScene(withTimestamp, true);
       if (isPostHogConfigured) {
         posthog.capture('simulation_created', {
           scene_id: newSim.id,
@@ -510,7 +540,9 @@ export const useSimulationsStore = create<SimulationsState>((set, get) => {
 
     resetToDefaults: () => {
       if (activeUserId) {
-        void get().loadForUser(activeUserId);
+        void get().loadForUser(activeUserId).then(() => {
+          if (activeUserId) invalidateUserSimulations(activeUserId);
+        });
         return;
       }
       persistSimulations(SEED_USER_SIMULATIONS);

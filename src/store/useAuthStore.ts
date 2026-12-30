@@ -119,7 +119,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         method: 'oauth',
       });
     }
-    void useSimulationsStore.getState().loadForUser(user.id);
+    useSimulationsStore.getState().syncForUser(user.id);
   },
 
   logout: async () => {
