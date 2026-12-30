@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import { ShieldCheck } from 'lucide-react';
 import { auth } from '@/auth';
@@ -18,9 +19,7 @@ function Card({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-panel text-ink flex items-center justify-center px-5 py-10 font-sans">
       <main className="w-full max-w-[420px]">
         <Link href="/" className="mb-5 inline-flex items-center gap-2 text-[13px] font-semibold text-ink">
-          <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-accent text-[11px] font-bold text-white">
-            J
-          </span>
+          <Image src="/favicon.svg" width={24} height={24} alt="" />
           Janut Simulator
         </Link>
         <div className="ds-card bg-panel p-6 shadow-lg">{children}</div>
