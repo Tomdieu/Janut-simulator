@@ -90,6 +90,48 @@ test('MCP server negotiates the protocol and exposes its flow tools', async () =
   }
 });
 
+test('validate_flow allows warnings and blocks errors', async () => {
+  const server = createMcpServer('test-owner');
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+
+  try {
+    const result = await client.callTool({
+      name: 'validate_flow',
+      arguments: {
+        scene: {
+          id: 'draft-flow',
+          title: 'Draft flow',
+          subtitle: 'Working copy',
+          description: 'A scene with warnings but no blocking errors.',
+          category: 'Custom',
+          flowchartType: 'process',
+          nodes: [
+            {
+              id: 'step-1',
+              type: 'process',
+              title: 'Do work',
+              position: { x: 100, y: 100 },
+            },
+          ],
+          edges: [],
+        },
+      },
+    });
+    assert.equal(result.isError, undefined);
+    const text = getTextContent(result.content);
+    assert.match(text, /"ok":true/);
+    assert.match(text, /"warnings":\[/);
+    assert.match(text, /No start node/);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
 test('validate_flow is exposed as an MCP tool and returns scene validation errors', async () => {
   const server = createMcpServer('test-owner');
   const client = new Client({ name: 'test-client', version: '1.0.0' });

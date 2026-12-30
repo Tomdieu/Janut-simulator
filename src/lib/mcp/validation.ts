@@ -6,29 +6,54 @@ import type { Scene } from '../../types/flow';
  * Validate a scene using both structural validation (validateScene)
  * and engine-level validation (SimulationCompiler.validateScene).
  */
-export function validateFlowScene(scene: unknown): { ok: boolean; errors: string[]; scene?: Scene } {
+export function validateFlowScene(scene: unknown): {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  scene?: Scene;
+} {
   // Step 1: Structural validation
   const structural = validateScene(scene);
   if (!structural.ok) {
-    return { ok: false, errors: structural.errors, scene: structural.scene as unknown as Scene };
+    return {
+      ok: false,
+      errors: structural.errors,
+      warnings: [],
+      scene: structural.scene as unknown as Scene,
+    };
   }
 
   const typedScene = structural.scene as Scene;
+  if (typedScene.nodes.length === 0) {
+    return {
+      ok: false,
+      errors: ['The scene has no nodes yet. Add at least one node before saving.'],
+      warnings: [],
+      scene: typedScene,
+    };
+  }
 
   // Step 2: Engine-level validation (compiler)
-  // This checks things like decision rules, HTTP config, data store state, etc.
+  // Engine errors block saving. Warnings do not block saving; they are returned
+  // so the model can improve the flow without being stuck.
   const issues = SimulationCompiler.validateScene(typedScene);
-  const engineErrors = issues.map((issue: any) => issue.message);
+  const engineErrors = issues
+    .filter((issue: any) => issue.severity === 'error')
+    .map((issue: any) => issue.message);
+  const warnings = issues
+    .filter((issue: any) => issue.severity !== 'error')
+    .map((issue: any) => issue.message);
 
   if (engineErrors.length > 0) {
     return {
       ok: false,
       errors: [...structural.errors, ...engineErrors].slice(0, 20),
+      warnings,
       scene: typedScene,
     };
   }
 
-  return { ok: true, errors: [], scene: typedScene };
+  return { ok: true, errors: [], warnings, scene: typedScene };
 }
 
 /**

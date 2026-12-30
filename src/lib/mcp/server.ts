@@ -34,7 +34,7 @@ export function createMcpServer(ownerId: string) {
 
   server.registerTool('validate_flow', {
     description:
-      'Validate a complete flow scene without saving it. Fix every reported error and rerun validation until ok is true before calling update_flow.',
+      'Validate a complete flow scene without saving it. Fix every reported error and rerun validation until ok is true before calling update_flow. Warnings do not block saving.',
     inputSchema: z.object({ scene: z.unknown() }),
   }, async ({ scene }) => result(validateFlow(scene)));
 
@@ -50,7 +50,7 @@ export function createMcpServer(ownerId: string) {
 
   server.registerTool('update_flow', {
     description:
-      'Replace a flow you own with a complete scene. Call validate_flow first; scene.id must equal sceneId. After saving, call get_flow and verify nodes and edges persisted.',
+      'Replace a flow you own with a complete scene. Call validate_flow first; scene.id must equal sceneId. Warnings do not block saving; errors do. The response includes verification with node and edge counts. After saving, call get_flow to verify nodes and edges persisted.',
     inputSchema: z.object({
       sceneId: z.string().min(1),
       scene: z.record(z.string(), z.unknown()),
@@ -96,9 +96,20 @@ export function createMcpServer(ownerId: string) {
   }, async ({ scene }) => result(layoutScene(scene)));
 
   server.registerTool('run_flow', {
-    description: 'Compile a flow into dry-run step records. HTTP requests are never sent.',
-    inputSchema: z.object({ scene: z.unknown() }),
-  }, async ({ scene }) => result(runFlow(scene)));
+    description:
+      'Compile a flow into dry-run step records. HTTP requests are never sent. Pass scene to test a scene directly, or sceneId to test the latest saved flow. Use sceneId after update_flow to avoid testing an old copy.',
+    inputSchema: z.object({
+      scene: z.unknown().optional(),
+      sceneId: z.string().min(1).optional(),
+    }),
+  }, async ({ scene, sceneId }) => {
+    if (sceneId) {
+      const saved = await getFlow(ownerId, sceneId);
+      return result(runFlow(saved.scene));
+    }
+    if (scene === undefined) throw new Error('Provide scene or sceneId.');
+    return result(runFlow(scene));
+  });
 
   return server;
 }
