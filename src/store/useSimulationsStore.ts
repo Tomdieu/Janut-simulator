@@ -209,6 +209,7 @@ const SEED_USER_SIMULATIONS: Scene[] = [
 ];
 
 function getStoredSimulations(): Scene[] {
+  if (typeof window === 'undefined') return SEED_USER_SIMULATIONS;
   try {
     const raw = localStorage.getItem(STORAGE_SIMULATIONS_KEY);
     if (raw) {
@@ -224,6 +225,7 @@ function getStoredSimulations(): Scene[] {
 }
 
 function persistSimulations(simulations: Scene[]): void {
+  if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(STORAGE_SIMULATIONS_KEY, JSON.stringify(simulations));
   } catch (err) {

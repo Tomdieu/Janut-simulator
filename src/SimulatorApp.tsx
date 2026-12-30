@@ -155,6 +155,7 @@ export default function SimulatorApp() {
       return shared.scene;
     }
     try {
+      if (typeof window === 'undefined') throw new Error('no window');
       const savedVersion = localStorage.getItem('flow_sim_version');
       const CURRENT_VERSION = 'v4_unconstrained_flowchart';
       if (savedVersion === CURRENT_VERSION) {
