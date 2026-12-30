@@ -26,6 +26,12 @@ export interface RouteMatch {
 }
 
 const SIMULATOR_PREFIX = '/simulator';
+const ADMIN_PATHS = new Set([
+  '/admin',
+  '/admin/simulations',
+  '/admin/users',
+  '/admin/access',
+]);
 
 function isPath(pathname: string, route: string): boolean {
   return pathname === route || pathname.startsWith(`${route}/`);
@@ -66,7 +72,7 @@ export function matchRoute(pathname: string, search: string, hash: string): Rout
   if (pathname === '/dashboard') {
     return { view: 'dashboard', sceneId: null, isKnownPath: true, isSimulator: false };
   }
-  if (pathname === '/admin') {
+  if (ADMIN_PATHS.has(pathname)) {
     return { view: 'admin', sceneId: null, isKnownPath: true, isSimulator: false };
   }
   if (pathname === '/contact') {
