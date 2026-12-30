@@ -12,6 +12,11 @@ import {
   Share2,
   Undo2,
   Redo2,
+  Download,
+  FileImage,
+  FileText,
+  FileCode,
+  Globe,
 } from 'lucide-react';
 import {
   Scene,
@@ -34,6 +39,7 @@ import {
 } from '../../lib/edgeGeometry';
 import { TokenPacket } from './TokenPacket';
 import { computeHorizontalTreeLayout } from '../../lib/treeLayout';
+import { exportScene, type ExportFormat } from '../../lib/canvasExport';
 
 interface FlowCanvasProps {
   scene: Scene;
@@ -106,6 +112,51 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
   });
 
   const [snapToGrid, setSnapToGrid] = useState<boolean>(false);
+
+  // Export menu state (PNG, PDF, SVG, HTML)
+  const [exportMenuOpen, setExportMenuOpen] = useState<boolean>(false);
+  const [exporting, setExporting] = useState<ExportFormat | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    return () => window.removeEventListener('mousedown', onPointerDown);
+  }, [exportMenuOpen]);
+
+  useEffect(() => {
+    if (!exportError) return;
+    const timer = setTimeout(() => setExportError(null), 5000);
+    return () => clearTimeout(timer);
+  }, [exportError]);
+
+  const exportOptions: Array<{ format: ExportFormat; label: string; hint: string; icon: React.ReactNode }> = [
+    { format: 'png', label: 'PNG image', hint: 'Raster picture', icon: <FileImage className="w-3.5 h-3.5" /> },
+    { format: 'pdf', label: 'PDF document', hint: 'Printable page', icon: <FileText className="w-3.5 h-3.5" /> },
+    { format: 'svg', label: 'SVG vector', hint: 'Scalable graphic', icon: <FileCode className="w-3.5 h-3.5" /> },
+    { format: 'html', label: 'HTML page', hint: 'Self-contained page', icon: <Globe className="w-3.5 h-3.5" /> },
+  ];
+
+  const handleExport = async (format: ExportFormat) => {
+    if (exporting) return;
+    setExportMenuOpen(false);
+    setExportError(null);
+    setExporting(format);
+    try {
+      await exportScene(sceneRef.current, format);
+    } catch (error) {
+      console.error('Canvas export failed', error);
+      setExportError('Could not export the canvas. Try again.');
+    } finally {
+      setExporting(null);
+    }
+  };
 
   // Auto-follow camera: keeps the active node(s) in view while the run plays,
   // so a large diagram stays easy to follow without manual panning.
@@ -1325,7 +1376,54 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
             </button>
           </>
         )}
+
+        <div className="w-px h-4 bg-line mx-1" />
+        <div className="relative" ref={exportMenuRef}>
+          <button
+            title="Export canvas (PNG, PDF, SVG, HTML)"
+            aria-label="Export canvas"
+            aria-haspopup="menu"
+            aria-expanded={exportMenuOpen}
+            disabled={exporting !== null}
+            data-active={exportMenuOpen}
+            onClick={() => setExportMenuOpen((open) => !open)}
+            className="ds-icon-btn w-7 h-7 disabled:opacity-50"
+          >
+            <Download className="w-3.5 h-3.5" />
+          </button>
+          {exportMenuOpen && (
+            <div
+              role="menu"
+              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 p-1 bg-panel border border-line rounded-lg shadow-[0_1px_2px_rgba(0,0,0,0.04),0_10px_24px_-8px_rgba(0,0,0,0.18)]"
+            >
+              <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-mono uppercase tracking-wide text-faint">
+                Export canvas
+              </div>
+              {exportOptions.map((option) => (
+                <button
+                  key={option.format}
+                  role="menuitem"
+                  onClick={() => handleExport(option.format)}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left text-[12px] text-ink hover:bg-inset transition-colors"
+                >
+                  <span className="text-muted">{option.icon}</span>
+                  <span className="flex-1">{option.label}</span>
+                  <span className="text-[10px] text-faint">{option.hint}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
+
+      {exportError && (
+        <div
+          role="status"
+          className="absolute bottom-16 left-4 z-30 px-3 py-2 rounded-lg bg-panel border border-danger/40 text-[12px] text-danger shadow-md"
+        >
+          {exportError}
+        </div>
+      )}
     </div>
   );
 };
