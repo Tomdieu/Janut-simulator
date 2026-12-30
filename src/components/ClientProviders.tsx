@@ -4,6 +4,8 @@ import React, { useEffect, useRef } from 'react';
 import { SessionProvider, signOut, useSession } from 'next-auth/react';
 import { QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Analytics } from '@vercel/analytics/react';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { Toaster } from '@/components/ui/sonner';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useAuthStore } from '../store/useAuthStore';
 import { useSimulationsStore } from '../store/useSimulationsStore';
@@ -93,14 +95,17 @@ function SimulationRefreshBridge() {
 export function ClientProviders({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={getQueryClient()}>
-      <SessionProvider>
-        <ErrorBoundary>
-          <SessionAuthBridge />
-          <SimulationRefreshBridge />
-          {children}
-          <Analytics />
-        </ErrorBoundary>
-      </SessionProvider>
+      <TooltipProvider>
+        <SessionProvider>
+          <ErrorBoundary>
+            <SessionAuthBridge />
+            <SimulationRefreshBridge />
+            {children}
+            <Analytics />
+            <Toaster position="bottom-right" />
+          </ErrorBoundary>
+        </SessionProvider>
+      </TooltipProvider>
     </QueryClientProvider>
   );
 }

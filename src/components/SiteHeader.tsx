@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { ArrowRight, LogIn, UserPlus } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 import { UserMenu } from './UserMenu';
+import { JanutMark } from './brand/JanutMark';
 
 type Section = 'home' | 'docs' | 'mcp' | 'about' | 'faq' | 'dashboard' | 'admin' | 'contact' | 'privacy' | 'terms';
 
@@ -45,13 +46,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({ active = 'home', onOpenA
     <header className="sticky top-0 z-40 bg-panel/90 backdrop-blur-md border-b border-line">
       <div className="max-w-6xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
         <Link href="/" className="flex items-center gap-2.5 text-left shrink-0">
-          <span className="w-6 h-6 rounded-[6px] bg-ink text-white flex items-center justify-center">
-            <svg width="14" height="14" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-              <rect x="1" y="1.5" width="4" height="4" rx="0.75" fill="currentColor" />
-              <rect x="7" y="1.5" width="4" height="4" rx="0.75" stroke="currentColor" strokeWidth="1.1" />
-              <rect x="4" y="7" width="4" height="3.5" rx="0.75" stroke="currentColor" strokeWidth="1.1" />
-            </svg>
-          </span>
+          <JanutMark />
           <span className="text-[15px] font-semibold tracking-tight">Janut</span>
           <span className="text-[10px] font-mono text-faint border border-line rounded px-1.5 py-0.5 leading-none">
             v4.0
