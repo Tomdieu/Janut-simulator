@@ -1,6 +1,6 @@
 # Janut Simulator
 
-Janut Simulator is a visual flow and system logic modeler. You build actors, branches, loops, and data stores as a flowchart. You run the flow step by step. You watch tokens move and state change. You can check invariants, record a video, and share a link.
+Janut Simulator is a visual workflow simulation tool, process flow simulator, and system logic modeler. You build actors, branches, loops, parallel paths, and data stores as a flowchart. You run the flow step by step. You watch tokens move and state change. You can check invariants, record a video, and share a link.
 
 ## Features
 
@@ -85,6 +85,14 @@ update "users" set is_admin = true where email = 'you@example.com';
 ## Routes
 
 - `/` - landing page
+- `/workflow-simulation` - workflow simulation tool landing page
+- `/process-simulation` - process simulation software landing page
+- `/system-logic-modeling` - system logic modeling landing page
+- `/learn` - guides hub
+- `/learn/:slug` - workflow and process simulation guides
+- `/use-cases/bank-transfer-simulation` - bank transfer simulation use case
+- `/use-cases/inventory-management-simulation` - inventory management simulation use case
+- `/use-cases/order-fulfillment-simulation` - order fulfillment simulation use case
 - `/docs` - documentation
 - `/about` - about page
 - `/faq` - FAQ page
@@ -99,7 +107,7 @@ update "users" set is_admin = true where email = 'you@example.com';
 - `/simulator?share=<slug>` - open a public shared simulation
 - `/simulator?flow=<encoded>` - open a model from a long share link
 
-Next.js renders each route in `src/app`. The old URL redirects live in `src/proxy.ts`.
+Next.js renders each route in `src/app`. Public page metadata, canonical URLs, structured data, and sitemap entries come from `src/data/seoPages.ts`. Long-form page content lives in `src/data/contentPages.ts`. The old URL redirects live in `src/proxy.ts`; new public routes must also be listed in `src/data/seoPages.ts` so the redirect logic recognizes them.
 
 ## Data and authentication
 
