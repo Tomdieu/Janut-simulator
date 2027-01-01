@@ -44,3 +44,13 @@ test('every indexable SEO page with a content entry is rendered by a content pag
 test('the old unknown-path redirect still works', () => {
   assert.equal(getCanonicalRedirect('/not-a-real-page', '', '', false), '/');
 });
+
+test('the profile route is recognized and kept out of the index', () => {
+  assert.equal(matchRoute('/profile', '', '').isKnownPath, true);
+  assert.equal(matchRoute('/profile', '', '').view, 'profile');
+  assert.equal(getCanonicalRedirect('/profile', '', '', false), null);
+  const seoPage = SEO_PAGES.find((page) => page.path === '/profile');
+  assert.ok(seoPage, '/profile is missing from SEO_PAGES');
+  assert.equal(seoPage.indexable, false);
+  assert.match(seoPage.robots ?? '', /noindex/);
+});
