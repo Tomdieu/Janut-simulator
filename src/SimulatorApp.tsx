@@ -12,6 +12,14 @@ import { FlowCanvas } from './components/canvas/FlowCanvas';
 import { PlaybackDeck } from './components/panels/PlaybackDeck';
 import { SidebarRight } from './components/panels/SidebarRight';
 import { OnboardingTour } from './components/OnboardingTour';
+import { Sidebar, SidebarProvider } from './components/ui/sidebar';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from './components/ui/sheet';
 import { JsonModal } from './components/modals/JsonModal';
 import { ShareModal } from './components/modals/ShareModal';
 import { AiGenerateModal } from './components/modals/AiGenerateModal';
@@ -192,6 +200,23 @@ export default function SimulatorApp() {
   // Selected node / edge
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+
+  // The right inspector lives in a docked column on desktop and a sheet on
+  // smaller screens. Track the viewport where the docked column is hidden.
+  const [isCompactViewport, setIsCompactViewport] = useState(false);
+  const [isInspectorOpen, setIsInspectorOpen] = useState(false);
+
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 1023px)');
+    const update = () => setIsCompactViewport(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    if (!isCompactViewport) setIsInspectorOpen(false);
+  }, [isCompactViewport]);
 
   // Clear selected node/edge if an undo/redo/delete removed it from the canvas
   useEffect(() => {
@@ -1190,9 +1215,51 @@ export default function SimulatorApp() {
   const currentStepRecord = stepRecords[currentStepIndex];
   const failedNodeIds = getFailedNodeIds(stepRecords, currentStepIndex);
 
+  const renderInspector = (inSheet = false) => (
+    <SidebarRight
+      scene={scene}
+      selectedNode={selectedNode}
+      selectedEdge={selectedEdge}
+      liveEntitiesState={liveEntitiesState}
+      liveVariables={liveVariables}
+      stepRecords={stepRecords}
+      currentStepIndex={currentStepIndex}
+      simulationStatus={status}
+      activeNodeId={activeNodeId}
+      canModify={canModify}
+      className={inSheet ? 'min-h-0 w-full flex-1 border-l-0' : undefined}
+      onForkScene={
+        inSheet
+          ? () => {
+              setIsInspectorOpen(false);
+              handleForkCurrentScene();
+            }
+          : handleForkCurrentScene
+      }
+      onCloseInspector={inSheet ? () => setIsInspectorOpen(false) : undefined}
+      onSelectNode={(id) => {
+        setSelectedNodeId(id);
+        setSelectedEdgeId(null);
+      }}
+      onUpdateNode={handleUpdateNode}
+      onDeleteNode={handleDeleteNode}
+      onUpdateEdge={handleUpdateEdge}
+      onDeleteEdge={handleDeleteEdge}
+      onUpdateSceneVariables={handleUpdateSceneVariables}
+      onUpdateInvariants={handleUpdateInvariants}
+      onUpdateStateBoundaries={handleUpdateStateBoundaries}
+      onSelectStep={applyStepIndex}
+    />
+  );
+
   // View: Interactive Simulator Workspace
   return (
-    <div className="flex flex-col h-screen w-screen bg-canvas text-ink overflow-hidden font-sans">
+    <SidebarProvider
+      defaultOpen
+      className="h-dvh min-h-0 w-screen overflow-hidden"
+      style={{ '--sidebar-width': '14rem' } as React.CSSProperties}
+    >
+      <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-canvas font-sans text-ink">
       {simulationError && (
         <div
           role="alert"
@@ -1235,7 +1302,9 @@ export default function SimulatorApp() {
         onNavigateLanding={() => router.push('/')}
         onNavigateDocs={() => router.push('/docs')}
         onNavigateAbout={() => router.push('/about')}
-         onOpenAuthModal={handleOpenAuthModal}
+        onOpenAuthModal={handleOpenAuthModal}
+        onOpenInspector={() => setIsInspectorOpen(true)}
+        inspectorHasSelection={Boolean(selectedNode || selectedEdge)}
       />
 
       {/* Read-only view banner. Fork needs a click and a confirmation, never automatic. */}
@@ -1319,16 +1388,22 @@ export default function SimulatorApp() {
       )}
 
       {/* Main Workspace Split */}
-      <div className="flex-1 flex overflow-hidden relative">
-        {/* Left Node Palette */}
-        <PaletteToolbar
-          onAddNode={handleAddNode}
-          canModify={canModify}
-          onForkScene={handleForkCurrentScene}
-        />
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {/* Left Node Palette: shadcn sidebar on desktop, sheet on mobile */}
+        <Sidebar
+          side="left"
+          collapsible="offcanvas"
+          className="absolute inset-y-0 h-full border-r border-line bg-panel [&_[data-slot=sidebar-inner]]:bg-panel"
+        >
+          <PaletteToolbar
+            onAddNode={handleAddNode}
+            canModify={canModify}
+            onForkScene={handleForkCurrentScene}
+          />
+        </Sidebar>
 
         {/* Center Interactive Stage Canvas (Movable across all axes freely!) */}
-        <main className="flex-1 relative overflow-hidden bg-canvas">
+        <main className="relative min-w-0 flex-1 overflow-hidden bg-canvas">
           <FlowCanvas
             scene={scene}
             activeNodeId={activeNodeId}
@@ -1345,10 +1420,12 @@ export default function SimulatorApp() {
             onSelectNode={(id) => {
               setSelectedNodeId(id);
               setSelectedEdgeId(null);
+              if (id && isCompactViewport) setIsInspectorOpen(true);
             }}
             onSelectEdge={(id) => {
               setSelectedEdgeId(id);
               if (id) setSelectedNodeId(null);
+              if (id && isCompactViewport) setIsInspectorOpen(true);
             }}
             onUpdateNodePosition={handleUpdateNodePosition}
             onBatchUpdatePositions={handleBatchUpdatePositions}
@@ -1365,33 +1442,26 @@ export default function SimulatorApp() {
           />
         </main>
 
-        {/* Right Inspector & State Sidebar */}
-        <SidebarRight
-          scene={scene}
-          selectedNode={selectedNode}
-          selectedEdge={selectedEdge}
-          liveEntitiesState={liveEntitiesState}
-          liveVariables={liveVariables}
-          stepRecords={stepRecords}
-          currentStepIndex={currentStepIndex}
-          simulationStatus={status}
-          activeNodeId={activeNodeId}
-          canModify={canModify}
-          onForkScene={handleForkCurrentScene}
-          onSelectNode={(id) => {
-            setSelectedNodeId(id);
-            setSelectedEdgeId(null);
-          }}
-          onUpdateNode={handleUpdateNode}
-          onDeleteNode={handleDeleteNode}
-          onUpdateEdge={handleUpdateEdge}
-          onDeleteEdge={handleDeleteEdge}
-          onUpdateSceneVariables={handleUpdateSceneVariables}
-          onUpdateInvariants={handleUpdateInvariants}
-          onUpdateStateBoundaries={handleUpdateStateBoundaries}
-          onSelectStep={applyStepIndex}
-        />
+        {/* Right Inspector & State Sidebar (desktop) */}
+        <div className="hidden shrink-0 lg:flex">{renderInspector()}</div>
       </div>
+
+      {/* Right Inspector & State Sheet (mobile/tablet) */}
+      <Sheet open={isInspectorOpen} onOpenChange={setIsInspectorOpen}>
+        <SheetContent
+          side="right"
+          showCloseButton={false}
+          className="w-[min(23rem,calc(100vw-1.5rem))] max-w-none gap-0 border-l border-line bg-panel p-0 sm:max-w-[23rem]"
+        >
+          <SheetHeader className="sr-only">
+            <SheetTitle>Inspector and simulation state</SheetTitle>
+            <SheetDescription>
+              Inspect the selected block and view simulation state, trace, summary, and asserts.
+            </SheetDescription>
+          </SheetHeader>
+          {renderInspector(true)}
+        </SheetContent>
+      </Sheet>
 
       {/* Bottom Playback Control Deck (Always active, even for public viewers) */}
       <PlaybackDeck
@@ -1418,6 +1488,7 @@ export default function SimulatorApp() {
         hasNodes={scene.nodes.length > 0}
         hasRun={status !== 'idle' || currentStepIndex > 0}
         enabled={!sharedLoadedNotice && !pendingShareSlug}
+        inspectorOpen={isInspectorOpen}
       />
 
       {/* Generate with AI Modal */}
@@ -1534,6 +1605,7 @@ export default function SimulatorApp() {
         onSimulationDeleted={handleSimulationDeleted}
       />
 
-    </div>
+      </div>
+    </SidebarProvider>
   );
 }
