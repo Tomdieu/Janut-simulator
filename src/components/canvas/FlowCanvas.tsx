@@ -17,6 +17,7 @@ import {
   FileText,
   FileCode,
   Globe,
+  MoreHorizontal,
 } from 'lucide-react';
 import {
   Scene,
@@ -40,6 +41,14 @@ import {
 import { TokenPacket } from './TokenPacket';
 import { computeHorizontalTreeLayout } from '../../lib/treeLayout';
 import { exportScene, type ExportFormat } from '../../lib/canvasExport';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu';
 
 interface FlowCanvasProps {
   scene: Scene;
@@ -113,22 +122,9 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
 
   const [snapToGrid, setSnapToGrid] = useState<boolean>(false);
 
-  // Export menu state (PNG, PDF, SVG, HTML)
-  const [exportMenuOpen, setExportMenuOpen] = useState<boolean>(false);
+  // Export state (PNG, PDF, SVG, HTML)
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
-  const exportMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!exportMenuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
-        setExportMenuOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', onPointerDown);
-    return () => window.removeEventListener('mousedown', onPointerDown);
-  }, [exportMenuOpen]);
 
   useEffect(() => {
     if (!exportError) return;
@@ -145,7 +141,6 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
 
   const handleExport = async (format: ExportFormat) => {
     if (exporting) return;
-    setExportMenuOpen(false);
     setExportError(null);
     setExporting(format);
     try {
@@ -396,6 +391,182 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
       window.removeEventListener('dragend', handleWindowMouseUp);
     };
   }, [isPanning, draggingNodeId, connectingState, transform, snapToGrid, onUpdateNodePosition]);
+
+  // Touch support: drag the empty canvas to pan, pinch to zoom, and drag a
+  // node to move it. Mouse handling above stays unchanged for desktop.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    type PanGesture = { id: number; x: number; y: number };
+    type PinchGesture = { dist: number; midX: number; midY: number };
+    type NodeGesture = {
+      id: number;
+      nodeId: string;
+      startX: number;
+      startY: number;
+      startPosX: number;
+      startPosY: number;
+      moved: boolean;
+    };
+
+    let pan: PanGesture | null = null;
+    let pinch: PinchGesture | null = null;
+    let nodeDrag: NodeGesture | null = null;
+
+    const findTouch = (touches: TouchList, id: number) => {
+      for (let i = 0; i < touches.length; i++) {
+        if (touches[i].identifier === id) return touches[i];
+      }
+      return null;
+    };
+
+    const touchPair = (touches: TouchList) => {
+      if (touches.length < 2) return null;
+      const a = touches[0];
+      const b = touches[1];
+      return {
+        dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1,
+        midX: (a.clientX + b.clientX) / 2,
+        midY: (a.clientY + b.clientY) / 2,
+      };
+    };
+
+    const resetTouches = () => {
+      pan = null;
+      pinch = null;
+      nodeDrag = null;
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.closest('button, a, input, select, textarea, [role="button"], [data-port]')
+      ) {
+        return;
+      }
+
+      if (e.touches.length >= 2) {
+        const pair = touchPair(e.touches);
+        if (pair) pinch = pair;
+        pan = null;
+        nodeDrag = null;
+        return;
+      }
+
+      if (e.touches.length !== 1 || pinch) return;
+      const touch = e.touches[0];
+      const nodeEl = target.closest('[data-node-id]') as HTMLElement | null;
+
+      if (nodeEl) {
+        if (!canModify) return;
+        const nodeId = nodeEl.getAttribute('data-node-id');
+        const node = nodeId ? sceneRef.current.nodes.find((n) => n.id === nodeId) : null;
+        if (!node || !nodeId) return;
+        nodeDrag = {
+          id: touch.identifier,
+          nodeId,
+          startX: touch.clientX,
+          startY: touch.clientY,
+          startPosX: node.position.x,
+          startPosY: node.position.y,
+          moved: false,
+        };
+        pan = null;
+        return;
+      }
+
+      if (target === el || target.tagName.toLowerCase() === 'svg') {
+        pan = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
+        nodeDrag = null;
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (pinch && e.touches.length >= 2) {
+        const pair = touchPair(e.touches);
+        if (!pair) return;
+        e.preventDefault();
+        const rect = el.getBoundingClientRect();
+        const prevMidX = pinch.midX - rect.left;
+        const prevMidY = pinch.midY - rect.top;
+        const midX = pair.midX - rect.left;
+        const midY = pair.midY - rect.top;
+        const zoomFactor = pair.dist / pinch.dist;
+        setTransform((prev) => {
+          const newZoom = Math.min(2.5, Math.max(0.3, prev.zoom * zoomFactor));
+          return {
+            x: midX - ((prevMidX - prev.x) * newZoom) / prev.zoom,
+            y: midY - ((prevMidY - prev.y) * newZoom) / prev.zoom,
+            zoom: newZoom,
+          };
+        });
+        pinch = pair;
+        return;
+      }
+
+      if (pan) {
+        const touch = findTouch(e.touches, pan.id);
+        if (!touch) {
+          pan = null;
+          return;
+        }
+        const dx = touch.clientX - pan.x;
+        const dy = touch.clientY - pan.y;
+        if (dx !== 0 || dy !== 0) {
+          e.preventDefault();
+          setTransform((prev) => ({ ...prev, x: prev.x + dx, y: prev.y + dy }));
+          pan = { id: pan.id, x: touch.clientX, y: touch.clientY };
+        }
+        return;
+      }
+
+      if (nodeDrag) {
+        const touch = findTouch(e.touches, nodeDrag.id);
+        if (!touch) {
+          nodeDrag = null;
+          return;
+        }
+        const dx = touch.clientX - nodeDrag.startX;
+        const dy = touch.clientY - nodeDrag.startY;
+        if (!nodeDrag.moved && Math.hypot(dx, dy) < 5) return;
+        e.preventDefault();
+        nodeDrag.moved = true;
+        const zoom = transformRef.current.zoom;
+        let newX = nodeDrag.startPosX + dx / zoom;
+        let newY = nodeDrag.startPosY + dy / zoom;
+        if (snapToGrid) {
+          newX = Math.round(newX / 20) * 20;
+          newY = Math.round(newY / 20) * 20;
+        }
+        onUpdateNodePosition(nodeDrag.nodeId, Math.round(newX), Math.round(newY));
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length === 0) {
+        resetTouches();
+      } else if (pinch && e.touches.length < 2) {
+        resetTouches();
+      } else if (nodeDrag && !findTouch(e.touches, nodeDrag.id)) {
+        nodeDrag = null;
+      } else if (pan && !findTouch(e.touches, pan.id)) {
+        pan = null;
+      }
+    };
+
+    el.addEventListener('touchstart', handleTouchStart, { passive: true });
+    el.addEventListener('touchmove', handleTouchMove, { passive: false });
+    el.addEventListener('touchend', handleTouchEnd);
+    el.addEventListener('touchcancel', resetTouches);
+    return () => {
+      el.removeEventListener('touchstart', handleTouchStart);
+      el.removeEventListener('touchmove', handleTouchMove);
+      el.removeEventListener('touchend', handleTouchEnd);
+      el.removeEventListener('touchcancel', resetTouches);
+    };
+  }, [canModify, onUpdateNodePosition, snapToGrid]);
 
   const clientToCanvasPoint = useCallback((clientX: number, clientY: number): FlowPoint => {
     const el = containerRef.current;
@@ -1026,10 +1197,43 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
     }
   }
 
+  const renderExportControl = () => (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            type="button"
+            title="Export canvas (PNG, PDF, SVG, HTML)"
+            aria-label="Export canvas"
+            disabled={exporting !== null}
+            className="ds-icon-btn h-7 w-7 disabled:opacity-50"
+          />
+        }
+      >
+        <Download className="w-3.5 h-3.5" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" className="w-56">
+        <DropdownMenuLabel>Export canvas</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {exportOptions.map((option) => (
+          <DropdownMenuItem
+            key={option.format}
+            disabled={exporting !== null}
+            onClick={() => void handleExport(option.format)}
+          >
+            {option.icon}
+            <span>{option.label}</span>
+            <span className="ml-auto text-[10px] text-faint">{option.hint}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
   return (
     <div
       ref={containerRef}
-      className="relative w-full h-full overflow-hidden select-none bg-canvas cursor-default"
+      className="relative w-full h-full overflow-hidden select-none bg-canvas cursor-default touch-none"
       onMouseDown={handleCanvasMouseDown}
       onDoubleClick={cancelConnection}
     >
@@ -1235,8 +1439,8 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
         </div>
       </div>
 
-      {/* Floating Canvas Controls (Bottom Left) */}
-      <div className="absolute bottom-4 left-4 z-20 flex items-center gap-0.5 p-1 bg-panel border border-line rounded-lg shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_20px_-8px_rgba(0,0,0,0.12)]">
+      {/* Floating Canvas Controls (desktop) */}
+      <div className="absolute bottom-4 left-4 z-20 hidden items-center gap-0.5 rounded-lg border border-line bg-panel p-1 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_20px_-8px_rgba(0,0,0,0.12)] md:flex">
         <button
           title="Undo (Ctrl+Z)"
           aria-label="Undo canvas change"
@@ -1378,41 +1582,135 @@ export const FlowCanvas: React.FC<FlowCanvasProps> = ({
         )}
 
         <div className="w-px h-4 bg-line mx-1" />
-        <div className="relative" ref={exportMenuRef}>
+        {renderExportControl()}
+      </div>
+
+      {/* Floating Canvas Controls (mobile) */}
+      <div className="pointer-events-none absolute inset-x-2 bottom-2 z-20 flex items-center justify-between gap-1.5 md:hidden">
+        <div className="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-line bg-panel p-1 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_20px_-8px_rgba(0,0,0,0.12)]">
           <button
-            title="Export canvas (PNG, PDF, SVG, HTML)"
-            aria-label="Export canvas"
-            aria-haspopup="menu"
-            aria-expanded={exportMenuOpen}
-            disabled={exporting !== null}
-            data-active={exportMenuOpen}
-            onClick={() => setExportMenuOpen((open) => !open)}
-            className="ds-icon-btn w-7 h-7 disabled:opacity-50"
+            title="Undo (Ctrl+Z)"
+            aria-label="Undo canvas change"
+            disabled={!canModify || !canUndo || !onUndo}
+            onClick={() => onUndo?.()}
+            className="ds-icon-btn h-7 w-7 disabled:pointer-events-none disabled:opacity-35"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Undo2 className="h-3.5 w-3.5" />
           </button>
-          {exportMenuOpen && (
-            <div
-              role="menu"
-              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 p-1 bg-panel border border-line rounded-lg shadow-[0_1px_2px_rgba(0,0,0,0.04),0_10px_24px_-8px_rgba(0,0,0,0.18)]"
+          <button
+            title="Redo (Ctrl+Shift+Z)"
+            aria-label="Redo canvas change"
+            disabled={!canModify || !canRedo || !onRedo}
+            onClick={() => onRedo?.()}
+            className="ds-icon-btn h-7 w-7 disabled:pointer-events-none disabled:opacity-35"
+          >
+            <Redo2 className="h-3.5 w-3.5" />
+          </button>
+          <div className="mx-0.5 h-4 w-px bg-line" />
+          <button
+            title="Zoom Out"
+            aria-label="Zoom out"
+            onClick={() =>
+              setTransform((prev) => ({
+                ...prev,
+                zoom: Math.max(0.3, prev.zoom / 1.15),
+              }))
+            }
+            className="ds-icon-btn h-7 w-7"
+          >
+            <ZoomOut className="h-3.5 w-3.5" />
+          </button>
+          <span className="min-w-[34px] px-0.5 text-center font-mono text-[10.5px] tabular-nums text-muted">
+            {Math.round(transform.zoom * 100)}%
+          </span>
+          <button
+            title="Zoom In"
+            aria-label="Zoom in"
+            onClick={() =>
+              setTransform((prev) => ({
+                ...prev,
+                zoom: Math.min(2.5, prev.zoom * 1.15),
+              }))
+            }
+            className="ds-icon-btn h-7 w-7"
+          >
+            <ZoomIn className="h-3.5 w-3.5" />
+          </button>
+          <button
+            title="Fit All in View"
+            aria-label="Fit all in view"
+            onClick={handleFitView}
+            className="ds-icon-btn h-7 w-7"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div className="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-line bg-panel p-1 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_20px_-8px_rgba(0,0,0,0.12)]">
+          {onOpenShareModal && (
+            <button
+              title="Share simulation link"
+              aria-label="Share simulation link"
+              onClick={onOpenShareModal}
+              className="ds-icon-btn h-7 w-7"
             >
-              <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-mono uppercase tracking-wide text-faint">
-                Export canvas
-              </div>
-              {exportOptions.map((option) => (
-                <button
-                  key={option.format}
-                  role="menuitem"
-                  onClick={() => handleExport(option.format)}
-                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left text-[12px] text-ink hover:bg-inset transition-colors"
-                >
-                  <span className="text-muted">{option.icon}</span>
-                  <span className="flex-1">{option.label}</span>
-                  <span className="text-[10px] text-faint">{option.hint}</span>
-                </button>
-              ))}
-            </div>
+              <Share2 className="h-3.5 w-3.5" />
+            </button>
           )}
+          {renderExportControl()}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <button
+                  type="button"
+                  title="Canvas view options"
+                  aria-label="Canvas view options"
+                  className="ds-icon-btn h-7 w-7"
+                />
+              }
+            >
+              <MoreHorizontal className="h-3.5 w-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="end" className="w-56">
+              <DropdownMenuLabel>Canvas view</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={handleFitView}>
+                <Maximize2 />
+                Fit all in view
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={handleResetZoom}>
+                <RotateCcw />
+                Reset view
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem disabled={!canModify} onClick={handleTreeLayout}>
+                <ListTree />
+                Tree layout
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={handleAutoDistribute}>
+                <LayoutGrid />
+                Auto-arrange
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => handleExpandSpacing(1.25, 1.25)}>
+                Expand spacing
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExpandSpacing(1.3, 1.0)}>
+                Expand horizontal
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExpandSpacing(1.0, 1.3)}>
+                Expand vertical
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExpandSpacing(0.85, 0.85)}>
+                Compact spacing
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setSnapToGrid((value) => !value)}>
+                <Grid />
+                {snapToGrid ? 'Turn off snap to grid' : 'Turn on snap to grid'}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
