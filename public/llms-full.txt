@@ -1,13 +1,15 @@
 # Janut Simulator — full context
 
-Last updated: 2026-12-30
+Last updated: 2027-01-01
 Site: https://janut.vercel.app
 Source: https://github.com/Tomdieu/Janut-simulator
 Author: Tomdieu Ivan (https://ivantomdieu.vercel.app/)
 
 ## What it is
 
-Janut Simulator is a free browser tool that models system logic as a flow diagram. You build actors, branches, loops, and ledgers on a canvas, then step through each token to watch variables and invariants change. It is a diagram and simulation tool, not a video game.
+Janut Simulator is a free, browser-based workflow simulation tool and process flow simulator. It models system logic as an executable flow diagram: you build actors, branches, loops, parallel paths, and data stores on a canvas, then run the process step by step to watch tokens, variables, and invariants change.
+
+It is a deterministic workflow and system logic simulator, not a video game. It is also not a general-purpose discrete-event simulation engine: it has no time-ordered event queue, stochastic distributions, or statistical output analysis.
 
 It is made for engineers, analysts, and students who need to show how a process behaves and where it breaks.
 
@@ -17,22 +19,38 @@ It is made for engineers, analysts, and students who need to show how a process 
 - Account: optional. Guest work stays in browser storage. Sign in with Google or GitHub to save models and create share links.
 - Platform: web app. Runs in current Chrome, Edge, Firefox, and Safari. Needs JavaScript.
 - Recording: 1080p WebM run recording with the browser MediaRecorder API. Best in Chrome and Edge.
-- Templates: six preset architectures.
 - Sharing: share links with an optional step bookmark.
+- Examples: ready-to-run models for bank transfers, order fulfillment, inventory reorder, subscription billing, refund triage, payroll tax, API request processing, and algorithms.
 - AI agents: remote MCP server at https://janut.vercel.app/api/mcp.
 
 ## Features
 
-- Discrete-event simulation with token stepping
+- Visual workflow simulation with token stepping
+- Step-by-step execution with an execution trace
+- Conditional branching, loops, and parallel fork/join paths
+- Variables, data stores, and expression-based state updates
 - Live invariants that pass or fail on each step
-- Variables and ledgers with recorded state changes
 - Share links with an optional step bookmark
 - 1080p WebM recording of a full run
-- Six preset architectures
+- Remote MCP server for AI agents
 
 ## Pages
 
 - Home: https://janut.vercel.app/
+- Workflow simulation tool: https://janut.vercel.app/workflow-simulation
+- Process simulation software: https://janut.vercel.app/process-simulation
+- System logic modeling: https://janut.vercel.app/system-logic-modeling
+- Learn hub: https://janut.vercel.app/learn
+- What is workflow simulation?: https://janut.vercel.app/learn/what-is-workflow-simulation
+- Workflow modeling vs. static flowcharts: https://janut.vercel.app/learn/workflow-modeling-vs-flowcharts
+- Simulate a business process step by step: https://janut.vercel.app/learn/simulate-business-process-step-by-step
+- Simulate a bank transfer process: https://janut.vercel.app/learn/simulate-bank-transfer-process
+- Simulate order fulfillment: https://janut.vercel.app/learn/simulate-order-fulfillment-process
+- Test system logic before implementation: https://janut.vercel.app/learn/test-system-logic-before-implementation
+- Visualize complex conditional workflows: https://janut.vercel.app/learn/visualize-conditional-workflows
+- Bank transfer simulation: https://janut.vercel.app/use-cases/bank-transfer-simulation
+- Inventory management simulation: https://janut.vercel.app/use-cases/inventory-management-simulation
+- Order fulfillment simulation: https://janut.vercel.app/use-cases/order-fulfillment-simulation
 - Documentation: https://janut.vercel.app/docs
 - MCP setup: https://janut.vercel.app/mcp
 - FAQ: https://janut.vercel.app/faq
@@ -46,7 +64,7 @@ It is made for engineers, analysts, and students who need to show how a process 
 
 ### What is Janut Simulator?
 
-Janut Simulator is a free browser tool that models system logic as a flow diagram. You build actors, branches, loops, and ledgers on a canvas, then step through each token to watch the numbers change. It is built by Tomdieu Ivan for engineers, analysts, and students who need to see how a process behaves.
+Janut Simulator is a free, browser-based workflow simulation tool and process flow simulator. It models system logic as an executable flow diagram: build actors, branches, loops, parallel paths, and data stores on a canvas, then run the process step by step to watch variables and invariants change. It is built by Tomdieu Ivan for engineers, analysts, and students who need to see how a process behaves.
 
 ### Is Janut Simulator a game?
 
@@ -62,7 +80,7 @@ No. You can build and run a model as a guest, and the work stays in your browser
 
 ### What can I model with Janut Simulator?
 
-You can model any process that moves state: payment and ledger flows, retries and loops, queues and actors, approval branches, token transfers, and state machines. Six preset architectures are included as starting points.
+You can model any process that moves state: payment and ledger flows, retries and loops, queues and actors, approval branches, token transfers, and state machines. Ready-to-run examples are included as starting points, including bank transfers, order fulfillment, inventory reorder, subscription billing, refund triage, and API request processing.
 
 ### How is Janut Simulator different from a flowchart tool?
 
@@ -72,9 +90,9 @@ A flowchart tool draws boxes. Janut Simulator runs them. Each step moves tokens,
 
 Yes. Every model packs into a share link with an optional step bookmark, and anyone with the link can view it. You can also record a run as a 1080p .webm video and save the file.
 
-### What is a discrete-event flow simulator?
+### Is Janut Simulator a discrete-event simulation tool?
 
-A discrete-event flow simulator moves tokens through a process one step at a time. At each step it runs the node rule, updates variables, and checks invariants. Janut Simulator adds a visual canvas, an execution trace, and live state panels to this model.
+No. Janut is a deterministic workflow and system logic simulator, not a general-purpose discrete-event simulation engine. It steps tokens through a model and updates state, but it does not include a time-ordered event queue, stochastic distributions, or statistical output analysis. Janut is intended for visual process modeling and step-by-step logic testing.
 
 ### Can an AI agent build or edit a Janut model?
 
