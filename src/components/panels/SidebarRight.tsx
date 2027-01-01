@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { cn } from 'cn';
 import {
   Scene,
   FlowNode,
@@ -32,7 +34,9 @@ interface SidebarRightProps {
   simulationStatus: SimulationStatus;
   activeNodeId: string | null;
   canModify?: boolean;
+  className?: string;
   onForkScene?: () => void;
+  onCloseInspector?: () => void;
   onSelectNode: (id: string | null) => void;
   onUpdateNode: (updated: FlowNode) => void;
   onDeleteNode: (id: string) => void;
@@ -55,7 +59,9 @@ export const SidebarRight: React.FC<SidebarRightProps> = ({
   simulationStatus,
   activeNodeId,
   canModify = true,
+  className = '',
   onForkScene,
+  onCloseInspector,
   onSelectNode,
   onUpdateNode,
   onDeleteNode,
@@ -104,7 +110,12 @@ export const SidebarRight: React.FC<SidebarRightProps> = ({
   ];
 
   return (
-    <aside className="w-80 border-l border-line bg-panel flex flex-col shrink-0 select-none overflow-hidden">
+    <aside
+      className={cn(
+        'flex w-80 shrink-0 select-none flex-col overflow-hidden border-l border-line bg-panel',
+        className
+      )}
+    >
       {selectedNode ? (
         <div className="flex-1 overflow-y-auto">
           <NodeInspectorPanel
@@ -119,7 +130,10 @@ export const SidebarRight: React.FC<SidebarRightProps> = ({
             onForkScene={onForkScene}
             onUpdateNode={onUpdateNode}
             onDeleteNode={onDeleteNode}
-            onClose={() => onSelectNode(null)}
+            onClose={() => {
+              onSelectNode(null);
+              onCloseInspector?.();
+            }}
           />
         </div>
       ) : selectedEdge ? (
@@ -133,35 +147,50 @@ export const SidebarRight: React.FC<SidebarRightProps> = ({
             onForkScene={onForkScene}
             onUpdateEdge={(updated) => onUpdateEdge?.(updated)}
             onDeleteEdge={(id) => onDeleteEdge?.(id)}
-            onClose={() => onSelectNode(null)}
+            onClose={() => {
+              onSelectNode(null);
+              onCloseInspector?.();
+            }}
           />
         </div>
       ) : (
         <>
           {/* Underline tabs */}
-          <div className="flex items-stretch border-b border-line px-1 shrink-0 h-10">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                data-tour={
-                  tab.id === 'entities' ? 'state-tab' : tab.id === 'invariants' ? 'asserts-tab' : undefined
-                }
-                className={`relative px-2.5 text-[12px] font-medium transition-colors ${
-                  activeTab === tab.id ? 'text-ink' : 'text-muted hover:text-ink'
-                }`}
-              >
-                <span className="inline-flex items-center gap-1">
-                  {tab.label}
-                  {tab.count !== undefined && (
-                    <span className="font-mono text-[10.5px] text-faint">{tab.count}</span>
+          <div className="flex h-10 shrink-0 items-stretch border-b border-line">
+            <div className="flex flex-1 items-stretch overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  data-tour={
+                    tab.id === 'entities' ? 'state-tab' : tab.id === 'invariants' ? 'asserts-tab' : undefined
+                  }
+                  className={`relative shrink-0 px-2.5 text-[12px] font-medium transition-colors ${
+                    activeTab === tab.id ? 'text-ink' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1">
+                    {tab.label}
+                    {tab.count !== undefined && (
+                      <span className="font-mono text-[10.5px] text-faint">{tab.count}</span>
+                    )}
+                  </span>
+                  {activeTab === tab.id && (
+                    <span className="absolute left-2 right-2 -bottom-px h-[2px] rounded-full bg-ink" />
                   )}
-                </span>
-                {activeTab === tab.id && (
-                  <span className="absolute left-2 right-2 -bottom-px h-[2px] bg-ink rounded-full" />
-                )}
+                </button>
+              ))}
+            </div>
+            {onCloseInspector && (
+              <button
+                type="button"
+                onClick={onCloseInspector}
+                aria-label="Close inspector"
+                className="ds-icon-btn m-1 h-8 w-8 shrink-0"
+              >
+                <X className="h-4 w-4" />
               </button>
-            ))}
+            )}
           </div>
 
           <div className="flex-1 overflow-y-auto">
