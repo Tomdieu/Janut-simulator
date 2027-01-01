@@ -101,6 +101,7 @@ update "users" set is_admin = true where email = 'you@example.com';
 - `/privacy` - privacy policy
 - `/terms` - terms of service
 - `/dashboard` - saved simulations for the signed-in user
+- `/profile` - account profile, profile editing, and account deletion
 - `/admin` - admin dashboard (admin users only)
 - `/simulator` - workspace
 - `/simulator/:id` - open one simulation
@@ -118,7 +119,7 @@ Next.js renders each route in `src/app`. Public page metadata, canonical URLs, s
 ## API routes
 
 - `/api/auth/[...nextauth]` - NextAuth sign-in and callback routes
-- `/api/profile` - current user profile
+- `/api/profile` - read, update, and delete the signed-in user's account
 - `/api/simulations` - list and save simulations
 - `/api/simulations/[id]` - delete a simulation
 - `/api/simulations/[id]/share` - publish or unpublish a share link
