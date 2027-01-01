@@ -1,6 +1,8 @@
 // One place that turns a URL into a page.
 // Add a route here, add the page in this folder, then add the matching src/app page.
 
+import { SEO_PAGES } from '../data/seoPages';
+
 export type AppView =
   | 'landing'
   | 'docs'
@@ -12,7 +14,8 @@ export type AppView =
   | 'admin'
   | 'contact'
   | 'privacy'
-  | 'terms';
+  | 'terms'
+  | 'content';
 
 export interface RouteMatch {
   /** The page to show. */
@@ -83,6 +86,12 @@ export function matchRoute(pathname: string, search: string, hash: string): Rout
   }
   if (pathname === '/terms') {
     return { view: 'terms', sceneId: null, isKnownPath: true, isSimulator: false };
+  }
+
+  // SEO landing pages and guides live in real Next.js routes. Keep them out of
+  // the legacy redirect path so the proxy does not send them to the home page.
+  if (pathname !== '/' && SEO_PAGES.some((page) => page.path === pathname)) {
+    return { view: 'content', sceneId: null, isKnownPath: true, isSimulator: false };
   }
 
   if (pathname === '/') {
