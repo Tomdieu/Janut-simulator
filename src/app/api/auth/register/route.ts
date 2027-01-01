@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { hashPassword, registrationSchema } from '@/lib/passwordAuth';
 import { prisma } from '@/lib/prisma';
+import { inngest } from '@/inngest/inngest';
 
 function isUniqueConstraintError(error: unknown): boolean {
   return (
@@ -29,12 +30,16 @@ export async function POST(request: Request) {
 
   const { email, password } = parsed.data;
   try {
-    await prisma.user.create({
+    const user = await prisma.user.create({
       data: {
         email,
         name: email.slice(0, email.indexOf('@')),
         passwordHash: await hashPassword(password),
       },
+    });
+    await inngest.send({
+      name: 'app/user.signed_up',
+      data: { email, name: user.name },
     });
     return NextResponse.json({ ok: true }, { status: 201 });
   } catch (error) {
