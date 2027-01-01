@@ -93,8 +93,12 @@ export const PrivacyPage: React.FC<LegalPageProps> = ({ onOpenAuthModal }) => {
               6. Data retention &amp; deletion
             </h2>
             <p className="text-muted">
-              You can delete any saved simulation at any time from your dashboard. To request full
-              deletion of your account and associated profile data, contact us via the{' '}
+              You can delete any saved simulation at any time from your dashboard, and you can
+              permanently delete your account and associated profile data from your{' '}
+              <Link href="/profile" className="text-accent hover:underline">
+                Profile page
+              </Link>
+              . You can also request deletion via the{' '}
               <Link href="/contact" className="text-accent hover:underline">
                 Contact page
               </Link>{' '}
