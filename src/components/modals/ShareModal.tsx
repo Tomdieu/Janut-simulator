@@ -68,10 +68,10 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   if (!isOpen) return null;
 
   const stepSuffix =
-    includeStep && currentStepIndex > 0 ? `&step=${currentStepIndex}` : '';
+    includeStep && currentStepIndex > 0 ? `?step=${currentStepIndex}` : '';
   const encodedUrl = longUrl;
   const publicUrl = publicSlug
-    ? `${window.location.origin}/simulator?share=${publicSlug}${stepSuffix}`
+    ? `${window.location.origin}/s/${encodeURIComponent(publicSlug)}${stepSuffix}`
     : null;
   const shareUrl = publicUrl || encodedUrl;
 
