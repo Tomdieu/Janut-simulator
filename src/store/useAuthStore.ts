@@ -13,6 +13,8 @@ export interface User {
   createdAt: string;
   /** True when this user can open the admin dashboard. */
   isAdmin: boolean;
+  /** True when the account can sign in with an email and password. */
+  hasPassword?: boolean;
 }
 
 /** The parts of the NextAuth session user object that this app needs. */
@@ -35,6 +37,8 @@ interface AuthState {
   canModifySimulation: (scene: Scene) => boolean;
   /** Called by the session bridge when the signed-in user changes. */
   applySessionUser: (sessionUser: SessionUserLike | null) => Promise<void>;
+  /** Update the signed-in user after a profile edit. */
+  updateCurrentUser: (user: User) => void;
   /** Called by the session bridge to store NextAuth's sign-out function. */
   bindSignOut: (signOut: (() => Promise<void>) | null) => void;
 }
@@ -108,6 +112,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       avatarColor: '#0284c7',
       createdAt: new Date().toISOString(),
       isAdmin: false,
+      hasPassword: false,
     };
 
     identifyUser(user);
@@ -120,6 +125,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
     }
     useSimulationsStore.getState().syncForUser(user.id);
+  },
+
+  updateCurrentUser: (user) => {
+    identifyUser(user);
+    set({ currentUser: user });
   },
 
   logout: async () => {
