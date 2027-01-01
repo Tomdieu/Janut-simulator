@@ -8,6 +8,18 @@ const LEGACY_SIMULATOR_PARAMS = ['flow', 'flowz', 'scene', 'share', 'sim'];
 export function proxy(request: NextRequest) {
   const { pathname, search, hash } = request.nextUrl;
 
+  // Old public share links use /simulator?share=<slug> or /?share=<slug>.
+  // Send them to /s/<slug> so the link preview gets the shared model details.
+  if (pathname === '/' || pathname === '/simulator') {
+    const shareSlug = request.nextUrl.searchParams.get('share')?.trim();
+    if (shareSlug) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/s/${encodeURIComponent(shareSlug)}`;
+      url.searchParams.delete('share');
+      return NextResponse.redirect(url);
+    }
+  }
+
   if (pathname === '/') {
     const params = request.nextUrl.searchParams;
     if (
