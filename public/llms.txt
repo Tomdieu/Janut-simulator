@@ -1,8 +1,8 @@
 # Janut Simulator
 
-> Janut Simulator is a free browser tool that models system logic as a flow diagram. Build actors, branches, loops, and ledgers on a canvas, then step through each token to watch variables and invariants change. It runs in the browser, an account is optional for saving and sharing, and it is made by Tomdieu Ivan.
+> Janut Simulator is a free, browser-based workflow simulation tool and process flow simulator for modeling system logic as an executable flow diagram. Build actors, branches, loops, parallel paths, and data stores on a canvas, then run the process step by step to watch variables and invariants change. It is made by Tomdieu Ivan.
 
-Janut Simulator is a diagram and simulation tool for software and business processes. It is not a video game, and it has no link to products with similar names (Janitor Simulator, Janusz Simulator, Yandere Simulator).
+Janut Simulator is a deterministic workflow and system logic simulator for software and business processes. It is not a video game, and it has no link to products with similar names (Janitor Simulator, Janusz Simulator, Yandere Simulator). It is not a general-purpose discrete-event simulation engine: it does not model a time-ordered event queue, stochastic service times, or statistical output analysis.
 
 - Price: free, no credit card.
 - Account: optional. Guest work stays in browser storage. Sign in with Google or GitHub to save models and create share links.
@@ -11,10 +11,17 @@ Janut Simulator is a diagram and simulation tool for software and business proce
 
 ## Pages
 
-- [Home](https://janut.vercel.app/): what the tool does, live examples, and the app itself.
-- [FAQ](https://janut.vercel.app/faq): what Janut Simulator is, that it is not a game, cost, account, supported browsers, and sharing.
+- [Home](https://janut.vercel.app/): what the tool does, how a workflow simulation runs, examples, and the app itself.
+- [Workflow simulation tool](https://janut.vercel.app/workflow-simulation): visual workflow modeling, step-by-step execution, and workflow simulation examples.
+- [Process simulation software](https://janut.vercel.app/process-simulation): business process modeling, process flow simulation, and process logic testing.
+- [System logic modeling](https://janut.vercel.app/system-logic-modeling): developer-focused logic flow simulation and testing process logic before implementation.
+- [Learn](https://janut.vercel.app/learn): guides on workflow simulation, business process simulation, bank transfers, order fulfillment, conditional workflows, and developer logic testing.
+- [Bank transfer simulation](https://janut.vercel.app/use-cases/bank-transfer-simulation): payment workflow simulation with a funds check, parallel debit and credit, and invariants.
+- [Inventory management simulation](https://janut.vercel.app/use-cases/inventory-management-simulation): stock levels, reorder points, purchase orders, and capacity checks.
+- [Order fulfillment simulation](https://janut.vercel.app/use-cases/order-fulfillment-simulation): e-commerce order fulfillment with split payments, parallel branches, joins, and invariants.
 - [Documentation](https://janut.vercel.app/docs): user guide for building models, variables, invariants, running, sharing, and video export.
 - [MCP setup](https://janut.vercel.app/mcp): connect the remote MCP server to AI agents such as ChatGPT, Claude, Claude Code, Cursor, and VS Code. OAuth sign-in or a bearer token.
+- [FAQ](https://janut.vercel.app/faq): what Janut Simulator is, that it is not a game, cost, account, supported browsers, and sharing.
 - [About](https://janut.vercel.app/about): the maker and the reason for the tool.
 - [Simulator](https://janut.vercel.app/simulator): the canvas workspace.
 - [Contact](https://janut.vercel.app/contact): feedback and support.
@@ -22,12 +29,14 @@ Janut Simulator is a diagram and simulation tool for software and business proce
 
 ## Features
 
-- Discrete-event simulation with token stepping
+- Visual workflow simulation with token stepping
+- Step-by-step execution with an execution trace
+- Conditional branching, loops, and parallel fork/join paths
+- Variables, data stores, and expression-based state updates
 - Live invariants that pass or fail on each step
-- Variables and ledgers with recorded state changes
 - Share links with an optional step bookmark
 - 1080p WebM recording of a full run
-- Six preset architectures
+- Ready-to-run examples for bank transfers, inventory reorder, order fulfillment, subscription billing, refund triage, payroll tax, API request processing, and algorithms
 - Remote MCP server for AI agents at https://janut.vercel.app/api/mcp with OAuth sign-in and bearer tokens
 
 ## Full context
