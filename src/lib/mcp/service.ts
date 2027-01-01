@@ -177,7 +177,7 @@ export async function shareFlow(ownerId: string, sceneId: string) {
   if (result.count === 0) throw new Error('Flow not found or you do not own it.');
 
   const siteUrl = process.env.SITE_URL || 'https://janut.vercel.app';
-  return { success: true, slug, url: `${siteUrl.replace(/\/$/, '')}/simulator?share=${slug}` };
+  return { success: true, slug, url: `${siteUrl.replace(/\/$/, '')}/s/${slug}` };
 }
 
 export function layoutScene(input: unknown) {
