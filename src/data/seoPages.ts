@@ -351,6 +351,19 @@ export const SEO_PAGES: SeoPage[] = [
     breadcrumb: 'Dashboard',
   },
   {
+    path: '/profile',
+    title: 'Your Profile — Janut Simulator',
+    description:
+      'View and update your Janut Simulator profile details, review connected sign-in methods, or permanently delete your account.',
+    changeFrequency: 'monthly',
+    priority: 0.1,
+    robots: 'noindex, nofollow',
+    indexable: false,
+    ogType: 'website',
+    schemaType: 'WebPage',
+    breadcrumb: 'Profile',
+  },
+  {
     path: '/about',
     title: 'About Janut Simulator — Workflow & System Logic Modeling',
     description:
