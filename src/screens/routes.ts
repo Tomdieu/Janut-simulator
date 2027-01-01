@@ -11,6 +11,7 @@ export type AppView =
   | 'about'
   | 'faq'
   | 'dashboard'
+  | 'profile'
   | 'admin'
   | 'contact'
   | 'privacy'
@@ -74,6 +75,9 @@ export function matchRoute(pathname: string, search: string, hash: string): Rout
   }
   if (pathname === '/dashboard') {
     return { view: 'dashboard', sceneId: null, isKnownPath: true, isSimulator: false };
+  }
+  if (pathname === '/profile') {
+    return { view: 'profile', sceneId: null, isKnownPath: true, isSimulator: false };
   }
   if (ADMIN_PATHS.has(pathname)) {
     return { view: 'admin', sceneId: null, isKnownPath: true, isSimulator: false };
