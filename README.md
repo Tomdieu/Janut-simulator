@@ -24,6 +24,8 @@ Janut Simulator is a visual workflow simulation tool, process flow simulator, an
 - Zustand
 - Prisma ORM 7 with PostgreSQL
 - NextAuth (Auth.js v5) with Google (Gmail) and GitHub sign-in
+- Inngest for background email delivery
+- React Email templates sent through Nodemailer, with Mailpit as the local email inbox
 - PostHog for analytics
 
 ## Getting started
@@ -37,6 +39,26 @@ Prerequisites: Node.js and npm. A PostgreSQL database is needed for accounts and
 
 The dev server runs on port 3000.
 
+### Run the local Docker stack
+
+The Compose stack builds the app image and starts PostgreSQL, the local Inngest
+Dev Server, and Mailpit. Copy `.env.example` to `.env.local`, set `AUTH_SECRET`
+and the OAuth credentials you use, then run:
+
+```sh
+docker compose up --build
+```
+
+Open the app at `http://localhost:3000`, the Inngest dashboard at
+`http://localhost:8288`, and the Mailpit inbox at `http://localhost:8025`.
+New accounts enqueue a welcome email, and password reset requests enqueue a
+six-digit code that expires after 15 minutes. Mailpit captures both messages
+locally instead of delivering them to real recipients.
+
+The app container uses the Compose PostgreSQL database and runs committed
+migrations at startup. The local database is persisted in the
+`janut-postgres` Docker volume.
+
 ## Environment variables
 
 Set these in `.env.local`:
@@ -49,6 +71,10 @@ Set these in `.env.local`:
 - `AUTH_GOOGLE_SECRET` - Google OAuth client secret
 - `AUTH_GITHUB_ID` - GitHub OAuth client ID
 - `AUTH_GITHUB_SECRET` - GitHub OAuth client secret
+- `INNGEST_DEV` - Inngest Dev Server URL (`http://localhost:8288` outside Compose)
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` - SMTP connection settings
+- `SMTP_USER`, `SMTP_PASSWORD` - SMTP credentials, if required
+- `MAIL_FROM` - sender name and email address
 - `SITE_URL` - public site origin used in share links and MCP responses
 - `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` - PostHog project token (optional)
 - `NEXT_PUBLIC_POSTHOG_HOST` - PostHog host (optional)
@@ -84,6 +110,7 @@ update "users" set is_admin = true where email = 'you@example.com';
 
 ## Routes
 
+- `/forgot-password` and `/reset-password` - request and apply a password reset code
 - `/` - landing page
 - `/workflow-simulation` - workflow simulation tool landing page
 - `/process-simulation` - process simulation software landing page
@@ -119,6 +146,8 @@ Next.js renders each route in `src/app`. Public page metadata, canonical URLs, s
 ## API routes
 
 - `/api/auth/[...nextauth]` - NextAuth sign-in and callback routes
+- `/api/inngest` - Inngest function registration endpoint
+- `/api/auth/request-password-reset` and `/api/auth/reset-password` - password reset code flow
 - `/api/profile` - read, update, and delete the signed-in user's account
 - `/api/simulations` - list and save simulations
 - `/api/simulations/[id]` - delete a simulation
