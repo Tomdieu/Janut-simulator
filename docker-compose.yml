@@ -1,0 +1,57 @@
+services:
+  app:
+    image: janut-simulator:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env.local
+    environment:
+      DATABASE_URL: postgresql://janut:janut@db:5432/janut
+      AUTH_URL: http://localhost:3000
+      SITE_URL: http://localhost:3000
+      INNGEST_DEV: http://inngest:8288
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_SECURE: "false"
+      MAIL_FROM: Janut Simulator <no-reply@localhost>
+    command: ["sh", "-c", "npm run db:deploy && npm run start"]
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+      inngest:
+        condition: service_started
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: janut
+      POSTGRES_USER: janut
+      POSTGRES_PASSWORD: janut
+    volumes:
+      - janut-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U janut -d janut"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  inngest:
+    image: inngest/inngest:latest
+    pull_policy: never
+    command: ["inngest", "dev", "-u", "http://app:3000/api/inngest"]
+    ports:
+      - "8288:8288"
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+volumes:
+  janut-postgres:
