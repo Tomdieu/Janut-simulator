@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   hashPassword,
+  passwordResetSchema,
   registrationSchema,
   verifyPassword,
 } from '../src/lib/passwordAuth';
@@ -28,6 +29,23 @@ test('registration normalizes email and enforces password length', () => {
   assert.equal(valid.success, true);
   if (valid.success) assert.equal(valid.data.email, 'test@example.com');
   assert.equal(invalid.success, false);
+});
+
+test('password reset requires a six-digit code and a valid new password', () => {
+  const valid = passwordResetSchema.safeParse({
+    email: '  Test@Example.com ',
+    code: '001234',
+    password: 'long-enough-password',
+  });
+  const invalidCode = passwordResetSchema.safeParse({
+    email: 'test@example.com',
+    code: '12345',
+    password: 'long-enough-password',
+  });
+
+  assert.equal(valid.success, true);
+  if (valid.success) assert.equal(valid.data.email, 'test@example.com');
+  assert.equal(invalidCode.success, false);
 });
 
 test('malformed or missing password hashes never authenticate', async () => {
