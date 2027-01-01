@@ -1,6 +1,6 @@
 {
   "name": "Janut Simulator",
-  "description": "Visual discrete-event flow modeler and interactive simulation engine for tracing data, tokens, and state transitions.",
+  "description": "Visual workflow and process simulation tool for modeling system logic, stepping through tokens and state, and checking live invariants.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
