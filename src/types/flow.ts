@@ -290,7 +290,7 @@ export interface Scene {
   isPublicTemplate?: boolean;
   /** True when the owner published a short public link stored in the database. */
   isPublicShare?: boolean;
-  /** Short slug used in public share links (`/simulator?share=<slug>`). */
+  /** Short slug used in public share links (`/s/<slug>`). */
   shareSlug?: string;
   /** Id of the source scene this scene was forked from. */
   forkedFromId?: string;
