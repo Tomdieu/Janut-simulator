@@ -93,7 +93,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/40 backdrop-blur-sm flex items-start sm:items-center justify-center p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-100 bg-black/40 backdrop-blur-sm flex items-start sm:items-center justify-center p-4 overflow-y-auto">
       <div className="relative my-auto">
         <button
           onClick={onClose}
@@ -144,6 +144,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 className="ds-input w-full"
               />
             </div>
+            {mode === 'signin' && (
+              <a
+                href="/forgot-password"
+                className="block text-right text-[12px] text-muted underline underline-offset-2"
+              >
+                Forgot password?
+              </a>
+            )}
             <button
               type="submit"
               disabled={busyProvider !== null}
