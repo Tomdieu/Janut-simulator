@@ -12,20 +12,25 @@ import {
   Plus,
   Lightbulb,
   Lock,
+  X,
 } from 'lucide-react';
 import { FlowNodeType } from '../../types/flow';
+import { useSidebar } from '../ui/sidebar';
 
 interface PaletteToolbarProps {
   onAddNode: (type: FlowNodeType) => void;
   canModify?: boolean;
   onForkScene?: () => void;
+  className?: string;
 }
 
 export const PaletteToolbar: React.FC<PaletteToolbarProps> = ({
   onAddNode,
   canModify = true,
   onForkScene,
+  className = '',
 }) => {
+  const { isMobile, setOpenMobile } = useSidebar();
   const paletteCategories: Array<{
     category: string;
     items: Array<{
@@ -108,23 +113,37 @@ export const PaletteToolbar: React.FC<PaletteToolbarProps> = ({
 
   const handleItemClick = (type: FlowNodeType) => {
     if (!canModify) {
+      if (isMobile) setOpenMobile(false);
       onForkScene?.();
       return;
     }
     onAddNode(type);
+    if (isMobile) setOpenMobile(false);
   };
 
   return (
-    <aside
+    <div
       data-tour="palette"
-      className="w-56 border-r border-line bg-panel flex flex-col justify-between py-3 select-none shrink-0 overflow-y-auto"
+      className={`flex h-full w-full flex-col justify-between overflow-y-auto bg-panel py-3 select-none ${className}`}
     >
       <div>
-        <div className="px-4 pb-3 mb-1">
-          <div className="text-[13px] font-medium">Palette</div>
-          <p className="text-[11.5px] text-muted mt-0.5 leading-snug">
-            {canModify ? 'Click a block to add it to the canvas.' : 'Read-only. Fork to edit blocks.'}
-          </p>
+        <div className="mb-1 flex items-start justify-between gap-2 px-4 pb-3">
+          <div className="min-w-0">
+            <div className="text-[13px] font-medium">Palette</div>
+            <p className="mt-0.5 text-[11.5px] leading-snug text-muted">
+              {canModify ? 'Click a block to add it to the canvas.' : 'Read-only. Fork to edit blocks.'}
+            </p>
+          </div>
+          {isMobile && (
+            <button
+              type="button"
+              onClick={() => setOpenMobile(false)}
+              aria-label="Close block palette"
+              className="ds-icon-btn -mr-1 -mt-1 h-8 w-8 shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         {!canModify && (
@@ -179,6 +198,6 @@ export const PaletteToolbar: React.FC<PaletteToolbarProps> = ({
         <Lightbulb className="w-3 h-3 text-faint shrink-0 mt-0.5" />
         <span>Drag from an output port to an input port to link blocks.</span>
       </div>
-    </aside>
+    </div>
   );
 };
