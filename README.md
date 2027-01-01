@@ -132,7 +132,7 @@ update "users" set is_admin = true where email = 'you@example.com';
 - `/admin` - admin dashboard (admin users only)
 - `/simulator` - workspace
 - `/simulator/:id` - open one simulation
-- `/simulator?share=<slug>` - open a public shared simulation
+- `/s/<slug>` - open a public shared simulation (`/simulator?share=<slug>` redirects here)
 - `/simulator?flow=<encoded>` - open a model from a long share link
 
 Next.js renders each route in `src/app`. Public page metadata, canonical URLs, structured data, and sitemap entries come from `src/data/seoPages.ts`. Long-form page content lives in `src/data/contentPages.ts`. The old URL redirects live in `src/proxy.ts`; new public routes must also be listed in `src/data/seoPages.ts` so the redirect logic recognizes them.
