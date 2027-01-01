@@ -12,6 +12,7 @@ import {
   LandingPage,
   McpPage,
   PrivacyPage,
+  ProfilePage,
   TermsPage,
 } from '../screens';
 import { AuthModal } from './modals/AuthModal';
@@ -236,6 +237,16 @@ export function AdminClient() {
   return (
     <>
       <AdminPage onOpenAuthModal={auth.open} />
+      <AuthHost auth={auth} />
+    </>
+  );
+}
+
+export function ProfileClient() {
+  const auth = useAuthModal();
+  return (
+    <>
+      <ProfilePage onOpenAuthModal={auth.open} />
       <AuthHost auth={auth} />
     </>
   );
