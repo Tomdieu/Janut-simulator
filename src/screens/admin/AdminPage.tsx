@@ -348,7 +348,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenAuthModal }) => {
     if (!simulation.shareSlug) return;
     try {
       await navigator.clipboard.writeText(
-        `${window.location.origin}/simulator?share=${encodeURIComponent(simulation.shareSlug)}`
+        `${window.location.origin}/s/${encodeURIComponent(simulation.shareSlug)}`
       );
       toast.success('Public link copied.');
     } catch {
