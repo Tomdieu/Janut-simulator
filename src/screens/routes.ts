@@ -133,7 +133,8 @@ export function getCanonicalRedirect(
     pathname === '/mcp' ||
     isPath(pathname, '/docs') ||
     isPath(pathname, SIMULATOR_PREFIX) ||
-    isPath(pathname, '/oauth')
+    isPath(pathname, '/oauth') ||
+    isPath(pathname, '/s')
   ) return null;
   if (matchRoute(pathname, search, hash).isKnownPath) return null;
 
