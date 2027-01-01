@@ -33,12 +33,12 @@ export const STATIC_CONTENT: Record<string, StaticPageContent> = {
       },
     ],
     bullets: [
-      'Discrete-event simulation with token stepping',
+      'Visual workflow simulation with token stepping',
       'Live invariants that pass or fail on every step',
-      'Variables and ledgers with recorded state changes',
+      'Variables and data stores with recorded state changes',
       'Share links with an optional step bookmark',
       '1080p WebM recording of a full run',
-      'Six preset architectures to start from',
+      'Ready-to-run examples for payments, inventory, orders, and APIs',
     ],
   },
   '/faq': {
@@ -59,7 +59,7 @@ export const STATIC_CONTENT: Record<string, StaticPageContent> = {
   '/docs': {
     heading: 'Janut Simulator documentation',
     intro:
-      'The user guide for Janut Simulator: build a flow model, declare variables, write live invariants, run a discrete-event simulation, share a link, and export a video.',
+      'The user guide for Janut Simulator: build a flow model, declare variables, write live invariants, run a step-by-step workflow simulation, share a link, and export a video.',
   },
   '/contact': {
     heading: 'Contact Janut Simulator',
@@ -81,6 +81,10 @@ export const STATIC_CONTENT: Record<string, StaticPageContent> = {
 const LINK_LABELS: Array<{ href: string; label: string }> = [
   { href: '/', label: 'Home' },
   { href: '/simulator', label: 'Open the simulator' },
+  { href: '/workflow-simulation', label: 'Workflow simulation' },
+  { href: '/process-simulation', label: 'Process simulation' },
+  { href: '/system-logic-modeling', label: 'System logic modeling' },
+  { href: '/learn', label: 'Guides' },
   { href: '/docs', label: 'Documentation' },
   { href: '/faq', label: 'FAQ' },
   { href: '/about', label: 'About' },
