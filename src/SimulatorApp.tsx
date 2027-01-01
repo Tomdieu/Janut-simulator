@@ -50,7 +50,16 @@ function tokensForStep(step?: SimulationStepRecord): TokenPacketData[] {
 
 function getShareSlugFromLocation(): string | null {
   if (typeof window === 'undefined') return null;
-  const slug = new URLSearchParams(window.location.search).get('share');
+  let pathSlug: string | null = null;
+  const match = /^\/s\/([^/]+)\/?$/.exec(window.location.pathname);
+  if (match) {
+    try {
+      pathSlug = decodeURIComponent(match[1]);
+    } catch {
+      pathSlug = match[1];
+    }
+  }
+  const slug = pathSlug || new URLSearchParams(window.location.search).get('share');
   return slug && slug.trim() ? slug.trim() : null;
 }
 
