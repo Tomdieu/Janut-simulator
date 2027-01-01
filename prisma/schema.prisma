@@ -27,6 +27,7 @@ model User {
   mcpTokens     McpApiToken[]
   mcpOAuthCodes McpOAuthCode[]
   mcpOAuthTokens McpOAuthToken[]
+  passwordResetCode PasswordResetCode?
 
   @@map("users")
 }
@@ -67,6 +68,19 @@ model VerificationToken {
 
   @@unique([identifier, token])
   @@map("verification_tokens")
+}
+
+model PasswordResetCode {
+  id        String    @id @default(cuid())
+  userId    String    @unique @map("user_id")
+  codeHash  String    @map("code_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  attempts  Int       @default(0)
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_reset_codes")
 }
 
 model Simulation {
