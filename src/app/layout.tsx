@@ -2,19 +2,20 @@ import type { Metadata, Viewport } from 'next';
 import Script from 'next/script';
 import '../index.css';
 import { ClientProviders } from '@/components/ClientProviders';
-import { SITE_NAME, SITE_URL } from '@/data/seoPages';
-import { SpeedInsights } from "@vercel/speed-insights/next"
-import { Analytics } from "@vercel/analytics/next"
+import { AUTHOR_NAME, AUTHOR_SITE_URL, SITE_NAME, SITE_URL } from '@/data/seoPages';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: 'Janut Simulator — Visual Flow and System Logic Modeler',
+    default: 'Janut Simulator — Workflow Simulation Tool & Process Flow Simulator',
     template: '%s',
   },
   description:
-    'Build actors, branches, loops, and ledgers on a canvas, step through every token, check live invariants, and record your run as video.',
+    'Visual workflow and process simulation tool. Model branches, loops, and state on a canvas, run step by step, test live invariants, and record runs.',
   applicationName: SITE_NAME,
+  authors: [{ name: AUTHOR_NAME, url: AUTHOR_SITE_URL }],
+  creator: AUTHOR_NAME,
+  publisher: SITE_NAME,
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: '16x16 32x32 48x48' },
