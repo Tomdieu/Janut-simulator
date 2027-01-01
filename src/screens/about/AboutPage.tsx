@@ -14,7 +14,7 @@ interface AboutPageProps {
 const FEATURES = [
   {
     icon: <Play className="w-4 h-4" />,
-    title: 'Discrete-event simulation',
+    title: 'Step-by-step workflow simulation',
     body: 'Step token-by-token through actors, branches, loops, and ledgers. Every state change is visible and auditable.',
   },
   {
@@ -91,12 +91,12 @@ export const AboutPage: React.FC<AboutPageProps> = ({
           <div className="max-w-[56ch]">
             <p className="ds-eyebrow mb-5">About Janut Simulator</p>
             <h1 className="text-[40px] sm:text-[56px] font-semibold tracking-[-0.035em] leading-[1.03] text-ink">
-              A visual flow and system logic modeler.
+              A workflow simulation and system logic modeling tool.
             </h1>
-            <p className="mt-6 text-[16px] sm:text-[17px] text-muted leading-relaxed max-w-[46ch]">
-              Build actors, branches, loops, and ledgers on a canvas — then step through each
-              token, check the numbers, and record the run. Janut makes system behavior visible
-              instead of inferred.
+            <p className="mt-6 text-[16px] sm:text-[17px] text-muted leading-relaxed max-w-[48ch]">
+              Build actors, branches, loops, parallel paths, and data stores on a canvas — then
+              run the process step by step, check the invariants, and record the run. Janut makes
+              system behavior visible instead of inferred.
             </p>
 
             <div className="mt-10 flex flex-wrap items-center gap-2.5">
@@ -217,6 +217,10 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                     <img
                       src={member.image}
                       alt={member.name}
+                      width={64}
+                      height={64}
+                      loading="lazy"
+                      decoding="async"
                       className="w-16 h-16 rounded-full object-cover border border-line shrink-0"
                     />
                   ) : (
@@ -270,7 +274,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
               Open a model and press play.
             </h2>
             <p className="text-[14px] text-white/60 mt-2 max-w-[48ch]">
-              Create an account and build your first model from a blank canvas.
+              Open a ready-to-run example or create an account to save your own models.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
