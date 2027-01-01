@@ -14,6 +14,35 @@ const TARGETS: Partial<Record<TourStep, string>> = {
   asserts: 'asserts-tab',
 };
 
+// On small screens the palette and right inspector live in sheets. Until the
+// sheet is open, point at the header control that opens it.
+const FALLBACK_TARGETS: Partial<Record<TourStep, string>> = {
+  build: 'palette-trigger',
+  state: 'inspector-trigger',
+  asserts: 'inspector-trigger',
+};
+
+function isVisibleElement(el: Element): el is HTMLElement {
+  if (!(el instanceof HTMLElement)) return false;
+  const rect = el.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  const style = window.getComputedStyle(el);
+  return style.display !== 'none' && style.visibility !== 'hidden';
+}
+
+function findVisibleTarget(key: string): HTMLElement | null {
+  const matches = Array.from(document.querySelectorAll(`[data-tour="${key}"]`));
+  return (matches.find(isVisibleElement) as HTMLElement | undefined) ?? null;
+}
+
+function resolveTarget(step: TourStep): { key: string; fallback: boolean } | null {
+  const key = TARGETS[step];
+  if (key && findVisibleTarget(key)) return { key, fallback: false };
+  const fallback = FALLBACK_TARGETS[step];
+  if (fallback && findVisibleTarget(fallback)) return { key: fallback, fallback: true };
+  return null;
+}
+
 const GUIDED_STEPS: TourStep[] = ['play', 'state', 'asserts'];
 
 const COPY: Record<
@@ -67,7 +96,7 @@ function cardPosition(step: TourStep, rect: DOMRect | null): React.CSSProperties
   const vh = window.innerHeight;
 
   if (step === 'welcome' || step === 'done' || !rect) {
-    return { left: '50%', bottom: 112, transform: 'translateX(-50%)' };
+    return { left: '50%', bottom: vw < 768 ? 190 : 112, transform: 'translateX(-50%)' };
   }
 
   if (step === 'build') {
@@ -91,6 +120,7 @@ interface OnboardingTourProps {
   hasNodes: boolean;
   hasRun: boolean;
   enabled?: boolean;
+  inspectorOpen?: boolean;
 }
 
 export const OnboardingTour: React.FC<OnboardingTourProps> = ({
@@ -98,6 +128,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
   hasNodes,
   hasRun,
   enabled = true,
+  inspectorOpen = false,
 }) => {
   const [step, setStep] = useState<TourStep | null>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -176,23 +207,41 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
   // Measure the highlighted control for the current step.
   useEffect(() => {
     if (!step) return;
-    const key = TARGETS[step];
-    if (!key) {
+    if (!TARGETS[step]) {
       setRect(null);
       return;
     }
+
+    let frame: number | null = null;
     const update = () => {
-      const el = document.querySelector(`[data-tour="${key}"]`);
+      const resolved = resolveTarget(step);
+      const el = resolved ? findVisibleTarget(resolved.key) : null;
       setRect(el ? el.getBoundingClientRect() : null);
     };
-    update();
-    window.addEventListener('resize', update);
-    window.addEventListener('scroll', update, true);
-    return () => {
-      window.removeEventListener('resize', update);
-      window.removeEventListener('scroll', update, true);
+    const scheduleUpdate = () => {
+      if (frame !== null) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        update();
+      });
     };
-  }, [step]);
+
+    update();
+    window.addEventListener('resize', scheduleUpdate);
+    window.addEventListener('scroll', scheduleUpdate, true);
+
+    // Mobile sheets mount their contents only while open, so re-measure when
+    // the highlighted control appears or disappears.
+    const observer = new MutationObserver(scheduleUpdate);
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener('scroll', scheduleUpdate, true);
+    };
+  }, [step, inspectorOpen]);
 
   // Run started or stepped: move from the Play coach mark to the State tab.
   useEffect(() => {
@@ -210,13 +259,25 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
       if (!target) return;
       if (target.closest('[data-tour-card]')) return;
 
-      const key = TARGETS[step];
-      if (key && target.closest(`[data-tour="${key}"]`)) {
+      const resolved = resolveTarget(step);
+      if (resolved && target.closest(`[data-tour="${resolved.key}"]`)) {
+        if (resolved.fallback) {
+          // Let the trigger open the palette or inspector; stay on this step
+          // until the user clicks the actual control inside the panel.
+          return;
+        }
         if (step === 'build') {
           finish('completed', 'build');
         } else if (step === 'asserts') {
-          // The final card follows the Asserts tab.
-          setStep('done');
+          // Inside a modal sheet the card behind the sheet is inert, so end
+          // the tour when the last tab is clicked instead of showing a card
+          // that cannot be interacted with until the sheet closes.
+          if (target.closest('[data-slot="sheet-content"]')) {
+            finish('completed', 'asserts');
+          } else {
+            // The final card follows the Asserts tab.
+            setStep('done');
+          }
         } else {
           advance();
         }
