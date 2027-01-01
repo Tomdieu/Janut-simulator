@@ -1,4 +1,9 @@
-import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
+import {
+  createHmac,
+  randomBytes,
+  scrypt as scryptCallback,
+  timingSafeEqual,
+} from 'node:crypto';
 import { z } from 'zod';
 
 const KEY_LENGTH = 64;
@@ -20,6 +25,22 @@ export const credentialsSchema = z.object({
 export const registrationSchema = credentialsSchema.extend({
   password: z.string().min(8).max(128),
 });
+
+export const passwordResetRequestSchema = z.object({
+  email: emailSchema,
+});
+
+export const passwordResetSchema = z.object({
+  email: emailSchema,
+  code: z.string().regex(/^\d{6}$/),
+  password: z.string().min(8).max(128),
+});
+
+export function hashPasswordResetCode(userId: string, code: string): string {
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) throw new Error('AUTH_SECRET is required to hash password reset codes.');
+  return createHmac('sha256', secret).update(`${userId}:${code}`).digest('hex');
+}
 
 function deriveKey(password: string, salt: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
