@@ -9,6 +9,8 @@ test('welcome email renders escaped recipient text and a plain-text alternative'
   const text = toPlainText(html);
 
   assert.match(html, /&lt;Alex&gt;/);
+  assert.match(html, /favicon-192x192\.png/);
+  assert.match(html, /Visit Janut Simulator/);
   assert.match(text, /WELCOME, <ALEX>!/);
 });
 
