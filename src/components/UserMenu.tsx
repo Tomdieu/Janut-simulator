@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, LayoutDashboard, LogOut, ShieldCheck } from 'lucide-react';
+import { ChevronDown, LayoutDashboard, LogOut, ShieldCheck, UserRound } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 
 interface UserMenuProps {
@@ -88,6 +88,18 @@ export const UserMenu: React.FC<UserMenuProps> = ({ compact = false }) => {
           >
             <LayoutDashboard className="w-3.5 h-3.5 text-muted" />
             <span>Dashboard</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              router.push('/profile');
+            }}
+            className="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-md text-[13px] text-ink hover:bg-inset transition-colors text-left"
+          >
+            <UserRound className="w-3.5 h-3.5 text-muted" />
+            <span>Profile</span>
           </button>
           {currentUser.isAdmin && (
             <button
