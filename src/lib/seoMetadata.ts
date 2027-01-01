@@ -9,6 +9,7 @@ import {
   buildJsonLd,
   getAbsoluteUrl,
   getOgImageUrl,
+  type JsonLdFaqItem,
   type SeoPage,
 } from '../data/seoPages';
 
@@ -50,6 +51,9 @@ export function pageMetadata(path: string): Metadata {
   };
 }
 
-export function pageJsonLd(path: string): Record<string, unknown> {
-  return buildJsonLd(findSeoPage(path));
+export function pageJsonLd(
+  path: string,
+  faqs?: ReadonlyArray<JsonLdFaqItem>
+): Record<string, unknown> {
+  return buildJsonLd(findSeoPage(path), SITE_URL, { faqs });
 }
