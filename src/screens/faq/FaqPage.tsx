@@ -28,10 +28,10 @@ export const FaqPage: React.FC<FaqPageProps> = ({
               What is Janut Simulator?
             </h1>
             <p className="mt-6 text-[16px] sm:text-[17px] text-muted leading-relaxed">
-              Janut Simulator is a free, browser-based tool for modelling and running the logic of
-              a system. You draw actors, branches, loops, and ledgers on a canvas, then step
-              through each token to watch variables and invariants change. It is built by Tomdieu
-              Ivan for engineers, analysts, and students.
+              Janut Simulator is a free, browser-based workflow simulation tool and process flow
+              simulator. You draw actors, branches, loops, parallel paths, and data stores on a
+              canvas, then run the process step by step to watch tokens, variables, and invariants
+              change. It is built by Tomdieu Ivan for engineers, analysts, and students.
             </p>
             <p className="mt-4 text-[15px] text-muted leading-relaxed">
               Janut Simulator is not a video game. It is a diagram and simulation tool, and it has
