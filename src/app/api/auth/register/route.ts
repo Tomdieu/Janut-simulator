@@ -37,10 +37,14 @@ export async function POST(request: Request) {
         passwordHash: await hashPassword(password),
       },
     });
-    await inngest.send({
-      name: 'app/user.signed_up',
-      data: { email, name: user.name },
-    });
+    try {
+      await inngest.send({
+        name: 'app/user.signed_up',
+        data: { email, name: user.name },
+      });
+    } catch (error) {
+      console.error('Could not send user.signed_up event:', error);
+    }
     return NextResponse.json({ ok: true }, { status: 201 });
   } catch (error) {
     if (isUniqueConstraintError(error)) {

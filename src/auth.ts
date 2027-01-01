@@ -14,16 +14,23 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   events: {
     async createUser({ user }) {
       if (!user.email) return;
-      await inngest.send({
-        name: 'app/user.signed_up',
-        data: { email: user.email, name: user.name },
-      });
+      // Never fail sign-up because the event could not be sent.
+      try {
+        await inngest.send({
+          name: 'app/user.signed_up',
+          data: { email: user.email, name: user.name },
+        });
+      } catch (error) {
+        console.error('Could not send user.signed_up event:', error);
+      }
     },
   },
   providers: [
     Google({
       clientId: process.env.AUTH_GOOGLE_ID || '',
       clientSecret: process.env.AUTH_GOOGLE_SECRET || '',
+      // Google verifies the email, so link it to an existing account with the same email.
+      allowDangerousEmailAccountLinking: true,
     }),
     GitHub({
       clientId: process.env.AUTH_GITHUB_ID || '',
