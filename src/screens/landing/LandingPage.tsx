@@ -147,16 +147,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section className="border-b border-line">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 pt-14 pb-16 sm:pt-20 sm:pb-24 grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-12 lg:gap-16 items-center">
           <div>
-            <p className="ds-eyebrow mb-5">Discrete-event flow simulator</p>
+            <p className="ds-eyebrow mb-5">Workflow &amp; process simulation tool</p>
             <h1 className="text-[40px] sm:text-[56px] font-semibold tracking-[-0.035em] leading-[1.03] text-ink">
-              See what your system
+              Workflow simulation
               <br />
-              actually does.
+              that shows every step.
             </h1>
-            <p className="mt-6 text-[16px] sm:text-[17px] text-muted leading-relaxed max-w-[46ch]">
-              A test tells you pass or fail. Janut shows the path. Build actors, branches,
-              loops and ledgers, then step through each token, check the numbers, and
-              record the run.
+            <p className="mt-6 text-[16px] sm:text-[17px] text-muted leading-relaxed max-w-[48ch]">
+              Janut Simulator turns a flowchart into a runnable workflow model. Build actors,
+              branches, loops, and data stores, then step through each token, test live
+              invariants, and record the run.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-2.5">
@@ -185,7 +185,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
             <dl className="mt-10 pt-6 border-t border-line grid grid-cols-2 sm:grid-cols-4 gap-5">
               {[
-                ['6', 'Preset architectures'],
+                [String(TEMPLATES.length), 'Ready-to-run models'],
                 ['9', 'Node types'],
                 ['1080p', 'Video capture'],
                 ['0', 'Backend required'],
@@ -292,19 +292,34 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* Definition block: a plain answer to "what is Janut Simulator?" */}
       <section id="what-is-janut" className="border-b border-line">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-14">
-          <div className="max-w-[62ch]">
+          <div className="max-w-[64ch]">
             <p className="ds-eyebrow mb-2">What is Janut Simulator?</p>
             <h2 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.025em] leading-tight">
-              A flow modeler that runs the model.
+              A workflow simulation tool that runs your process logic.
             </h2>
             <p className="mt-3 text-[14px] text-muted leading-relaxed">{SITE_DEFINITION}</p>
             <p className="mt-3 text-[14px] text-muted leading-relaxed">
-              Engineers, analysts, and students use it to show how a process behaves: where a
-              token stops, which branch ran, and whether the numbers still add up. It runs in your
-              browser, and no account is needed to start.
+              Use it for workflow modeling, process simulation, and system logic modeling. Unlike
+              a static flowchart, every node runs a rule: decisions choose a branch, loops repeat
+              with a counter, parallel paths join, and data stores update on each step. Engineers,
+              analysts, and students use it to show where a token stops, which branch ran, and
+              whether the numbers still add up. It runs in your browser, and no account is needed
+              to start.
             </p>
-            <p className="mt-4 text-[13px] text-muted">
-              New here? Read the{' '}
+            <p className="mt-4 text-[13px] text-muted leading-relaxed">
+              Explore{' '}
+              <Link href="/workflow-simulation" className="text-accent hover:underline">
+                workflow simulation
+              </Link>
+              ,{' '}
+              <Link href="/process-simulation" className="text-accent hover:underline">
+                process simulation software
+              </Link>
+              , or{' '}
+              <Link href="/system-logic-modeling" className="text-accent hover:underline">
+                system logic modeling
+              </Link>
+              . New here? Read the{' '}
               <Link href="/faq" className="text-accent hover:underline">
                 frequently asked questions
               </Link>{' '}
@@ -314,6 +329,115 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </Link>
               .
             </p>
+          </div>
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section id="how-it-works" className="border-b border-line bg-subtle">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-16 sm:py-20">
+          <div className="max-w-[56ch] mb-8">
+            <p className="ds-eyebrow mb-2">How it works</p>
+            <h2 className="text-[28px] sm:text-[34px] font-semibold tracking-[-0.03em] leading-tight">
+              From workflow diagram to verified run in four steps.
+            </h2>
+          </div>
+          <ol className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              {
+                n: '01',
+                title: 'Model the workflow',
+                detail:
+                  'Place actors, process steps, decisions, loops, parallel forks, and data stores on the canvas. Connect them with labeled edges.',
+              },
+              {
+                n: '02',
+                title: 'Define state and rules',
+                detail:
+                  'Declare variables, write expressions, and assign state updates. Set conditions for decisions and start or end checks.',
+              },
+              {
+                n: '03',
+                title: 'Run step by step',
+                detail:
+                  'Press play or step through one node at a time. Tokens move along edges while balances, variables, and branches update live.',
+              },
+              {
+                n: '04',
+                title: 'Check, share, and record',
+                detail:
+                  'Watch invariants pass or fail on every step, inspect the execution trace, share a link with a step bookmark, or record a 1080p video.',
+              },
+            ].map((step) => (
+              <li key={step.n} className="ds-card p-5 bg-panel flex flex-col">
+                <span className="font-mono text-[11px] text-accent mb-3">{step.n}</span>
+                <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+                  {step.title}
+                </h3>
+                <p className="mt-2 text-[13px] text-muted leading-relaxed">{step.detail}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* Use cases */}
+      <section id="use-cases" className="border-b border-line">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-16 sm:py-20">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+            <div className="max-w-[56ch]">
+              <p className="ds-eyebrow mb-2">What you can simulate</p>
+              <h2 className="text-[28px] sm:text-[34px] font-semibold tracking-[-0.03em] leading-tight">
+                Workflows, payments, stock, and system rules.
+              </h2>
+            </div>
+            <Link
+              href="/learn"
+              className="text-[13px] font-medium text-accent hover:underline shrink-0"
+            >
+              Read the simulation guides
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {[
+              {
+                eyebrow: 'Finance',
+                title: 'Bank transfer simulation',
+                href: '/use-cases/bank-transfer-simulation',
+                detail:
+                  'Check funds, post a debit and credit in parallel, update a ledger, and verify that total money is conserved.',
+              },
+              {
+                eyebrow: 'E-commerce',
+                title: 'Order fulfillment simulation',
+                href: '/use-cases/order-fulfillment-simulation',
+                detail:
+                  'Split payment into parallel tracks, join the results, check inventory, and verify fulfillment rules.',
+              },
+              {
+                eyebrow: 'Operations',
+                title: 'Inventory management simulation',
+                href: '/use-cases/inventory-management-simulation',
+                detail:
+                  'Compare stock with a reorder point, raise a purchase order, and test capacity and stock invariants.',
+              },
+            ].map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="ds-card ds-card-hover p-5 flex flex-col group"
+              >
+                <span className="ds-eyebrow mb-2">{item.eyebrow}</span>
+                <h3 className="text-[16px] font-semibold tracking-[-0.01em] text-ink group-hover:text-accent transition-colors">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-[13px] text-muted leading-relaxed flex-1">{item.detail}</p>
+                <span className="mt-4 inline-flex items-center gap-1 text-[12px] font-medium text-accent">
+                  See the use case
+                  <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </Link>
+            ))}
           </div>
         </div>
       </section>
@@ -656,8 +780,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* Capabilities */}
       <section id="capabilities" className="py-16 sm:py-20 px-5 sm:px-8">
         <div className="max-w-6xl mx-auto">
-          <div className="max-w-[54ch] mb-10">
-            <p className="ds-eyebrow mb-2">Engine</p>
+          <div className="max-w-[56ch] mb-10">
+            <p className="ds-eyebrow mb-2">Workflow simulation features</p>
             <h2 className="text-[28px] sm:text-[34px] font-semibold tracking-[-0.03em] leading-tight">
               Built for flows that must add up.
             </h2>
@@ -696,15 +820,69 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </section>
 
+      {/* Learn */}
+      <section id="learn" className="border-t border-line bg-subtle">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-16 sm:py-20">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+            <div className="max-w-[56ch]">
+              <p className="ds-eyebrow mb-2">Learn workflow simulation</p>
+              <h2 className="text-[28px] sm:text-[34px] font-semibold tracking-[-0.03em] leading-tight">
+                Guides for modeling and testing process logic.
+              </h2>
+            </div>
+            <Link
+              href="/learn"
+              className="text-[13px] font-medium text-accent hover:underline shrink-0"
+            >
+              Browse all guides
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {[
+              {
+                title: 'What is workflow simulation?',
+                href: '/learn/what-is-workflow-simulation',
+                detail: 'Definition, building blocks, and how it differs from a static diagram.',
+              },
+              {
+                title: 'Workflow modeling vs. static flowcharts',
+                href: '/learn/workflow-modeling-vs-flowcharts',
+                detail: 'What changes when a flowchart can execute rules and hold state.',
+              },
+              {
+                title: 'Test system logic before implementation',
+                href: '/learn/test-system-logic-before-implementation',
+                detail: 'How developers model state, edge cases, and invariants before writing code.',
+              },
+            ].map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="ds-card ds-card-hover p-5 bg-panel flex flex-col group"
+              >
+                <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-ink group-hover:text-accent transition-colors">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-[13px] text-muted leading-relaxed flex-1">{item.detail}</p>
+                <span className="mt-4 inline-flex items-center gap-1 text-[12px] font-medium text-accent">
+                  Read the guide
+                  <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* CTA */}
       <section className="bg-ink text-white">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 py-14 sm:py-16 flex flex-col md:flex-row md:items-center justify-between gap-8">
           <div>
             <h2 className="text-[28px] sm:text-[34px] font-semibold tracking-[-0.03em] leading-tight">
-              Open a model and press play.
+              Open a workflow model and press play.
             </h2>
             <p className="text-[14px] text-white/60 mt-2 max-w-[48ch]">
-              Create an account and build your first model from a blank canvas.
+              Start with a ready-to-run example, or create an account to save your own models.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
