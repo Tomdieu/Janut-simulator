@@ -10,7 +10,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: 'What is Janut Simulator?',
     answer:
-      'Janut Simulator is a free browser tool that models system logic as a flow diagram. You build actors, branches, loops, and ledgers on a canvas, then step through each token to watch the numbers change. It is built by Tomdieu Ivan for engineers, analysts, and students who need to see how a process behaves.',
+      'Janut Simulator is a free, browser-based workflow simulation tool and process flow simulator. It models system logic as an executable flow diagram: build actors, branches, loops, parallel paths, and data stores on a canvas, then run the process step by step to watch variables and invariants change. It is built by Tomdieu Ivan for engineers, analysts, and students who need to see how a process behaves.',
   },
   {
     question: 'Is Janut Simulator a game?',
@@ -30,7 +30,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: 'What can I model with Janut Simulator?',
     answer:
-      'You can model any process that moves state: payment and ledger flows, retries and loops, queues and actors, approval branches, token transfers, and state machines. Six preset architectures are included as starting points.',
+      'You can model any process that moves state: payment and ledger flows, retries and loops, queues and actors, approval branches, token transfers, and state machines. Ready-to-run examples are included as starting points, including bank transfers, order fulfillment, inventory reorder, subscription billing, refund triage, and API request processing.',
   },
   {
     question: 'How is Janut Simulator different from a flowchart tool?',
@@ -43,9 +43,9 @@ export const FAQ_ITEMS: FaqItem[] = [
       'Yes. Every model packs into a share link with an optional step bookmark, and anyone with the link can view it. You can also record a run as a 1080p .webm video and save the file.',
   },
   {
-    question: 'What is a discrete-event flow simulator?',
+    question: 'Is Janut Simulator a discrete-event simulation tool?',
     answer:
-      'A discrete-event flow simulator moves tokens through a process one step at a time. At each step it runs the node rule, updates variables, and checks invariants. Janut Simulator adds a visual canvas, an execution trace, and live state panels to this model.',
+      'No. Janut is a deterministic workflow and system logic simulator, not a general-purpose discrete-event simulation engine. It steps tokens through a model and updates state, but it does not include a time-ordered event queue, stochastic distributions, or statistical output analysis. Janut is intended for visual process modeling and step-by-step logic testing.',
   },
   {
     question: 'Can an AI agent build or edit a Janut model?',
