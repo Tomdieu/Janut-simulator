@@ -20,6 +20,7 @@ export type Section =
   | 'about'
   | 'faq'
   | 'dashboard'
+  | 'profile'
   | 'admin'
   | 'contact'
   | 'privacy'
