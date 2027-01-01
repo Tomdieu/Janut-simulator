@@ -5,11 +5,21 @@ import Credentials from 'next-auth/providers/credentials';
 import { PrismaAdapter } from '@auth/prisma-adapter';
 import { prisma } from './lib/prisma';
 import { credentialsSchema, verifyPassword } from './lib/passwordAuth';
+import { inngest } from './inngest/inngest';
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma as never),
   session: { strategy: 'jwt' },
   trustHost: true,
+  events: {
+    async createUser({ user }) {
+      if (!user.email) return;
+      await inngest.send({
+        name: 'app/user.signed_up',
+        data: { email: user.email, name: user.name },
+      });
+    },
+  },
   providers: [
     Google({
       clientId: process.env.AUTH_GOOGLE_ID || '',
