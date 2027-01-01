@@ -1,17 +1,14 @@
 'use client';
 
 import { useState } from 'react';
+import { toast } from 'sonner';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError('');
-    setMessage('');
     setSubmitting(true);
 
     try {
@@ -29,15 +26,15 @@ export default function ForgotPasswordPage() {
           typeof payload.error === 'string'
             ? payload.error
             : 'Could not request a reset code. Try again.';
-        setError(detail);
+        toast.error(detail);
         return;
       }
 
-      setMessage(
+      toast.success(
         'If an account exists for that email, a reset code will be sent shortly.',
       );
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Could not send request.');
+      toast.error(requestError instanceof Error ? requestError.message : 'Could not send request.');
     } finally {
       setSubmitting(false);
     }
@@ -70,8 +67,6 @@ export default function ForgotPasswordPage() {
             {submitting ? 'Sending…' : 'Send reset code'}
           </button>
         </form>
-        {message && <p className="text-sm text-ink" role="status">{message}</p>}
-        {error && <p className="text-sm text-danger" role="alert">{error}</p>}
         <a href="/" className="block text-center text-sm text-muted underline underline-offset-2">
           Back to Janut Simulator
         </a>

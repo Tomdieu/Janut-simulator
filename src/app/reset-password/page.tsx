@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
+import { toast } from 'sonner';
 
 export default function ResetPasswordPage() {
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -18,8 +19,6 @@ export default function ResetPasswordPage() {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError('');
-    setMessage('');
     setSubmitting(true);
 
     try {
@@ -37,14 +36,14 @@ export default function ResetPasswordPage() {
           typeof payload.error === 'string'
             ? payload.error
             : 'Could not reset your password. Try again.';
-        setError(detail);
+        toast.error(detail);
         return;
       }
 
-      setMessage('Your password has been updated. You can now sign in.');
+      toast.success('Your password has been updated. You can now sign in.');
       setPassword('');
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Could not send request.');
+      toast.error(requestError instanceof Error ? requestError.message : 'Could not send request.');
     } finally {
       setSubmitting(false);
     }
@@ -90,24 +89,33 @@ export default function ResetPasswordPage() {
           </label>
           <label className="block space-y-1 text-sm font-medium text-ink" htmlFor="new-password">
             New password
-            <input
-              id="new-password"
-              type="password"
-              autoComplete="new-password"
-              minLength={8}
-              maxLength={128}
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="ds-input w-full"
-            />
+            <span className="relative block">
+              <input
+                id="new-password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={128}
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="ds-input w-full pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((visible) => !visible)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-ink p-1"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </span>
           </label>
           <button type="submit" disabled={submitting} className="ds-btn ds-btn-primary w-full justify-center disabled:opacity-60">
             {submitting ? 'Updating…' : 'Reset password'}
           </button>
         </form>
-        {message && <p className="text-sm text-ink" role="status">{message}</p>}
-        {error && <p className="text-sm text-danger" role="alert">{error}</p>}
         <a href="/" className="block text-center text-sm text-muted underline underline-offset-2">
           Back to Janut Simulator
         </a>

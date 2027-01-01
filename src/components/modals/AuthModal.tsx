@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { signIn } from 'next-auth/react';
-import { Github, Mail, X } from 'lucide-react';
+import { Eye, EyeOff, Github, Mail, X } from 'lucide-react';
+import { toast } from 'sonner';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -15,17 +16,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 }) => {
   const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setMode(initialMode);
-      setError(null);
       setBusyProvider(null);
       setEmail('');
       setPassword('');
+      setShowPassword(false);
     }
   }, [isOpen, initialMode]);
 
@@ -37,19 +38,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/';
 
   const handleProviderSignIn = async (provider: 'google' | 'github') => {
-    setError(null);
     setBusyProvider(provider);
     try {
       await signIn(provider, { redirectTo: returnUrl });
     } catch (err) {
       setBusyProvider(null);
-      setError(err instanceof Error ? err.message : 'Could not start sign-in. Try again.');
+      toast.error(err instanceof Error ? err.message : 'Could not start sign-in. Try again.');
     }
   };
 
   const handleEmailSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError(null);
     setBusyProvider('email');
 
     try {
@@ -68,7 +67,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             typeof payload.error === 'string'
               ? payload.error
               : 'Could not create your account. Try again.';
-          setError(message);
+          toast.error(message);
           return;
         }
       }
@@ -80,13 +79,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         redirectTo: returnUrl,
       });
       if (!result?.ok || result.error) {
-        setError('Email or password is incorrect.');
+        toast.error('Email or password is incorrect.');
         return;
       }
 
       window.location.assign(result.url ?? returnUrl);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not sign in. Try again.');
+      toast.error(err instanceof Error ? err.message : 'Could not sign in. Try again.');
     } finally {
       setBusyProvider(null);
     }
@@ -132,17 +131,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <label htmlFor="auth-password" className="text-[12px] font-medium text-ink">
                 Password
               </label>
-              <input
-                id="auth-password"
-                type="password"
-                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                required
-                minLength={mode === 'signup' ? 8 : undefined}
-                maxLength={128}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                className="ds-input w-full"
-              />
+              <div className="relative">
+                <input
+                  id="auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                  required
+                  minLength={mode === 'signup' ? 8 : undefined}
+                  maxLength={128}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  className="ds-input w-full pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-ink p-1"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
             {mode === 'signin' && (
               <a
@@ -194,12 +204,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </button>
           </div>
 
-          {error && (
-            <p className="text-[12px] text-danger" role="alert">
-              {error}
-            </p>
-          )}
-
           <p className="text-[12px] text-muted leading-relaxed">
             You can still explore and simulate flows in guest mode without an account.
           </p>
@@ -209,7 +213,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               type="button"
               onClick={() => {
                 setMode(mode === 'signup' ? 'signin' : 'signup');
-                setError(null);
               }}
               disabled={busyProvider !== null}
               className="font-medium text-ink underline underline-offset-2 disabled:opacity-60"
